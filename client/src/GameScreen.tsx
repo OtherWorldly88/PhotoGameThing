@@ -131,20 +131,20 @@ export function GameScreen({ view }: { view: GameView }) {
             {tab === 'house' && <HouseView view={view} onOpen={setRoomId} myNotes={myNotes} />}
             {tab === 'living' && <LivingRoom view={view} onPhoto={setPhotoId} />}
             {tab === 'live' && isHost && <LiveView view={view} />}
-            <nav className="view-switch">
-              <button className={tab === 'house' ? 'on' : ''} onClick={() => setTab('house')}>
-                House
-              </button>
-              <button className={tab === 'living' ? 'on' : ''} onClick={() => setTab('living')}>
-                Living room
-              </button>
-              {isHost && (
-                <button className={tab === 'live' ? 'on' : ''} onClick={() => setTab('live')}>
-                  Live view
-                </button>
-              )}
-            </nav>
           </div>
+          <nav className="view-switch">
+            <button className={tab === 'house' ? 'on' : ''} onClick={() => setTab('house')}>
+              House
+            </button>
+            <button className={tab === 'living' ? 'on' : ''} onClick={() => setTab('living')}>
+              Living room
+            </button>
+            {isHost && (
+              <button className={tab === 'live' ? 'on' : ''} onClick={() => setTab('live')}>
+                Live view
+              </button>
+            )}
+          </nav>
           {narrow ? <PhotoBoard view={view} onPhoto={setPhotoId} openId={photoId} /> : <DockedChat view={view} />}
         </main>
         <aside className="side">
