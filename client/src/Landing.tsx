@@ -55,7 +55,7 @@ export function Landing({ kicked }: { kicked: boolean }) {
                 Pick your look
                 <div className="avatar-pick">
                   {AVATARS.map((a) => (
-                    <button key={a} className={`avatar-btn ${a === avatar ? 'on' : ''}`} onClick={() => setAvatar(a)} aria-label={a}>
+                    <button key={a} className={`avatar-btn ${a === avatar ? 'on' : ''}`} onClick={() => setAvatar(a)} aria-label={a.replace("_", " ")}>
                       <AvatarImg avatar={a} size={54} />
                     </button>
                   ))}

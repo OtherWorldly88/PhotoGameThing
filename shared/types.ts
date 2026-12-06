@@ -142,6 +142,15 @@ export const AVATARS = [
   'mushroom',
   'beanie',
   'sheep',
+  'monkey',
+  'dapper_monkey',
+  'gorilla',
+  'boss_gorilla',
+  'diva_cat',
+  'party_cat',
+  'gent_raccoon',
+  'cozy_bunny',
+  'pig',
 ] as const;
 export type Avatar = (typeof AVATARS)[number];
 

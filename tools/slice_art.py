@@ -14,11 +14,11 @@ OUT.mkdir(parents=True, exist_ok=True)
 MAGIC = (255, 0, 255)
 
 
-def cut_background(img: Image.Image) -> Image.Image:
-    """Flood-fill the white surround from the edges and make it transparent."""
+def cut_background(img: Image.Image, holes=()) -> Image.Image:
+    """Flood-fill the white surround from the edges (and any enclosed white `holes` seeds) and make it transparent."""
     rgb = img.convert("RGB").copy()
     w, h = rgb.size
-    seeds = [(0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1)]
+    seeds = [(0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1)] + list(holes)
     seeds += [(x, 0) for x in range(0, w, 64)] + [(x, h - 1) for x in range(0, w, 64)]
     seeds += [(0, y) for y in range(0, h, 64)] + [(w - 1, y) for y in range(0, h, 64)]
     for s in seeds:
@@ -91,11 +91,31 @@ def slice_sheet(name, names, max_h=420, gap=12):
         print(f"  {n}.webp {piece.size}")
 
 
-def slice_columns(name, cuts, names, max_h=320):
+def drop_edge_slivers(part: Image.Image, share=0.04) -> Image.Image:
+    """Remove small bits of a neighbour that a straight column cut left at the left or right edge."""
+    alpha = part.split()[-1]
+    mask = alpha.point(lambda v: 255 if v > 20 else 0)
+    total = sum(1 for v in mask.getdata() if v)
+    w, h = mask.size
+    for x in (0, w - 1):
+        for y in range(h):
+            if mask.getpixel((x, y)) != 255:
+                continue
+            ImageDraw.floodfill(mask, (x, y), 100, thresh=0)
+            n = sum(1 for v in mask.getdata() if v == 100)
+            fill = 0 if n < total * share else 254  # small: erase; big: it's the figure, keep
+            mask = mask.point(lambda v, f=fill: f if v == 100 else v)
+    keep = mask.point(lambda v: 0 if v == 0 else 255)
+    a = Image.fromarray(np.minimum(np.array(alpha), np.array(keep)))
+    part.putalpha(a)
+    return part
+
+
+def slice_columns(name, cuts, names, max_h=320, holes=()):
     """Cut a sheet whose figures touch at fixed x boundaries, then trim each."""
-    img = cut_background(Image.open(SRC / name))
+    img = cut_background(Image.open(SRC / name), holes)
     for (x0, x1), n in zip(zip(cuts[:-1], cuts[1:]), names):
-        part = img.crop((x0, 0, x1, img.height))
+        part = drop_edge_slivers(img.crop((x0, 0, x1, img.height)))
         bbox = part.split()[-1].point(lambda v: 255 if v > 20 else 0).getbbox()
         part = part.crop((max(bbox[0] - 4, 0), max(bbox[1] - 4, 0), bbox[2] + 4, bbox[3] + 4))
         if part.height > max_h:
@@ -134,6 +154,13 @@ if __name__ == "__main__":
         [0, 255, 423, 638, 847, 1008, 1186, 1400, 1571, 1791],
         ["char_raccoon", "char_bunny", "char_punk", "char_sloth", "char_tux",
          "char_dragon", "char_mushroom", "char_beanie", "char_sheep"],
+    )
+    slice_columns(
+        "sheet_characters3.png",
+        [0, 184, 361, 601, 832, 1014, 1198, 1395, 1559, 1792],
+        ["char_monkey", "char_dapper_monkey", "char_gorilla", "char_boss_gorilla", "char_diva_cat",
+         "char_party_cat", "char_gent_raccoon", "char_cozy_bunny", "char_pig"],
+        holes=[(886, 459)],  # the gap between the diva cat's arm and waist
     )
     slice_sheet("sheet_thieves.png", ["thief_purple", "thief_green"], max_h=360)
     slice_sheet("sheet_gags.png", ["gag_clown", "gag_cat", "gag_chicken"], max_h=360)
