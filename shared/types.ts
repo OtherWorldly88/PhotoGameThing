@@ -20,6 +20,9 @@ export type GameMode = 'lite' | 'advanced';
 /** Lite has no day limit: the party ends when the master bedroom opens. This is only a safety cap. */
 export const LITE_ROUNDS = 40;
 /** Quick party phase clocks (seconds at normal pace). A phase also ends early once everyone is done. */
+/** Most uploaded photos a party can hold, and most per tier the quick-party house uses (the master bedroom takes up to 10). */
+export const MAX_UPLOADS = 60;
+export const LITE_MAX_PER_TIER = 6;
 export const LITE_PHASE_SECONDS: Partial<Record<Phase, number>> = { night: 90, morning: 150, pick: 75, plan: 75 };
 /** Lite: the Guests win when the master bedroom opens if their board holds at least this many times the Greedy board's points. */
 export const LITE_GUEST_FACTOR = 2;
@@ -422,6 +425,8 @@ export interface HostExtra {
   saveAttempts: SaveAttempt[];
   holders: { roomId: string; holder: string }[]; // who holds stolen photos
   roles: { playerId: string; role: RoleId | null; out: boolean }[]; // the host sees who is who
+  uploads: { id: string; tier: number; thumb: string }[]; // the host's own photos, by tier (lobby)
+  uploadUrl: string; // where the host's browser posts new photos
   downloads: DownloadRequest[];
 }
 
@@ -481,6 +486,8 @@ export type ClientMsg =
   | { t: 'resume'; code: string; token: string }
   | { t: 'settings'; settings: Partial<Settings> }
   | { t: 'regenHouse'; tierPhotos: number[] }
+  | { t: 'uploadTier'; id: string; tier: number } // host: move an uploaded photo to another tier
+  | { t: 'uploadRemove'; id: string }
   | { t: 'addBots'; count: number }
   | { t: 'kick'; playerId: string }
   | { t: 'start' }

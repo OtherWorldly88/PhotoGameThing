@@ -206,3 +206,19 @@ done): night 60s, morning 150s, door of the day 45s, plan 75s at normal pace (a 
 is still no limit on the number of days. Each phase also pops up a short role-specific "Your move" tip; "Turn tips off"
 on the card or the Tips button in the top bar switches them off (remembered per device). Photo comments sit in a
 fixed-height box that scrolls.
+
+## Host photo uploads (2026-12-06)
+
+In the lobby the host (not a guest-led party) gets a "Your photos" panel: pick a tier (★ to ★★★★★★), then drop
+photos in or tap to choose. Each photo shows as a thumbnail under its tier, with a menu to move it to another tier and
+a × to remove it. The house rebuilds around the photos: one door per photo on each floor (in the quick party up to 6
+per floor, floors 4 and 5 cut one photo in half, the master bedroom takes up to 10), plus the empty doors. A tier with
+no photos keeps one placeholder so every floor has something. At the start the photos are shuffled into their floor's
+doors, and empty doors tease a slice of another photo from the same tier.
+
+Uploads go to `POST /upload/<party>/<host image key>?tier=N` (15 MB each, 60 per party). The server turns each into a
+1200×900 picture (the whole photo over a blurred copy of itself, EXIF dropped) and keeps it in memory only; it is
+dropped when the host removes it or the party is cleaned up. Nothing is written to disk.
+
+Wrong show-outs (same day): showing out an innocent guest lets the Lockpickers empty the door closest to opening and
+gives each a lockpick; one more wrong show-out than there are Lockpickers and the Lockpickers win. Minimum 5 players.

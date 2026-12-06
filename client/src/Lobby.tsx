@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { FLOOR_POINTS, GAGS, type GameView, type RoomSetup, type Speed } from '../../shared/types.ts';
 import { leaveSeat, send } from './net.ts';
 import { AvatarImg, CopyButton, Panel, art } from './ui.tsx';
+import { PhotoUploads } from './Uploads.tsx';
 
 export function Lobby({ view }: { view: GameView }) {
   const isHost = view.you === 'host';
@@ -138,6 +139,8 @@ function HostSetup({ view, full }: { view: GameView; full: boolean }) {
             : 'All nine roles, key shapes and snapping keys, clues and forgeries. Up to 12 rounds.'}
         </p>
       </Panel>
+
+      {full && <PhotoUploads view={view} />}
 
       <Panel title="The house">
         <p className="muted small">The house is ready to go as it is. Want a different one? Shuffle it: new room names, photos in new places, a new mix of tiers.</p>

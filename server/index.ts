@@ -8,7 +8,8 @@ import { networkInterfaces } from 'node:os';
 import { Server, type Socket } from 'socket.io';
 import { Game, type Player } from './game.ts';
 import { runBots } from './bots.ts';
-import type { ClientMsg } from '../shared/types.ts';
+import { MAX_UPLOADS, type ClientMsg } from '../shared/types.ts';
+import { acceptUpload, dropUpload } from './photos.ts';
 
 // hosts like Render hand us the port in PORT; locally we default to 3001
 const PORT = Number(process.env.PORT ?? process.env.BCD_PORT ?? 3001);
@@ -20,6 +21,7 @@ function clientIp(headers: Record<string, string | string[] | undefined>, fallba
   const last = (Array.isArray(fwd) ? fwd.join(',') : fwd)?.split(',').pop()?.trim();
   return (TRUST_PROXY && last) || fallback || null;
 }
+const MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
 const DIST = fileURLToPath(new URL('../dist/client/', import.meta.url));
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -34,8 +36,35 @@ const MIME: Record<string, string> = {
 const http = createServer(async (req, res) => {
   try {
     const url = new URL(req.url ?? '/', 'http://x');
+    // the host adds a photo: POST /upload/<party>/<host key>?tier=N with the image bytes as the body
+    const up = url.pathname.match(/^\/upload\/([A-Z]{4})\/(k[a-z0-9]+)$/);
+    if (up && req.method === 'POST') {
+      const [, code, key] = up;
+      const game = games.get(code);
+      const reply = (status: number, msg: string) => res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify({ error: msg || undefined }));
+      if (!game || key !== game.hostImgKey) return void reply(403, 'Only the host can add photos.');
+      if (game.phase !== 'lobby') return void reply(409, 'Photos are locked in once the party starts.');
+      if (game.uploads.length >= MAX_UPLOADS) return void reply(409, `That's the most a party can hold (${MAX_UPLOADS}).`);
+      if (!allow(`up|${code}`, 120, 60_000)) return void reply(429, 'Too many at once. Wait a moment.');
+      const chunks: Buffer[] = [];
+      let size = 0;
+      for await (const c of req) {
+        size += (c as Buffer).length;
+        if (size > MAX_UPLOAD_BYTES) return void reply(413, 'That photo is too big (15 MB at most).');
+        chunks.push(c as Buffer);
+      }
+      const id = `u${Math.random().toString(36).slice(2, 11)}`;
+      const ok = await acceptUpload(id, Buffer.concat(chunks));
+      if (!ok) return void reply(415, "That file isn't a photo we can read.");
+      if (!game.addUpload(id, Number(url.searchParams.get('tier')))) {
+        dropUpload(id);
+        return void reply(409, 'The party has started.');
+      }
+      broadcast(game);
+      return void reply(200, '');
+    }
     // photos and teasers, made per viewer: /img/<party>/<viewer key>/<p|t>/<id>.webp
-    const img = url.pathname.match(/^\/img\/([A-Z]{4})\/(k[a-z0-9]+)\/([pt])\/([a-z0-9]+)\.webp$/);
+    const img = url.pathname.match(/^\/img\/([A-Z]{4})\/(k[a-z0-9]+)\/([ptu])\/([a-z0-9]+)\.webp$/);
     if (img) {
       const [, code, key, kind, id] = img;
       if (!allow(`img|${clientIp(req.headers, req.socket.remoteAddress)}`, 120, 10_000)) {

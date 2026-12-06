@@ -13,6 +13,7 @@ export default defineConfig({
     proxy: {
       '/socket.io': { target: `http://localhost:${SERVER_PORT}`, ws: true },
       '/img': { target: `http://localhost:${SERVER_PORT}` },
+      '/upload': { target: `http://localhost:${SERVER_PORT}` },
     },
   },
   build: {

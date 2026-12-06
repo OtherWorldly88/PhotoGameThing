@@ -652,3 +652,15 @@ body.board-open .side { padding-bottom: 190px; }
 .phase-tip { position: fixed; left: 0; right: 0; margin: 0 auto; top: 240px; z-index: 92; width: min(440px, calc(100vw - 24px)); background: #fff7d6; color: var(--ink); border: 3px solid var(--ink); border-radius: 14px; padding: 10px 14px; box-shadow: 0 10px 24px rgba(0,0,0,.5); animation: pop .3s ease-out; }
 .phase-tip p { margin: 4px 0 8px; font-size: 14px; }
 .wrong-left { color: #a0306b; font-weight: 600; }
+/* host photo uploads */
+.tier-pick { display: flex; gap: 4px; flex-wrap: wrap; margin: 6px 0; }
+.drop-zone { border: 3px dashed #b99a6b; border-radius: 12px; padding: 18px 10px; text-align: center; cursor: pointer; display: flex; flex-direction: column; gap: 4px; background: rgba(255,255,255,.35); }
+.drop-zone.over { background: #fff1c2; border-color: var(--amber); }
+.upload-err { color: #b23a2e; margin: 2px 0; }
+.upload-tier { margin-top: 8px; }
+.upload-tier-head { display: flex; align-items: baseline; gap: 6px; }
+.upload-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; margin-top: 4px; }
+.upload-item { position: relative; display: flex; flex-direction: column; gap: 2px; }
+.upload-item img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 6px; border: 2px solid var(--ink); }
+.upload-item select { font-size: 12px; }
+.upload-item .btn { position: absolute; top: 2px; right: 2px; background: rgba(255,255,255,.85); }

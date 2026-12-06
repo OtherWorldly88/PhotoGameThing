@@ -11,8 +11,45 @@ const ART = fileURLToPath(new URL('../client/public/art/', import.meta.url));
 export const W = 1200;
 export const H = 900;
 
-/** Where a photo's pixels come from. Today only fakes; host uploads would add { kind: 'file', path }. */
-export type PhotoSource = { kind: 'fake'; tier: number; variant: number };
+/** Where a photo's pixels come from: a placeholder, or a photo the host uploaded (kept in memory only, never on disk). */
+export type PhotoSource = { kind: 'fake'; tier: number; variant: number } | { kind: 'upload'; id: string };
+
+const uploads = new Map<string, Buffer>();
+/** Forget an uploaded photo (the host removed it, or the party is over). */
+export function dropUpload(id: string) {
+  uploads.delete(id);
+  for (const k of [...cache.keys()]) if (k.includes(`|u:${id}|`)) cache.delete(k);
+}
+/**
+ * Take the host's upload and make it a 1200×900 picture: the whole photo, uncropped, over a blurred copy of itself.
+ * Returns null if it isn't an image. EXIF (location, camera) is dropped.
+ */
+export async function acceptUpload(id: string, bytes: Buffer): Promise<Buffer | null> {
+  try {
+    const src = sharp(bytes, { limitInputPixels: 60_000_000 }).rotate();
+    const meta = await src.metadata();
+    if (!meta.width || !meta.height) return null;
+    const flat = await src.toBuffer();
+    const back = await sharp(flat).resize(W, H, { fit: 'cover' }).blur(30).modulate({ brightness: 0.6 }).toBuffer();
+    const front = await sharp(flat).resize(W, H, { fit: 'inside' }).toBuffer();
+    const fm = await sharp(front).metadata();
+    const out = await sharp(back)
+      .composite([{ input: front, left: Math.round((W - (fm.width ?? W)) / 2), top: Math.round((H - (fm.height ?? H)) / 2) }])
+      .webp({ quality: 86 })
+      .toBuffer();
+    uploads.set(id, out);
+    return out;
+  } catch {
+    return null;
+  }
+}
+/** A small preview of an upload for the host's lobby. */
+export function uploadThumb(id: string) {
+  const b = uploads.get(id);
+  if (!b) return null;
+  return remember(`thumb|u:${id}|`, () => sharp(b).resize(240, 180).webp({ quality: 70 }).toBuffer());
+}
+const srcKey = (src: PhotoSource) => (src.kind === 'upload' ? `u:${src.id}` : `${src.tier}|${src.variant}`);
 
 const BGS = ['bg_livingroom', 'bg_gallery', 'bg_house'];
 const CHARS = ['fox', 'cat', 'witch', 'traveller', 'bear', 'ghost', 'moss', 'owl', 'frog', 'raccoon', 'bunny', 'punk', 'sloth', 'tux', 'dragon', 'mushroom', 'beanie', 'sheep'];
@@ -39,7 +76,7 @@ function remember(key: string, make: () => Promise<Buffer>, max = 300) {
 }
 
 /** A safe placeholder photo: a room of the house with 1 to 6 of the game's characters, one more for each tier. */
-async function fakeBase(src: PhotoSource): Promise<Buffer> {
+async function fakeBase(src: Extract<PhotoSource, { kind: 'fake' }>): Promise<Buffer> {
   const { tier, variant } = src;
   const seed = tier * 7 + variant * 13;
   const bg = await sharp(join(ART, `${BGS[seed % BGS.length]}.webp`)).resize(W, H, { fit: 'cover' }).toBuffer();
@@ -72,7 +109,11 @@ async function fakeBase(src: PhotoSource): Promise<Buffer> {
   return sharp(bg).composite(layers).webp({ quality: 82 }).toBuffer();
 }
 
-export function baseImage(src: PhotoSource) {
+export function baseImage(src: PhotoSource): Promise<Buffer> {
+  if (src.kind === 'upload') {
+    const b = uploads.get(src.id);
+    return b ? Promise.resolve(b) : Promise.reject(new Error('upload gone'));
+  }
   return remember(`base|${src.tier}|${src.variant}`, () => fakeBase(src), 400);
 }
 
@@ -100,7 +141,7 @@ function fogSvg(of: number, shown: number[]) {
 
 /** The photo as one viewer may see it: missing pieces fogged, their name burned in (unless the host approved a clean copy). */
 export function viewImage(src: PhotoSource, opts: { pieces?: { of: number; shown: number[] }; watermark: string | null }) {
-  const key = `view|${src.tier}|${src.variant}|${opts.pieces ? `${opts.pieces.of}:${[...opts.pieces.shown].sort().join('')}` : 'all'}|${opts.watermark ?? ''}`;
+  const key = `view|${srcKey(src)}|${opts.pieces ? `${opts.pieces.of}:${[...opts.pieces.shown].sort().join('')}` : 'all'}|${opts.watermark ?? ''}`;
   return remember(key, async () => {
     const layers: Layer[] = [];
     if (opts.pieces && opts.pieces.shown.length < opts.pieces.of) layers.push({ input: fogSvg(opts.pieces.of, opts.pieces.shown) });
@@ -117,7 +158,7 @@ const TEASE = 420;
  * itself, and an empty door a slice of a decoy photo from the same tier. It clears a little as keyholes turn.
  */
 export function teaserImage(src: PhotoSource, centerX: number, level: number) {
-  const key = `tease|${src.tier}|${src.variant}|${Math.round(centerX * 100)}|${level}`;
+  const key = `tease|${srcKey(src)}|${Math.round(centerX * 100)}|${level}`;
   return remember(key, async () => {
     const side = H;
     const left = Math.max(0, Math.min(W - side, Math.round(centerX * W - side / 2)));

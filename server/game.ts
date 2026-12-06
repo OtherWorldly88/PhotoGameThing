@@ -4,6 +4,8 @@ import {
   LITE_BLURBS,
   LITE_ROUNDS,
   LITE_PHASE_SECONDS,
+  LITE_MAX_PER_TIER,
+  MAX_UPLOADS,
   LITE_GUEST_FACTOR,
   type FeedItem,
   type RevealView,
@@ -59,7 +61,7 @@ import {
   type Tally,
 } from '../shared/types.ts';
 import { DEFAULT_TIER_PHOTOS, LITE_TIER_PHOTOS, defaultSettings, houseFor, validateRooms } from './setup.ts';
-import { teaserImage, teaserLevel, viewImage, type PhotoSource } from './photos.ts';
+import { dropUpload, teaserImage, uploadThumb, teaserLevel, viewImage, type PhotoSource } from './photos.ts';
 
 export interface Player {
   id: string;
@@ -120,6 +122,13 @@ export interface Room {
 }
 
 const rand = <T>(a: readonly T[]): T => a[Math.floor(Math.random() * a.length)];
+const shuffle = <T>(a: T[]): T[] => {
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+};
 const uid = (p: string) => `${p}${Math.random().toString(36).slice(2, 9)}`;
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const placeKey = (p: Place) => (p.kind === 'wall' ? 'wall' : p.roomId);
@@ -201,6 +210,8 @@ export class Game {
   hostImgKey = uid('k');
   /** Devices and addresses the host removed: they can't rejoin this party. */
   bannedIds = new Set<string>();
+  /** The host's own photos (pixels live in photos.ts memory only), each with the tier the host gave it. */
+  uploads: { id: string; tier: number }[] = [];
   /** When the last person left this party, so the server can forget it. */
   emptySince: number | null = null;
   liteMorning: MorningItem[] = [];
@@ -572,6 +583,8 @@ export class Game {
   }
   /** Stop every timer, so a forgotten party leaves nothing running. */
   dispose() {
+    for (const u of this.uploads) dropUpload(u.id);
+    this.uploads = [];
     if (this.timer) clearTimeout(this.timer);
     if (this.autoTimer) clearTimeout(this.autoTimer);
     this.timer = this.autoTimer = null;
@@ -640,6 +653,7 @@ export class Game {
       this.settings.tierPhotos = [...(s.mode === 'lite' ? LITE_TIER_PHOTOS : DEFAULT_TIER_PHOTOS)];
       this.settings.rooms = houseFor(s.mode, this.settings.tierPhotos);
       this.settings.photoCount = this.settings.tierPhotos.reduce((a, b) => a + b, 0);
+      this.houseFromUploads(); // the host's photos keep their tiers in the new house
     }
     if (s.rooms) {
       this.settings.rooms = s.rooms.map((r) => ({
@@ -652,6 +666,25 @@ export class Game {
       this.settings.tierPhotos = [1, 2, 3, 4, 5, 6].map((f) => this.settings.rooms.filter((r) => r.floor === f).reduce((a, r) => a + r.photos, 0));
     }
     this.changed();
+  }
+
+  /** How many of the host's photos each tier holds, capped to what the house can show. */
+  uploadCounts() {
+    return [1, 2, 3, 4, 5, 6].map((f) => {
+      const n = this.uploads.filter((u) => u.tier === f).length;
+      return this.lite() && f < 6 ? Math.min(LITE_MAX_PER_TIER, n) : Math.min(10, n);
+    });
+  }
+  /** Rebuild the house around the host's photos. A tier with none yet keeps one placeholder, so every floor has a photo. */
+  houseFromUploads() {
+    if (!this.uploads.length) return;
+    this.regenHouse(this.uploadCounts().map((n) => n || 1));
+  }
+  addUpload(id: string, tier: number) {
+    if (this.phase !== 'lobby' || this.uploads.length >= MAX_UPLOADS) return false;
+    this.uploads.push({ id, tier: Math.max(1, Math.min(6, Math.round(tier) || 1)) });
+    this.houseFromUploads();
+    return true;
   }
 
   regenHouse(tierPhotos: number[]) {
@@ -672,7 +705,17 @@ export class Game {
     const groups = new Map<string, { id: string; hue: number; src: PhotoSource }>();
     // placeholder photos: each tier gets its own run of fake snapshots; empty doors borrow a decoy from the same tier
     const used = [0, 0, 0, 0, 0, 0, 0];
-    const fake = (floor: number): PhotoSource => ({ kind: 'fake', tier: floor, variant: used[floor]++ });
+    // the host's photos go first, shuffled within their tier; placeholders fill any gaps
+    const mine = [1, 2, 3, 4, 5, 6].map((f) => shuffle(this.uploads.filter((u) => u.tier === f).map((u) => u.id)));
+    const fake = (floor: number): PhotoSource => {
+      const id = mine[floor - 1].shift();
+      return id ? { kind: 'upload', id } : { kind: 'fake', tier: floor, variant: used[floor]++ };
+    };
+    // an empty door's teaser is a slice of another photo from its tier, so it looks like the rest
+    const decoyFor = (floor: number): PhotoSource => {
+      const pool = this.uploads.filter((u) => u.tier === floor);
+      return pool.length ? { kind: 'upload', id: rand(pool).id } : { kind: 'fake', tier: floor, variant: 20 + Math.floor(Math.random() * 6) };
+    };
     const one = (floor: number) => ({ id: uid('ph'), hue: Math.floor(Math.random() * 360), src: fake(floor) });
     const photoFor = (r: RoomSetup) => {
       if (!r.piece || !this.lite()) return Array.from({ length: r.photos }, () => one(r.floor));
@@ -687,7 +730,7 @@ export class Game {
       photos: photoFor(r),
       piece: this.lite() && r.piece ? { idx: r.piece.idx, of: r.piece.of } : null,
       decoyHue: Math.floor(Math.random() * 360),
-      decoy: { kind: 'fake', tier: r.floor, variant: 20 + Math.floor(Math.random() * 6) },
+      decoy: decoyFor(r.floor),
       teaserX: r.piece ? (r.piece.idx + 0.5) / r.piece.of : 0.25 + Math.random() * 0.5,
       gag: r.gag === 'random' ? rand(gags) : r.gag,
       lock: randomLock(r.floor, this.lockSizes[r.floor - 1]),
@@ -1834,6 +1877,21 @@ export class Game {
       case 'regenHouse':
         this.regenHouse(m.tierPhotos);
         return null;
+      case 'uploadTier': {
+        const u = this.uploads.find((x) => x.id === m.id);
+        if (!u || this.phase !== 'lobby') return null;
+        u.tier = Math.max(1, Math.min(6, Math.round(m.tier) || 1));
+        this.houseFromUploads();
+        return null;
+      }
+      case 'uploadRemove': {
+        if (this.phase !== 'lobby') return 'Photos are locked in once the party starts.';
+        this.uploads = this.uploads.filter((x) => x.id !== m.id);
+        dropUpload(m.id);
+        if (this.uploads.length) this.houseFromUploads();
+        else this.regenHouse(this.lite() ? LITE_TIER_PHOTOS : DEFAULT_TIER_PHOTOS);
+        return null;
+      }
       case 'addBots': {
         const names = ['Ivy', 'Ana', 'Hana', 'Ben', 'Gus', 'Cy', 'Fay', 'Dee', 'Eli', 'Mo', 'Pip', 'Rue', 'Tam'];
         for (let i = 0; i < m.count; i++) {
@@ -1971,6 +2029,7 @@ export class Game {
       const approved = !!me && clean && this.downloads.some((d) => d.playerId === me.id && d.photoId === id && d.status === 'approved');
       return viewImage(ph.src, { pieces: this.piecesFor(id, me ?? null), watermark: isHost || approved ? null : `${me!.name} · ${this.code}` });
     }
+    if (kind === 'u') return isHost && this.uploads.some((u) => u.id === id) ? uploadThumb(id) : null;
     if (kind === 't') {
       const r = this.room(id);
       if (!r || r.status !== 'locked' || !this.lite()) return null;
@@ -2143,6 +2202,8 @@ export class Game {
             saveAttempts: this.saveAttempts.slice(-60),
             downloads: this.downloads.slice(-40),
             roles: this.players.map((p) => ({ playerId: p.id, role: p.role, out: p.out })),
+            uploads: this.phase === 'lobby' ? this.uploads.map((u) => ({ ...u, thumb: `${imgBase}/u/${u.id}.webp` })) : [],
+            uploadUrl: `/upload/${this.code}/${this.hostImgKey}`,
             holders: this.rooms
               .filter((r) => r.holder === 'stash' || r.holder?.startsWith('p:'))
               .map((r) => ({ roomId: r.id, holder: r.holder === 'stash' ? `${this.player(this.pocketOf(r) ?? '')?.name ?? '?'}'s pocket (Greedy board)` : this.player(r.holder!.slice(2))?.name ?? '?' })),
