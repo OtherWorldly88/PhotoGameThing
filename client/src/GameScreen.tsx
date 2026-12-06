@@ -4,7 +4,8 @@ import { leaveSeat, send } from './net.ts';
 import { HouseView } from './HouseView.tsx';
 import { LivingRoom } from './LivingRoom.tsx';
 import { PhotoViewer } from './Gallery.tsx';
-import { PhotoBoard } from './PhotoBoard.tsx';
+import { FloatingBoard, PhotoBoard } from './PhotoBoard.tsx';
+import { DockedChat, FloatingChat, useNarrow } from './Chat.tsx';
 import { Banner } from './Banner.tsx';
 import { PhaseTitle } from './Overlays.tsx';
 import { RoomModal } from './RoomModal.tsx';
@@ -78,6 +79,8 @@ export function GameScreen({ view }: { view: GameView }) {
   const showReveal = !showRole && view.mode === 'lite' && view.phase === 'plan' && !!view.reveal && view.reveal.round === view.round && seen.reveal !== view.reveal.id;
   const roundLabel = view.mode === 'lite' ? `Day ${view.round} · until the master bedroom opens` : view.round >= ROUNDS ? 'The last night' : `Round ${view.round} · ends when the master bedroom opens`;
   const notesNew = Math.max(0, (me?.notebook.length ?? 0) - notesSeen);
+  // phones: the chat floats as a bubble/sheet and the photo board stays in the page; wide screens swap them
+  const narrow = useNarrow(1100);
 
   return (
     <div className={`game phase-${view.phase}`}>
@@ -142,7 +145,7 @@ export function GameScreen({ view }: { view: GameView }) {
               )}
             </nav>
           </div>
-          <PhotoBoard view={view} onPhoto={setPhotoId} openId={photoId} />
+          {narrow ? <PhotoBoard view={view} onPhoto={setPhotoId} openId={photoId} /> : <DockedChat view={view} />}
         </main>
         <aside className="side">
           {isHost ? (
@@ -158,6 +161,7 @@ export function GameScreen({ view }: { view: GameView }) {
           )}
         </aside>
       </div>
+      {narrow ? <FloatingChat view={view} /> : <FloatingBoard view={view} onPhoto={setPhotoId} openId={photoId} />}
 
       {pop && me && (
         <Modal onClose={() => setPop(null)}>

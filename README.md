@@ -184,3 +184,9 @@ The chat now floats over every screen (lobby, game, end) instead of sitting at t
 - Each tab shows its own unread count. Open or folded is remembered per device.
 - It opens by default on wide screens and starts folded on phones, where it opens as a bottom sheet.
 - Drag the corner to resize it on desktop. The side panel gets extra bottom room so nothing hides behind it.
+
+Then swapped, at the user's request: during the game on a wide screen the chat is docked in the wide strip under the
+house (always open; drag its top edge to make it taller), and the photo board floats in the bottom-right corner and
+folds into a pill that counts new photos. The board stays because it shows things the living-room cork board doesn't:
+your own pocket photos, comment counts, and (for the host) who is looking at what, while you're on the house view.
+On phones and narrow windows (under 1100px) the chat stays a floating bubble/sheet and the board stays in the page.

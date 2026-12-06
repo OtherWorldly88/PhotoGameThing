@@ -18,27 +18,79 @@ function channelsFor(view: GameView) {
 /** Messages from other people (not the house) in a channel, for unread counts. */
 const countOthers = (view: GameView, ch: Channel) => view.chat.filter((m) => m.channel === ch && m.from !== 'system' && m.from !== (view.me?.id ?? 'host')).length;
 
-/**
- * The chat floats over every screen, so it is never buried. Fold it to a bubble that counts unread messages and
- * shows the newest line; open it again with one tap. On a phone it opens as a sheet from the bottom.
- */
-export function FloatingChat({ view }: { view: GameView }) {
-  const narrow = typeof window !== 'undefined' && window.matchMedia('(max-width: 760px)').matches;
-  const [open, setOpen] = useState(() => {
-    const saved = localStorage.getItem('bcd-chat-open');
-    return saved === null ? !narrow : saved === '1';
-  });
-  const [tab, setTab] = useState<Channel>('main');
+/** True on phone-sized screens, kept current as the window changes. */
+export function useNarrow(max = 760) {
+  const q = `(max-width: ${max}px)`;
+  const [narrow, setNarrow] = useState(() => window.matchMedia(q).matches);
+  useEffect(() => {
+    const m = window.matchMedia(q);
+    const on = () => setNarrow(m.matches);
+    m.addEventListener('change', on);
+    return () => m.removeEventListener('change', on);
+  }, [q]);
+  return narrow;
+}
+
+/** Unread counts per channel. `reading` is the channel on screen right now (null when the chat is folded away). */
+function useUnread(view: GameView, reading: Channel | null) {
   const seen = useRef<Record<string, number> | null>(null);
   const channels = channelsFor(view);
   const counts = Object.fromEntries(channels.map((c) => [c.id, countOthers(view, c.id)])) as Record<Channel, number>;
   seen.current ??= {};
   for (const c of channels) seen.current[c.id] ??= counts[c.id]; // nothing is unread when you first arrive or a channel opens
-  if (open) seen.current[tab] = counts[tab] ?? 0;
+  if (reading) seen.current[reading] = counts[reading] ?? 0;
   const unread = Object.fromEntries(channels.map((c) => [c.id, Math.max(0, (counts[c.id] ?? 0) - (seen.current![c.id] ?? 0))])) as Record<Channel, number>;
   const total = Object.values(unread).reduce((a, b) => a + b, 0);
   const latest = [...view.chat].reverse().find((m) => m.from !== 'system' && m.from !== (view.me?.id ?? 'host') && channels.some((c) => c.id === m.channel));
-  // the side panel leaves room at the bottom for the open chat, so nothing important hides under it
+  return { unread, total, latest };
+}
+
+/**
+ * During the game on a wide screen the chat sits in the wide strip under the house, always open, so it is never buried.
+ * Drag its top edge to make it taller or shorter.
+ */
+export function DockedChat({ view }: { view: GameView }) {
+  const [tab, setTab] = useState<Channel>('main');
+  const { unread } = useUnread(view, tab);
+  const [h, setH] = useState(() => Number(localStorage.getItem('bcd-dock-h')) || 240);
+  const drag = (e: React.PointerEvent) => {
+    e.preventDefault(); // no text selection while dragging
+    const y0 = e.clientY;
+    const h0 = h;
+    let last = h0;
+    const move = (ev: PointerEvent) => {
+      last = Math.round(Math.max(150, Math.min(window.innerHeight * 0.65, h0 + y0 - ev.clientY)));
+      setH(last);
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      localStorage.setItem('bcd-dock-h', String(last));
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  };
+  return (
+    <div className="chat-dock" style={{ height: h }}>
+      <div className="chat-dock-grip" onPointerDown={drag} title="Drag to make the chat taller or shorter" />
+      <Chat view={view} tab={tab} setTab={setTab} unread={unread} />
+    </div>
+  );
+}
+
+/**
+ * Everywhere else (the lobby, and the whole game on a phone) the chat floats. Fold it to a bubble that counts unread
+ * messages and shows the newest line; open it again with one tap. On a phone it opens as a sheet from the bottom.
+ */
+export function FloatingChat({ view }: { view: GameView }) {
+  const narrow = useNarrow();
+  const [open, setOpen] = useState(() => {
+    const saved = localStorage.getItem('bcd-chat-open');
+    return saved === null ? !narrow : saved === '1';
+  });
+  const [tab, setTab] = useState<Channel>('main');
+  const { unread, total, latest } = useUnread(view, open ? tab : null);
+  // the page leaves room at the bottom for the open chat, so nothing important hides under it
   useEffect(() => {
     document.body.classList.toggle('chat-open', open);
     return () => document.body.classList.remove('chat-open');

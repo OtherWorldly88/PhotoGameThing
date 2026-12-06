@@ -1,10 +1,11 @@
+import { useEffect, useRef, useState } from 'react';
 import type { GameView, PhotoView, RoomView } from '../../shared/types.ts';
 import { AvatarImg, PhotoCard } from './ui.tsx';
 
 type Item = { photo?: PhotoView; room: RoomView; gone?: 'Lifted!' | 'Pulled'; mine?: boolean };
 
 /** The photo board: always on screen. Tap a thumbnail to open the full photo. The host sees who is looking at each one, live. */
-export function PhotoBoard({ view, onPhoto, openId }: { view: GameView; onPhoto: (id: string) => void; openId: string | null }) {
+export function PhotoBoard({ view, onPhoto, openId, onFold }: { view: GameView; onPhoto: (id: string) => void; openId: string | null; onFold?: () => void }) {
   const isHost = view.you === 'host';
   const items: Item[] = [];
   const hung = view.rooms.filter((r) => r.frame !== undefined && r.frame !== null).sort((a, b) => (a.frame ?? 0) - (b.frame ?? 0));
@@ -35,6 +36,11 @@ export function PhotoBoard({ view, onPhoto, openId }: { view: GameView; onPhoto:
         <b>Photo board</b>
         <span className="board-pts">{view.wallPoints} pts</span>
         {isHost && <span className={`board-live ${lookingNow ? 'on' : ''}`}>{lookingNow ? `Looking now: ${lookers}` : 'Nobody is looking at a photo'}</span>}
+        {onFold && (
+          <button className="chat-min board-min" onClick={onFold} aria-label="Fold the photo board" title="Fold the photo board">
+            –
+          </button>
+        )}
       </div>
       <div className="board-strip">
         {!items.length && <div className="board-empty">Open a door and its photos land here for everyone.</div>}
@@ -78,5 +84,40 @@ export function PhotoBoard({ view, onPhoto, openId }: { view: GameView; onPhoto:
         })}
       </div>
     </section>
+  );
+}
+
+/** How many photos the board (plus your own pocket) holds, for the folded pill. */
+const boardCount = (view: GameView) => view.rooms.filter((r) => r.where === 'wall').reduce((a, r) => a + (r.photos?.length ?? 0), 0);
+
+/**
+ * On a wide screen the photo board floats in the bottom-right corner, over the end of the side panel. Fold it to a
+ * small pill; the pill counts photos that arrived while it was folded.
+ */
+export function FloatingBoard(props: { view: GameView; onPhoto: (id: string) => void; openId: string | null }) {
+  const [open, setOpen] = useState(() => localStorage.getItem('bcd-board-open') !== '0');
+  const n = boardCount(props.view);
+  const seen = useRef(n);
+  if (open) seen.current = n;
+  const fresh = Math.max(0, n - seen.current);
+  useEffect(() => {
+    document.body.classList.toggle('board-open', open);
+    return () => document.body.classList.remove('board-open');
+  }, [open]);
+  const toggle = (v: boolean) => {
+    setOpen(v);
+    localStorage.setItem('bcd-board-open', v ? '1' : '0');
+  };
+  if (!open)
+    return (
+      <button className={`board-pill ${fresh ? 'has-new' : ''}`} onClick={() => toggle(true)}>
+        🖼 Photo board · {props.view.wallPoints} pts
+        {fresh > 0 && <span className="chat-badge">{fresh} new</span>}
+      </button>
+    );
+  return (
+    <div className="board-float">
+      <PhotoBoard {...props} onFold={() => toggle(false)} />
+    </div>
   );
 }

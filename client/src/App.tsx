@@ -16,15 +16,19 @@ export function App() {
   }, [error, clearError]);
 
   let screen;
+  let inGame = false;
   if (!view) screen = getSeat() ? <div className="loading">Knocking on the door…</div> : <Landing kicked={kicked} />;
   else if (view.phase === 'lobby') screen = <Lobby view={view} />;
   else if (view.phase === 'volunteer' && view.you === 'player') screen = <Volunteer view={view} />;
-  else screen = <GameScreen view={view} />;
+  else {
+    screen = <GameScreen view={view} />;
+    inGame = true;
+  }
 
   return (
     <>
       {screen}
-      {view && <FloatingChat view={view} />}
+      {view && !inGame && <FloatingChat view={view} />}
       {error && (
         <div className="toast" role="alert" onClick={clearError}>
           {error.text}
