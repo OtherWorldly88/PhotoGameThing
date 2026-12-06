@@ -12,6 +12,7 @@ SRC = ROOT / "art-source"
 OUT = ROOT / "client" / "public" / "art"
 OUT.mkdir(parents=True, exist_ok=True)
 MAGIC = (255, 0, 255)
+SRC_H = {}  # sprite name -> (sheet, figure height in sheet pixels), for one shared scale
 
 
 def cut_background(img: Image.Image, holes=()) -> Image.Image:
@@ -118,6 +119,7 @@ def slice_columns(name, cuts, names, max_h=320, holes=()):
         part = drop_edge_slivers(img.crop((x0, 0, x1, img.height)))
         bbox = part.split()[-1].point(lambda v: 255 if v > 20 else 0).getbbox()
         part = part.crop((max(bbox[0] - 4, 0), max(bbox[1] - 4, 0), bbox[2] + 4, bbox[3] + 4))
+        SRC_H[n] = (name, bbox[3] - bbox[1])
         if part.height > max_h:
             part = part.resize((round(part.width * max_h / part.height), max_h), Image.LANCZOS)
         part.save(OUT / f"{n}.webp", quality=88, method=6)
@@ -164,6 +166,7 @@ def slice_seams(name, guesses, names, max_h=320, holes=(), band=None):
         part.putalpha(Image.fromarray(a))
         bbox = Image.fromarray(np.where(a > 20, 255, 0).astype("uint8")).getbbox()
         part = part.crop((max(bbox[0] - 4, 0), max(bbox[1] - 4, 0), bbox[2] + 4, bbox[3] + 4))
+        SRC_H[n] = (name, bbox[3] - bbox[1])
         if part.height > max_h:
             part = part.resize((round(part.width * max_h / part.height), max_h), Image.LANCZOS)
         part.save(OUT / f"{n}.webp", quality=88, method=6)
@@ -201,21 +204,39 @@ def keep_main(part: Image.Image, share=0.03) -> Image.Image:
 
 
 AVATAR_BOX = (240, 320)
+# One shared scale: the canvas height the tallest figure of each sheet gets. Everyone else on that
+# sheet keeps their height relative to it, so a gorilla stays bigger than a fox, a chibi stays small.
+SHEET_TOP = {
+    "sheet_characters.png": 270,
+    "sheet_characters2.png": 265,
+    "sheet_characters3.png": 300,
+    "sheet_characters4.png": 300,
+    "sheet_characters5.png": 305,
+    "sheet_characters6.png": 280,
+    "sheet_characters7.png": 290,
+}
 
 
 def normalize_avatars(pad=6):
-    """Every character sprite on the same canvas: scaled to fit, centred, feet on the same line."""
+    """Every character sprite on the same canvas, on one shared scale, centred, feet on the same line."""
     W, H = AVATAR_BOX
-    for f in sorted(OUT.glob("char_*.webp")):
+    tallest = {}
+    for sheet, h in SRC_H.values():
+        tallest[sheet] = max(tallest.get(sheet, 0), h)
+    for n, (sheet, h) in sorted(SRC_H.items()):
+        f = OUT / f"{n}.webp"
+        if not f.exists():
+            continue
+        target = min(H - 2 * pad, SHEET_TOP.get(sheet, H - 2 * pad) * h / tallest[sheet])
+        print(f"    {n:24s} {sheet:24s} src {h:4d} -> {target:5.0f}")
         part = keep_main(Image.open(f).convert("RGBA"))
-        bbox = part.split()[-1].point(lambda v: 255 if v > 20 else 0).getbbox()
-        part = part.crop(bbox)
-        k = min((W - 2 * pad) / part.width, (H - 2 * pad) / part.height)
+        part = part.crop(part.split()[-1].point(lambda v: 255 if v > 20 else 0).getbbox())
+        k = min(target / part.height, (W - 2 * pad) / part.width)
         part = part.resize((max(1, round(part.width * k)), max(1, round(part.height * k))), Image.LANCZOS)
         canvas = Image.new("RGBA", (W, H), (0, 0, 0, 0))
         canvas.paste(part, ((W - part.width) // 2, H - pad - part.height), part)
         canvas.save(f, quality=88, method=6)
-    print(f"  normalized {len(list(OUT.glob('char_*.webp')))} avatars to {W}x{H}")
+    print(f"  normalized {len(SRC_H)} avatars to {W}x{H}")
 
 
 def save_bg(name, out, width=1792):
@@ -259,8 +280,8 @@ if __name__ == "__main__":
     slice_seams(
         "sheet_characters4.png",
         [228, 364, 586, 796, 1004, 1206, 1379, 1558],
-        ["char_glam_cat", "char_glam_bunny", "char_glam_fox", "char_glam_witch", "char_punk_girl",
-         "char_glam_owl", "char_glam_raccoon", "char_lace_bunny", "char_glam_pig"],
+        ["char_glam_cat", "char_glam_bunny", "char_glam_fox", "char_glam_witch", None,
+         "char_glam_owl", "char_glam_raccoon", None, "char_glam_pig"],
     )
     # Sheets 5-7: unique characters only. Skipped on purpose: the cat, bunny, mouse and lop bunny in
     # lingerie on sheet 5 and the small masked figures (they don't read clearly as adults), and
@@ -274,16 +295,17 @@ if __name__ == "__main__":
     slice_seams(
         "sheet_characters6.png",
         [286, 508, 745, 971, 1207, 1470],
-        [None, None, "char_masked_fox", None, None, "char_masked_wolf", "char_masked_pig"],
+        [None, None, None, None, None, "char_masked_wolf", "char_masked_pig"],
     )
     slice_seams(
         "sheet_characters7.png",
         [194, 316, 461, 623, 737, 912, 1059, 1212, 1336, 1487, 1624],
-        ["char_fedora_gorilla", "char_red_fox", "char_denim_cat", "char_pink_pig", "char_sunny_bunny",
+        ["char_fedora_gorilla", None, "char_denim_cat", "char_pink_pig", "char_sunny_bunny",
          None, None, None, None, None, None, "char_latex_wolf"],
         band=(560, 1000),
     )
-    for gone in ("char_punk_girl",):  # near-copy of char_punk
+    # punk_girl: near-copy of punk. lace_bunny, red_fox, masked_fox: read too young for the outfit.
+    for gone in ("char_punk_girl", "char_lace_bunny", "char_red_fox", "char_masked_fox"):
         (OUT / f"{gone}.webp").unlink(missing_ok=True)
     normalize_avatars()
     slice_sheet("sheet_thieves.png", ["thief_purple", "thief_green"], max_h=360)
