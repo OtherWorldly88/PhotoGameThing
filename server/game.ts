@@ -550,6 +550,10 @@ export class Game {
     hand.splice(0, hand.length, ...copy);
     return true;
   }
+  /** The Greedy whose pocket holds a stashed room's photos: the last one who took it. */
+  pocketOf(r: Room): string | null {
+    return r.holder === 'stash' ? r.takenBy[r.takenBy.length - 1] ?? null : null;
+  }
   hangOnWall(r: Room) {
     r.holder = 'wall';
     if (r.frame === null) {
@@ -1389,7 +1393,7 @@ export class Game {
     p.out = true;
     const returned: string[] = [];
     for (const r of this.rooms) {
-      const mine = r.holder === `p:${p.id}` || (r.holder === 'stash' && r.takenBy.includes(p.id));
+      const mine = r.holder === `p:${p.id}` || this.pocketOf(r) === p.id;
       if (mine) {
         this.hangOnWall(r);
         returned.push(r.name);
@@ -1403,7 +1407,7 @@ export class Game {
     }
     if (this.lite() && returned.length) for (const g of this.pieceGroups()) if (g.some((r) => returned.includes(r.name))) this.announceComplete(g);
     this.sys(
-      `The party shows ${p.name} out of the front door. They were the ${ROLES[p.role!].name}.${returned.length ? ` Photos returned to the wall: ${returned.join(', ')}.` : ''} They move to the front porch.`,
+      `The party shows ${p.name} out of the front door. They were the ${ROLES[p.role!].name}.${returned.length ? ` Their pockets are emptied, and these go back on the guest board: ${returned.join(', ')}.` : ''} They move to the front porch.`,
     );
   }
 
@@ -1943,6 +1947,7 @@ export class Game {
             stash: isGreedy(me.role)
               ? {
                   roomIds: this.rooms.filter((r) => r.holder === 'stash').map((r) => r.id),
+                  pockets: Object.fromEntries(this.rooms.filter((r) => r.holder === 'stash').map((r) => [r.id, this.pocketOf(r) ?? ''])),
                   acts: this.players.filter((q) => isGreedy(q.role) && !q.out && q.gact).map((q) => ({ playerId: q.id, act: q.gact! })),
                 }
               : null,
@@ -1969,7 +1974,7 @@ export class Game {
             downloads: this.downloads.slice(-40),
             holders: this.rooms
               .filter((r) => r.holder === 'stash' || r.holder?.startsWith('p:'))
-              .map((r) => ({ roomId: r.id, holder: r.holder === 'stash' ? `Greedies' stash (${r.takenBy.map((id) => this.player(id)?.name).join(', ')})` : this.player(r.holder!.slice(2))?.name ?? '?' })),
+              .map((r) => ({ roomId: r.id, holder: r.holder === 'stash' ? `${this.player(this.pocketOf(r) ?? '')?.name ?? '?'}'s pocket (Greedy board)` : this.player(r.holder!.slice(2))?.name ?? '?' })),
           }
         : null,
       end: ended ? this.end : null,

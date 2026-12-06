@@ -315,6 +315,8 @@ export interface Tally {
 
 export interface StashView {
   roomIds: string[];
+  /** Whose pocket each stolen room's photos sit in. Showing that Greedy out puts them back on the guest board. */
+  pockets: Record<string, string>; // roomId -> playerId
   acts: { playerId: string; act: GreedyAct }[]; // what each Greedy plans tonight
 }
 

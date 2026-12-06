@@ -552,3 +552,6 @@ details.fold:not([open]) { gap: 0; }
 .piece-fog { position: absolute; top: 0; bottom: 0; z-index: 1; background: repeating-linear-gradient(135deg, rgba(40,25,50,.92) 0 10px, rgba(55,35,65,.92) 10px 20px); display: flex; align-items: center; justify-content: center; border-left: 1px dashed rgba(255,255,255,.25); border-right: 1px dashed rgba(255,255,255,.25); }
 .piece-fog span { color: rgba(255,255,255,.5); font-weight: 700; font-size: 1.4em; }
 .piece-tag { position: absolute; top: 4px; left: 4px; z-index: 3; font-size: 10px; background: #f2b632; color: #3b2500; border-radius: 6px; padding: 1px 5px; font-weight: 700; }
+
+.pocket-thumb { position: relative; }
+.pocket-tag { position: absolute; left: 4px; bottom: 4px; font-size: 11px; padding: 1px 6px; border-radius: 8px; background: rgba(20, 10, 30, 0.8); color: #f3dcff; pointer-events: none; }

@@ -52,15 +52,19 @@ function PrivateStash({ view, onPhoto }: { view: GameView; onPhoto: (id: string)
   const rooms = view.rooms.filter((r) => ids.includes(r.id));
   return (
     <div className="private-stash">
-      <h4>{view.me?.stash ? "The team's stash (only Greedies see this)" : 'Your private collection (only you see this)'}</h4>
+      <h4>{view.me?.stash ? 'The Greedy board (only Greedies see this)' : 'Your private collection (only you see this)'}</h4>
+      {view.me?.stash && <p className="muted small">Each photo sits in the pocket of the Greedy who took it. If that Greedy is shown out, it goes back on the guest board.</p>}
       <div className="row wrap">
-        {rooms.flatMap((r) =>
-          (r.photos ?? []).map((ph) => (
-            <button key={ph.id} className="thumb small" onClick={() => onPhoto(ph.id)}>
+        {rooms.flatMap((r) => {
+          const owner = view.me?.stash?.pockets[r.id];
+          const who = owner ? (owner === view.me?.id ? 'your pocket' : `${view.players.find((p) => p.id === owner)?.name ?? '?'}'s pocket`) : null;
+          return (r.photos ?? []).map((ph) => (
+            <button key={ph.id} className="thumb small pocket-thumb" onClick={() => onPhoto(ph.id)}>
               <PhotoCard photo={ph} />
+              {who && <span className="pocket-tag">In {who}</span>}
             </button>
-          )),
-        )}
+          ));
+        })}
       </div>
     </div>
   );

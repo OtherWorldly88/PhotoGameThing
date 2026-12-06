@@ -420,7 +420,19 @@ export function StashPanel({ view }: { view: GameView }) {
       {stash.acts.map((a) => (
         <p key={a.playerId} className="small">· {actText(view, a.playerId, a.act)}</p>
       ))}
-      {stash.roomIds.length > 0 && <p className="small">In the stash: {stash.roomIds.map((id) => roomPlaceName(view, id)).join(', ')} (on your photo board).</p>}
+      {stash.roomIds.length > 0 && (
+        <p className="small">
+          On the Greedy board:{' '}
+          {stash.roomIds
+            .map((id) => {
+              const owner = stash.pockets[id];
+              const who = owner === me.id ? 'your pocket' : `${view.players.find((p) => p.id === owner)?.name ?? '?'}'s pocket`;
+              return `${roomPlaceName(view, id)} (in ${who})`;
+            })
+            .join(', ')}
+          . A Greedy who is shown out loses their pocket back to the guest board.
+        </p>
+      )}
     </div>
   );
 }

@@ -26,7 +26,7 @@ export const LITE_HOWTO: Record<string, string[]> = {
   ],
   lockpicker: [
     'You win if the party misses its goal or your stash beats the board.',
-    'At night, tap a locked door and pick it. Each lockpick turns several keyholes, and you keep going until it opens or you run out. If you turn the last keyhole, the photos go into your stash.',
+    'At night, tap a locked door and pick it. Each lockpick turns several keyholes, and you keep going until it opens or you run out. If you turn the last keyhole, the photos go into your pocket and onto the shared Greedy board. If you are shown out, your pocket goes back to the guest board.',
     'Best trick: wait until the party has nearly opened a door, then snatch it. A Butler on guard stops you.',
     'You get 1 lockpick at the start and 1 more each night. Lifting a photo off the board takes 3.',
     "Turn a key each day like everyone else, or people will notice you holding back.",
