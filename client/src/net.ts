@@ -81,7 +81,7 @@ function deviceId() {
 }
 
 export function send(m: ClientMsg) {
-  if (m.t === 'joinGame' || m.t === 'soloGame') m = { ...m, device: deviceId() };
+  if (m.t === 'joinGame' || m.t === 'soloGame' || m.t === 'partyGame') m = { ...m, device: deviceId() };
   connect().emit('msg', m);
 }
 

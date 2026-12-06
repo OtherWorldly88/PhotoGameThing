@@ -428,6 +428,7 @@ export interface GameView {
   rooms: RoomView[];
   players: PlayerView[];
   hostName: string;
+  leaderId: string | null; // in a guest-led party, the guest who sets up and starts it
   hostConnected: boolean;
   chat: ChatMsg[];
   bowl: { roomId: string | null; contributors: string[] };
@@ -456,6 +457,7 @@ export interface GameView {
 export type ClientMsg =
   | { t: 'createGame'; name: string }
   | { t: 'soloGame'; name: string; avatar: Avatar; device?: string }
+  | { t: 'partyGame'; name: string; avatar: Avatar; device?: string } // a guest-led party: bot homeowner, friends join by code
   | { t: 'joinGame'; code: string; name: string; avatar: Avatar; device?: string }
   | { t: 'resume'; code: string; token: string }
   | { t: 'settings'; settings: Partial<Settings> }

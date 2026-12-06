@@ -65,10 +65,15 @@ export function Landing({ kicked }: { kicked: boolean }) {
                 Knock on the door
               </button>
               <div className="solo">
-                <span className="muted small">No party yet? Practise as a guest with 8 bots and a bot homeowner.</span>
-                <button className="btn" disabled={!name.trim()} onClick={() => send({ t: 'soloGame', name, avatar })}>
-                  Play with bots
-                </button>
+                <span className="muted small">No party yet? Start one as a guest with a bot homeowner. Friends join with your code, and bots fill the empty seats.</span>
+                <div className="row wrap">
+                  <button className="btn primary" disabled={!name.trim()} onClick={() => send({ t: 'partyGame', name, avatar })}>
+                    Start a party with friends
+                  </button>
+                  <button className="btn" disabled={!name.trim()} onClick={() => send({ t: 'soloGame', name, avatar })}>
+                    Play alone with bots
+                  </button>
+                </div>
               </div>
             </Panel>
             <Panel title="Host a party">

@@ -75,6 +75,8 @@ const games = new Map<string, Game>();
 
 /** A simple rate limit: at most `max` hits per `ms` for each key. */
 const buckets = new Map<string, { n: number; since: number }>();
+const LEADER_MSGS = new Set(['start', 'addBots', 'settings', 'regenHouse', 'kick']);
+
 function allow(key: string, max: number, ms: number) {
   const now = Date.now();
   const b = buckets.get(key);
@@ -170,7 +172,7 @@ io.on('connection', (socket) => {
       // flood protection: plenty for real play, too little for a script
       if (!allow(`msg|${socket.id}`, 40, 5_000)) return socket.emit('err', 'Slow down a little.');
       if ((m.t === 'chat' || m.t === 'comment' || m.t === 'claim') && !allow(`chat|${socket.id}`, 8, 10_000)) return socket.emit('err', 'Slow down a little.');
-      if ((m.t === 'createGame' || m.t === 'soloGame' || m.t === 'joinGame') && !allow(`new|${ip}`, 10, 60_000)) return socket.emit('err', 'Too many tries. Wait a minute.');
+      if ((m.t === 'createGame' || m.t === 'soloGame' || m.t === 'partyGame' || m.t === 'joinGame') && !allow(`new|${ip}`, 10, 60_000)) return socket.emit('err', 'Too many tries. Wait a minute.');
       const device = typeof (m as { device?: unknown }).device === 'string' ? String((m as { device: string }).device).slice(0, 40) : null;
       if (m.t === 'createGame') {
         const code = newCode();
@@ -195,6 +197,22 @@ io.on('connection', (socket) => {
         game.settings.speed = 'normal'; // full timers; phases still move on as soon as you're ready
         const err = game.act({ kind: 'host' }, { t: 'start' });
         if (err) return socket.emit('err', err);
+        seats.set(socket.id, { game, kind: 'player', playerId: p.id });
+        socket.emit('joined', { code, token: p.token, role: 'player' });
+        updateConnected(game);
+        broadcast(game);
+        return;
+      }
+      if (m.t === 'partyGame') {
+        // a guest-led party: a bot homeowner, you as the first guest, friends join with the code, bots fill the rest
+        const code = newCode();
+        const game = new Game(code, 'The Homeowner (bot)');
+        games.set(code, game);
+        wire(game);
+        const p = game.addPlayer(String(m.name ?? '') || 'You', m.avatar, false, { device, ip });
+        if (typeof p === 'string') return socket.emit('err', p);
+        game.leaderId = p.id;
+        game.settings.speed = 'normal';
         seats.set(socket.id, { game, kind: 'player', playerId: p.id });
         socket.emit('joined', { code, token: p.token, role: 'player' });
         updateConnected(game);
@@ -229,8 +247,10 @@ io.on('connection', (socket) => {
       const s = seatFor(socket);
       if (!s) return socket.emit('err', 'Join a party first.');
       const { seat, player } = s;
+      // the leader of a guest-led party does the homeowner's setup in the lobby
+      const asLeader = !!player && seat.game.leaderId === player.id && seat.game.phase === 'lobby' && LEADER_MSGS.has(m.t) && !(m.t === 'kick' && m.playerId === player.id);
       const err =
-        seat.kind === 'host'
+        seat.kind === 'host' || asLeader
           ? seat.game.act({ kind: 'host' }, m)
           : player
             ? seat.game.act({ kind: 'player', p: player }, m)

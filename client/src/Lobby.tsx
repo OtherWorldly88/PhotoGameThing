@@ -5,6 +5,9 @@ import { AvatarImg, CopyButton, Panel, art } from './ui.tsx';
 
 export function Lobby({ view }: { view: GameView }) {
   const isHost = view.you === 'host';
+  const leader = view.players.find((p) => p.id === view.leaderId);
+  const isLeader = !!leader && leader.id === view.me?.id;
+  const runs = isHost || isLeader; // who sets the party up
   return (
     <div className="lobby">
       <header className="bar">
@@ -12,7 +15,7 @@ export function Lobby({ view }: { view: GameView }) {
         <span className="pill amber">Party code {view.code}</span>
         <CopyButton text={`${location.origin}/?code=${view.code}`} label="Copy invite link" className="btn tiny" />
         <span className="grow" />
-        <span className="muted">{isHost ? `Hosting as ${view.hostName}` : `Hosted by ${view.hostName}`}</span>
+        <span className="muted">{isHost ? `Hosting as ${view.hostName}` : leader ? `${isLeader ? 'You start' : `${leader.name} starts`} this party · bot homeowner` : `Hosted by ${view.hostName}`}</span>
         <button className="btn small ghost" onClick={leaveSeat}>
           Leave
         </button>
@@ -27,7 +30,7 @@ export function Lobby({ view }: { view: GameView }) {
                   {p.name}
                   {p.isBot ? ' (bot)' : ''}
                 </span>
-                {isHost && (
+                {runs && p.id !== view.me?.id && (
                   <button className="btn tiny ghost" onClick={() => send({ t: 'kick', playerId: p.id })}>
                     Remove
                   </button>
@@ -40,7 +43,7 @@ export function Lobby({ view }: { view: GameView }) {
             {view.players.length} guest{view.players.length === 1 ? '' : 's'} · the design wants 7 to 13
           </div>
         </div>
-        {isHost ? <HostSetup view={view} /> : <GuestWait view={view} />}
+        {runs ? <HostSetup view={view} full={isHost} /> : <GuestWait view={view} />}
       </div>
     </div>
   );
@@ -49,8 +52,12 @@ export function Lobby({ view }: { view: GameView }) {
 function GuestWait({ view }: { view: GameView }) {
   return (
     <aside className="lobby-side">
-      <Panel title="Waiting for the Homeowner">
-        <p>{view.hostName} is setting up the house. The tier names will show on each floor:</p>
+      <Panel title={view.leaderId ? 'Waiting for the party to start' : 'Waiting for the Homeowner'}>
+        <p>
+          {view.leaderId
+            ? `${view.players.find((p) => p.id === view.leaderId)?.name ?? 'The first guest'} starts the party when everyone is in. Each floor is marked by its stars:`
+            : `${view.hostName} is setting up the house. Each floor is marked by its stars:`}
+        </p>
         <ol className="tiers-preview" reversed>
           {[...view.settings.tiers].reverse().map((t, i) => (
             <li key={i}>{t}</li>
@@ -84,7 +91,7 @@ function GuestWait({ view }: { view: GameView }) {
   );
 }
 
-function HostSetup({ view }: { view: GameView }) {
+function HostSetup({ view, full }: { view: GameView; full: boolean }) {
   const s = view.settings;
   const [tp, setTp] = useState<number[]>(s.tierPhotos);
   const total = tp.reduce((a, b) => a + b, 0);
@@ -146,6 +153,7 @@ function HostSetup({ view }: { view: GameView }) {
         </button>
       </Panel>
 
+      {full && (
       <details className="fold house-fold">
         <summary className="panel-title">Fine-tune the house yourself (optional)</summary>
       <Panel title="Your photos">
@@ -240,7 +248,9 @@ function HostSetup({ view }: { view: GameView }) {
       </Panel>
 
       </details>
+      )}
 
+      {full && (
       <Panel title="Pace">
         <div className="seg">
           {(
@@ -257,6 +267,7 @@ function HostSetup({ view }: { view: GameView }) {
         </div>
         <p className="muted small">House events, whispers, trade-ins and the large-party roles come in a later version.</p>
       </Panel>
+      )}
       <button className="btn primary big" onClick={() => send({ t: 'start' })} disabled={view.players.length < 3}>
         Lock the set and start the party
       </button>

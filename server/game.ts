@@ -167,6 +167,8 @@ export class Game {
   phase: Phase = 'lobby';
   round = 0;
   endsAt: number | null = null;
+  /** In a guest-led party (bot homeowner) the player who opened it sets it up and starts it. */
+  leaderId: string | null = null;
   paused = false;
   pausedLeft = 0;
   players: Player[] = [];
@@ -2024,6 +2026,7 @@ export class Game {
       phase: this.phase,
       round: this.round,
       endsAt: this.paused ? null : this.endsAt,
+      leaderId: this.leaderId,
       paused: this.paused,
       settings: isHost ? this.settings : { ...this.settings, rooms: [], tiers: this.settings.tiers.map((_, i) => this.tierLabel(i + 1, false)) },
       floors: [1, 2, 3, 4, 5, 6].map((f) => ({
