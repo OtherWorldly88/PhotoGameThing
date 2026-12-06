@@ -699,7 +699,7 @@ export class Game {
       holes: this.lite() ? this.liteLock(r.floor) : [],
       known: {},
     }));
-    this.sys(this.lite() ? `The set is locked. ${plural(this.rooms.length, 'door')}, and every one hides photos.` : `The set is locked. ${plural(this.rooms.length, 'door')} on six floors. Some rooms are empty.`);
+    this.sys(this.lite() ? `The set is locked. ${plural(this.rooms.length, 'door')}; each floor has one empty door.` : `The set is locked. ${plural(this.rooms.length, 'door')} on six floors. Some rooms are empty.`);
     this.beginPhase('volunteer');
     return null;
   }

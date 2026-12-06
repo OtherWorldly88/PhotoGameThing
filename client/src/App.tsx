@@ -4,6 +4,7 @@ import { Landing } from './Landing.tsx';
 import { Lobby } from './Lobby.tsx';
 import { GameScreen } from './GameScreen.tsx';
 import { Volunteer } from './Volunteer.tsx';
+import { FloatingChat } from './Chat.tsx';
 
 export function App() {
   const { view, error, kicked, clearError } = useGame();
@@ -23,6 +24,7 @@ export function App() {
   return (
     <>
       {screen}
+      {view && <FloatingChat view={view} />}
       {error && (
         <div className="toast" role="alert" onClick={clearError}>
           {error.text}

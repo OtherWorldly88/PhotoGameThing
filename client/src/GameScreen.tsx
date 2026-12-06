@@ -8,7 +8,6 @@ import { PhotoBoard } from './PhotoBoard.tsx';
 import { Banner } from './Banner.tsx';
 import { PhaseTitle } from './Overlays.tsx';
 import { RoomModal } from './RoomModal.tsx';
-import { Chat } from './Chat.tsx';
 import { GiveKey, Notebook, PhaseActions, Pockets, RoleCard } from './PlayerSide.tsx';
 import { HostControls, LiveView } from './HostSide.tsx';
 import { EndScreen, MorningOverlay, RoleReveal } from './Overlays.tsx';
@@ -157,7 +156,6 @@ export function GameScreen({ view }: { view: GameView }) {
               </>
             )
           )}
-          <Chat view={view} />
         </aside>
       </div>
 

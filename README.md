@@ -176,3 +176,11 @@ Players found the first quick party too fast and too chaotic, with no puzzle or 
 - **Fixes:** floor signs and teasers no longer reveal empty doors; kicking the last Lockpicker ends the game; disconnected players no longer stall a phase; idle parties are forgotten after 45 minutes (10 once over); 4 players minimum; the Butler may guard the master bedroom every night; a kicked player's browser (and address, off this computer) can't rejoin; messages, joins and image fetches are rate limited.
 - **Balance (bots, 300 games):** Lockpickers win 49% at 4 players, 49% at 6, 58% at 9, 41% at 13. Games run about 6 to 8 days. A Lockpicker starts with 2 lockpicks (3 when alone in a party of 6 or 7).
 - **Still to do before real photos:** real age verification and accounts.
+
+## Floating chat (2026-12-06)
+
+The chat now floats over every screen (lobby, game, end) instead of sitting at the bottom of the side panel.
+- Fold it with "–" into a bubble that shows an unread badge and a peek at the latest message.
+- Each tab shows its own unread count. Open or folded is remembered per device.
+- It opens by default on wide screens and starts folded on phones, where it opens as a bottom sheet.
+- Drag the corner to resize it on desktop. The side panel gets extra bottom room so nothing hides behind it.

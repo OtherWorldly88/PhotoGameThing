@@ -578,3 +578,27 @@ details.fold:not([open]) { gap: 0; }
 .room-actions.tell h4 { margin: 4px 0; font-size: 13px; }
 .reveal-by { font-size: 11px; max-width: 70px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .key-btn.hold { background: #efe6d6; }
+
+/* the floating chat: always on top of the game, never buried */
+.chat-float { position: fixed; right: 16px; bottom: 16px; z-index: 95; width: min(380px, calc(100vw - 32px)); height: min(420px, 50vh); display: flex; flex-direction: column; filter: drop-shadow(0 8px 20px rgba(0,0,0,.55)); resize: both; overflow: hidden; min-width: 280px; min-height: 240px; }
+.chat-float .chat { flex: 1; min-height: 0; border-radius: 0 0 14px 14px; border-top: 0; box-shadow: none; }
+.chat-float-head { display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: #2c2242; color: #fff; border: 3px solid var(--ink); border-bottom: 0; border-radius: 14px 14px 0 0; }
+.chat-float-head .muted { color: rgba(255,255,255,.6); flex: 1; }
+.chat-min { background: rgba(255,255,255,.15); color: #fff; border: 0; border-radius: 8px; width: 28px; height: 24px; font-size: 18px; line-height: 1; cursor: pointer; }
+.chat-bubble { position: fixed; right: 16px; bottom: 16px; z-index: 95; display: flex; align-items: center; gap: 8px; max-width: min(380px, calc(100vw - 32px)); background: #2c2242; color: #fff; border: 3px solid var(--ink); border-radius: 30px; padding: 8px 14px; cursor: pointer; box-shadow: 0 8px 20px rgba(0,0,0,.55); }
+.chat-bubble-icon { font-size: 24px; }
+.chat-bubble.has-new { animation: chat-nudge 1.6s ease-in-out infinite; }
+.chat-badge { background: #e2473a; color: #fff; border-radius: 10px; font-size: 12px; font-weight: 700; padding: 1px 7px; }
+.chat-badge.inline { margin-left: 6px; }
+.chat-peek { font-size: 13px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 260px; animation: pop .3s ease-out; }
+@keyframes chat-nudge { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+/* leave room under the side panel and photo board so the chat never hides the last controls */
+.side, .stage { padding-bottom: 70px; }
+body.chat-open .side { padding-bottom: calc(min(420px, 50vh) + 30px); }
+@media (max-width: 760px) {
+  .chat-float { left: 0; right: 0; bottom: 0; width: 100%; height: 58vh; resize: none; min-width: 0; }
+  .chat-float-head { border-radius: 14px 14px 0 0; }
+  .chat-float .chat { border-radius: 0; }
+  .chat-bubble { right: 10px; bottom: 10px; }
+  .chat-peek { max-width: 55vw; }
+}
