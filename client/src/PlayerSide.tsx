@@ -317,6 +317,11 @@ function DoorBoard({ view }: { view: GameView }) {
   return (
     <Panel title="Show someone out?" className="vote-board">
       <p className="small muted">Suspect someone? Vote to show them out. It takes {need} votes.</p>
+      {view.mode === 'lite' && (
+        <p className="small wrong-left">
+          Careful: show out an innocent guest and the Lockpickers empty the door closest to opening. {view.wrongLeft <= 1 ? 'One more wrong guess and the Lockpickers win.' : `${view.wrongLeft} wrong guesses and the Lockpickers win.`}
+        </p>
+      )}
       <div className="door-votes">
         {party
           .filter((p) => p.id !== me.id)

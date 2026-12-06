@@ -341,6 +341,7 @@ const BOT_COMMENTS = [
 ];
 
 // ---------- lite mode bots ----------
+const simTargets = new Map<string, string>(); // balance test only: today's random target
 // They act like teammates: they share what they peeked, propose the door of the day,
 // ask for the shapes that are missing, and wait for the human players before they act.
 const skips = new WeakMap<Game, Map<string, number>>();
@@ -571,6 +572,16 @@ function liteBot(game: Game, p: Player, ph: string, greedy: boolean) {
         for (const [id, n] of m) liars.set(id, (liars.get(id) ?? 0) + (n >= 2 ? n - 1 : 0));
         const sus = [...liars.entries()].filter(([id, n]) => n >= 4 && id !== p.id && !game.player(id)?.out).sort((a, b) => b[1] - a[1])[0];
         let vote = 'none';
+        if (process.env.BCD_SIM_RANDOM_VOTE && !greedy) {
+          // balance test only: the honest players gang up on a random player every day
+          const alive = game.party.filter((q) => !q.out);
+          const key = `${game.code}|${game.round}`;
+          if (!simTargets.has(key)) simTargets.set(key, rand(alive).id);
+          const t = game.player(simTargets.get(key)!)!;
+          game.act(me, { t: 'doorVote', playerId: t.id === p.id ? 'none' : t.id });
+          game.act(me, { t: 'ready' });
+          return;
+        }
         if (!greedy && sus && chance(0.6)) {
           vote = sus[0];
           if (chance(0.4)) say(game, p, `${game.player(sus[0])?.name} told us the wrong shapes. I'm voting them out.`);

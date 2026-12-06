@@ -12,12 +12,13 @@ import type { ClientMsg } from '../shared/types.ts';
 
 // hosts like Render hand us the port in PORT; locally we default to 3001
 const PORT = Number(process.env.PORT ?? process.env.BCD_PORT ?? 3001);
-// behind a host's proxy every connection comes from the proxy, so the real address is the first X-Forwarded-For entry
+// behind a host's proxy every connection comes from the proxy. The proxy appends the real address as the LAST
+// X-Forwarded-For entry; anything before it was sent by the browser and can be made up. Used for rate limits only.
 const TRUST_PROXY = process.env.TRUST_PROXY === '1';
 function clientIp(headers: Record<string, string | string[] | undefined>, fallback: string | undefined) {
   const fwd = headers['x-forwarded-for'];
-  const first = (Array.isArray(fwd) ? fwd[0] : fwd)?.split(',')[0]?.trim();
-  return (TRUST_PROXY && first) || fallback || null;
+  const last = (Array.isArray(fwd) ? fwd.join(',') : fwd)?.split(',').pop()?.trim();
+  return (TRUST_PROXY && last) || fallback || null;
 }
 const DIST = fileURLToPath(new URL('../dist/client/', import.meta.url));
 const MIME: Record<string, string> = {
@@ -49,7 +50,7 @@ const http = createServer(async (req, res) => {
       const body = await out;
       res.writeHead(200, {
         'Content-Type': 'image/webp',
-        'Cache-Control': 'private, max-age=600',
+        'Cache-Control': 'private, no-store', // a removed player keeps nothing; the server caches the images instead
         'X-Content-Type-Options': 'nosniff',
         ...(url.searchParams.get('dl') === '1' ? { 'Content-Disposition': `attachment; filename="photo-${id}.webp"` } : {}),
       });

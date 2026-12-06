@@ -13,7 +13,7 @@ let opened = 0, stolen = 0, empties = 0, rounds = 0, wallPts = 0, stashPts = 0, 
 const size = Number(process.argv[3] ?? 9);
 
 for (let g = 0; g < runs; g++) {
-  const game = new Game('TEST', 'Host');
+  const game = new Game(`T${g}`, 'Host');
   game.paused = true; // no timers; we advance by hand
   game.onPhase = () => runBots(game);
   if (process.argv[4] === 'advanced') game.act({ kind: 'host' }, { t: 'settings', settings: { mode: 'advanced' } });

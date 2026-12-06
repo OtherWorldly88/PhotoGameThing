@@ -268,10 +268,10 @@ function HostSetup({ view, full }: { view: GameView; full: boolean }) {
         <p className="muted small">House events, whispers, trade-ins and the large-party roles come in a later version.</p>
       </Panel>
       )}
-      <button className="btn primary big" onClick={() => send({ t: 'start' })} disabled={view.players.length < 3}>
+      <button className="btn primary big" onClick={() => send({ t: 'start' })} disabled={view.players.length < 5}>
         Lock the set and start the party
       </button>
-      {view.players.length < 4 && <p className="muted small center">You need at least 4 guests. Add bots to test alone.</p>}
+      {view.players.length < 5 && <p className="muted small center">You need at least 5 guests. Add bots to fill the seats.</p>}
     </aside>
   );
 }

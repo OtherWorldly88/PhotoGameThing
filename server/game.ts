@@ -3,7 +3,6 @@
 import {
   LITE_BLURBS,
   LITE_ROUNDS,
-  STRAGGLER_SECONDS,
   LITE_PHASE_SECONDS,
   LITE_GUEST_FACTOR,
   type FeedItem,
@@ -583,7 +582,7 @@ export class Game {
   // ---------- lobby ----------
   addPlayer(name: string, avatar: Avatar | null, isBot = false, who: { device?: string | null; ip?: string | null } = {}): Player | string {
     if (this.phase !== 'lobby') return 'The party has already started.';
-    if ((who.device && this.bannedIds.has(`d:${who.device}`)) || (who.ip && this.bannedIds.has(`i:${who.ip}`))) return 'The host removed you from this party.';
+    if (who.device && this.bannedIds.has(`d:${who.device}`)) return 'The host removed you from this party.';
     if (this.players.length >= 13) return 'The house is full (13 guests).';
     const clean = name.trim().slice(0, 18) || 'Guest';
     let finalName = clean;
@@ -665,7 +664,7 @@ export class Game {
 
   start(): string | null {
     if (this.phase !== 'lobby') return 'Already started.';
-    if (this.players.length < 4) return 'You need at least 4 guests (add bots to fill seats).';
+    if (this.players.length < 5) return 'You need at least 5 guests (add bots to fill seats).';
     const err = validateRooms(this.settings.rooms, this.settings.mode);
     if (err) return err;
     const gags = Object.keys(GAGS) as GagId[];
@@ -874,16 +873,6 @@ export class Game {
         if (this.phase === ph && !this.paused) this.advance();
       }, 1200);
       return;
-    }
-    // lite has no clock, so once nearly everyone is done the last ones get a short countdown
-    const waiting = who.filter((p) => !p.ready).length;
-    const factor = SPEED_FACTOR[this.settings.speed];
-    if (this.lite() && ph !== 'volunteer' && !this.timer && !this.paused && factor > 0 && waiting <= Math.max(1, Math.floor(who.length / 4)) && who.length - waiting >= 2) {
-      const ms = Math.max(20, STRAGGLER_SECONDS * Math.max(factor, 0.5)) * 1000;
-      this.endsAt = Date.now() + ms;
-      this.timer = setTimeout(() => {
-        if (this.phase === ph && !this.paused) this.advance();
-      }, ms);
     }
   }
 
@@ -1424,6 +1413,10 @@ export class Game {
     const top = tally.sort((a, b) => b.votes - a.votes)[0];
     if (top && top.votes >= need) this.showOut(this.player(top.id)!);
     this.checkGreediesGone();
+    if (this.phase !== 'ended' && this.greediesHaveParity()) {
+      this.sys('Too many innocent guests shown out: the party has lost its nerve, and the Lockpickers win.', 'main', 'event');
+      this.finish();
+    }
   }
 
   /** Every Greedy shown out (by a vote or by the host): the Guests win, and the party takes a victory lap. */
@@ -1473,6 +1466,49 @@ export class Game {
     this.sys(
       `The party shows ${p.name} out of the front door. They were the ${ROLES[p.role!].name}.${returned.length ? ` Their pockets are emptied, and these go back on the guest board: ${returned.join(', ')}.` : ''} They move to the front porch.`,
     );
+    if (this.lite() && !isGreedy(p.role) && !p.banned) this.wrongShowOut(); // a host's removal is not the party's mistake
+  }
+
+  /**
+   * Lite: showing out an innocent guest costs the party. While everyone watches the front door, the Lockpickers slip
+   * into the door closest to opening and empty it, and each gets a spare lockpick.
+   */
+  private wrongShowOut() {
+    const lps = this.party.filter((q) => isGreedy(q.role) && !q.out);
+    if (!lps.length) return;
+    for (const q of lps) this.givePick(q, 1, 'cover from a wrong show-out');
+    const done = (r: Room) => (r.holes.length - this.holesLeft(r)) / Math.max(1, r.holes.length);
+    const target = this.rooms
+      .filter((r) => r.status === 'locked' && r.photos.length && r.floor < 6 && !this.sealedFor(r))
+      .sort((a, b) => done(b) - done(a) || this.points(b) - this.points(a))[0];
+    if (!target) return;
+    for (const h of target.holes) h.done = true;
+    target.status = 'stolen';
+    target.holder = 'stash';
+    target.takenBy.push(rand(lps).id);
+    target.lockRevealed = true;
+    this.pushFeed('steal', target.id, `Stolen! The ${target.name} was emptied while everyone watched the front door.`);
+    this.sys(`Wrong guest! While everyone watched the front door, someone slipped into the ${target.name} and emptied it onto the Greedy board.`, 'main', 'event');
+  }
+
+  /**
+   * Lite: the party has a limited number of wrong guesses. Show out one more innocent guest than there are Lockpickers
+   * (2 with one Lockpicker, 3 with two), or let the Lockpickers match everyone left inside, and the Lockpickers win.
+   */
+  greediesHaveParity() {
+    if (!this.lite()) return false;
+    const inside = this.party.filter((q) => !q.out);
+    const g = inside.filter((q) => isGreedy(q.role)).length;
+    if (!g) return false;
+    const wrong = this.players.filter((q) => q.out && !q.banned && !isGreedy(q.role)).length;
+    const lps = this.players.filter((q) => isGreedy(q.role)).length;
+    return wrong >= lps + 1 || g >= inside.length - g;
+  }
+  /** Lite: how many more innocent guests the party can show out before the Lockpickers win. */
+  wrongLeft() {
+    const lps = this.players.filter((q) => isGreedy(q.role)).length;
+    const wrong = this.players.filter((q) => q.out && !q.banned && !isGreedy(q.role)).length;
+    return Math.max(0, lps + 1 - wrong);
   }
 
   pickTally(): Tally[] {
@@ -1506,6 +1542,9 @@ export class Game {
       if (pps.length && pps.every((p) => p.out)) {
         winners.push('Guests');
         lines.push('Every Lockpicker was shown out, so the Guests win.');
+      } else if (this.greediesHaveParity()) {
+        winners.push('Greedies');
+        lines.push('The party showed out too many innocent guests. The Lockpickers win.');
       } else if (wall >= LITE_GUEST_FACTOR * stash && wall > 0) {
         winners.push('Guests');
         lines.push(`${m && m.status === 'stolen' ? 'The Lockpickers picked the master bedroom, but the' : 'The'} guest board (${wall} points) is at least ${LITE_GUEST_FACTOR === 2 ? 'twice' : `${LITE_GUEST_FACTOR} times`} the Greedy board (${stash}). The Guests win!`);
@@ -1807,10 +1846,10 @@ export class Game {
       case 'kick': {
         const p = this.player(m.playerId);
         if (!p) return null;
-        // a real ban: the seat is closed, and this browser (and, off this computer, this address) can't join again
+        // a real ban: the seat is closed and this browser can't join again. Not by address: friends on the same Wi-Fi
+        // share one, and a kick must not lock them all out.
         p.banned = true;
         if (p.device) this.bannedIds.add(`d:${p.device}`);
-        if (p.ip && !/^(::1|127\.|::ffff:127\.)/.test(p.ip)) this.bannedIds.add(`i:${p.ip}`);
         if (this.phase === 'lobby') this.players = this.players.filter((x) => x !== p);
         else {
           if (!p.out) this.showOut(p);
@@ -2055,6 +2094,7 @@ export class Game {
       mode: this.settings.mode,
       feed: this.feed.slice(-8),
       reveal: this.reveal,
+      wrongLeft: this.lite() ? this.wrongLeft() : 0,
       greedyPoints: this.lite() ? this.stashPoints() : 0,
       tiersFound: this.lite() ? [1, 2, 3, 4, 5, 6].filter((f) => this.rooms.some((r) => r.floor === f && r.photos.length) && this.tierFound(f)) : [],
       turned: Object.fromEntries(this.players.filter((p) => p.turnedToday).map((p) => [p.id, p.turnedToday!])),
