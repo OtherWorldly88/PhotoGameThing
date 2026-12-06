@@ -99,11 +99,13 @@ export function HouseView({ view, onOpen, myNotes }: { view: GameView; onOpen: (
                   const openArt = r.status !== 'locked';
                   const sprite = openArt ? 'door_open' : r.name === 'Master bedroom' ? 'door_double' : 'door_closed';
                   const notes = myNotes.get(r.id) ?? 0;
+                  // at night, before you choose, every locked door invites a peek
+                  const canPeek = view.mode === 'lite' && view.phase === 'night' && !!me && !me.out && !me.night && !me.collect && r.status === 'locked';
                   return (
                     <button
                       key={r.id}
                       style={{ left: `${xs[i]}%`, top: `${slot.base - slot.h}%`, height: `${slot.h}%` }}
-                      className={`door ${r.pickedTonight ? 'picked' : ''} ${openArt ? 'is-open' : ''} ${r.status}`}
+                      className={`door ${r.pickedTonight ? 'picked' : ''} ${openArt ? 'is-open' : ''} ${r.status} ${canPeek ? 'peekable' : ''}`}
                       onClick={() => onOpen(r.id)}
                       title={r.name}
                     >
@@ -116,7 +118,7 @@ export function HouseView({ view, onOpen, myNotes }: { view: GameView; onOpen: (
                       <span className="plate">
                         <b>{r.name}</b>
                       </span>
-                      {tag && <span className={`door-tag ${tag.cls}`}>{tag.text}</span>}
+                      {tag ? <span className={`door-tag ${tag.cls}`}>{tag.text}</span> : canPeek && <span className="door-tag tag-peek">👁 Peek</span>}
                       {view.mode === 'lite' && r.status === 'locked' && <LockMeter r={r} mini />}
                     </button>
                   );

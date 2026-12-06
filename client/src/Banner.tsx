@@ -51,10 +51,10 @@ export function Banner({ view }: { view: GameView }) {
           small = 'Tap another door to change your mind.';
         } else if (c?.kind === 'linger') {
           big = 'You linger by the photo board (+1 key)';
-          small = 'Or tap a door to try a key or peek instead.';
+          small = view.mode === 'lite' ? 'Or tap a door to peek through its keyhole instead.' : 'Or tap a door to try a key or peek instead.';
         } else {
-          big = `${night}: tap a door`;
-          small = view.mode === 'lite' ? 'Peek at a lock to learn its picky keyhole, or stay by the photo board for a free key. Everyone wins a prize tonight.' : 'Try one of your keys in its lock, or peek through the keyhole. Or stay by the photo board for a free key.';
+          big = view.mode === 'lite' ? `${night}: tap a door to peek through its keyhole` : `${night}: tap a door`;
+          small = view.mode === 'lite' ? "You'll learn whether something is inside and one of its picky keyholes, ready to share in the morning. Or skip peeking and stay by the photo board for a free key. Everyone wins a prize tonight." : 'Try one of your keys in its lock, or peek through the keyhole. Or stay by the photo board for a free key.';
           action = (
             <button className="btn" onClick={() => send({ t: 'night', choice: { kind: 'linger' } })}>
               Stay for a free key

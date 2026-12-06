@@ -221,6 +221,14 @@ export function LiteRoomModal({ view, r, onClose, onPhoto }: { view: GameView; r
           {here.length > 0 && <p className="small">Turned a key here today: {here.join(', ')}</p>}
         </div>
       </div>
+      {night && r.status === 'locked' && !(me!.role === 'lockpicker' && me!.greedyAct) && (
+        <div className="room-actions peek-box">
+          <button className={`btn primary big ${choice?.kind === 'peek' && choice.roomId === r.id ? 'on' : ''}`} onClick={() => send({ t: 'night', choice: { kind: 'peek', roomId: r.id } })}>
+            {choice?.kind === 'peek' && choice.roomId === r.id ? '👁 Peeking here tonight' : '👁 Peek through the keyhole'}
+          </button>
+          <span className="muted small"> See whether anything is inside, and one of its picky keyholes. You find out in the morning{me!.role === 'locksmith' ? '. Your light touch also turns a keyhole' : ''}.</span>
+        </div>
+      )}
       {r.status === 'locked' && <Teaser r={r} />}
       {r.sealed && <p className="small">Sealed until a photo from every tier is found. Still missing: {r.sealed.map((f) => '★'.repeat(f)).join(', ')}.</p>}
       <Said view={view} r={r} />
@@ -242,14 +250,6 @@ export function LiteRoomModal({ view, r, onClose, onPhoto }: { view: GameView; r
         </div>
       )}
       <TurnKey view={view} r={r} />
-      {night && r.status === 'locked' && !(me!.role === 'lockpicker' && me!.greedyAct) && (
-        <div className="room-actions">
-          <button className={`btn ${choice?.kind === 'peek' && choice.roomId === r.id ? 'on' : ''}`} onClick={() => send({ t: 'night', choice: { kind: 'peek', roomId: r.id } })}>
-            {choice?.kind === 'peek' && choice.roomId === r.id ? 'Peeking here tonight' : 'Peek through the keyhole tonight'}
-          </button>
-          <span className="muted small"> See whether anything is inside, and one of its picky keyholes{me!.role === 'locksmith' ? '. Your light touch also turns a keyhole' : ''}.</span>
-        </div>
-      )}
       {night && me!.role === 'butler' && r.status === 'locked' && (
         <button
           className={`btn ${typeof me!.power === 'object' && me!.power?.kind === 'room' && me!.power.roomId === r.id ? 'on' : ''}`}
@@ -329,7 +329,12 @@ function TellTable({ view, r }: { view: GameView; r: RoomView }) {
   const mine = view.me?.notebook.some((n) => n.roomId === r.id && n.text.startsWith('You peeked'));
   return (
     <div className="room-actions tell">
-      <h4>Tell the table{mine ? '' : ' (you have not peeked here)'}</h4>
+      <h4>Tell the table about this door</h4>
+      <p className="muted small">
+        {mine
+          ? 'You peeked here, so you know the truth. Share it, or bluff.'
+          : "You haven't peeked here, so anything you say is a guess or a bluff. Peeking happens at night: tap this door then and choose Peek."}
+      </p>
       <div className="row wrap">
         {SHAPES.map((s) => (
           <button key={s} className={`btn tiny ${shape === s ? 'on' : ''}`} onClick={() => setShape(shape === s ? null : s)} title={`A picky keyhole takes a ${s}`}>

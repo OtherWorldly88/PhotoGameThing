@@ -576,6 +576,9 @@ details.fold:not([open]) { gap: 0; }
 .said-row { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
 .said-key { display: inline-flex; align-items: center; gap: 2px; }
 .room-actions.tell h4 { margin: 4px 0; font-size: 13px; }
+.room-actions.tell { display: block; border: 2px dashed #b99a6b; border-radius: 10px; padding: 6px 10px; margin-top: 8px; }
+.room-actions.tell p { margin: 0 0 6px; }
+.peek-box { background: #fff7d6; border: 2px solid var(--ink); border-radius: 10px; padding: 8px 10px; margin: 8px 0; }
 .reveal-by { font-size: 11px; max-width: 70px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .key-btn.hold { background: #efe6d6; }
 
@@ -617,3 +620,7 @@ body.board-open .side { padding-bottom: 190px; }
   .chat-bubble { right: 10px; bottom: 10px; }
   .chat-peek { max-width: 55vw; }
 }
+/* night: every locked door invites a peek until you choose */
+.door.peekable > img:first-child { animation: peek-glow 1.8s ease-in-out infinite; }
+@keyframes peek-glow { 0%, 100% { filter: drop-shadow(0 0 0 rgba(255, 214, 110, 0)); } 50% { filter: drop-shadow(0 0 8px rgba(255, 214, 110, .9)); } }
+.door-tag.tag-peek { background: #fff7d6; }
