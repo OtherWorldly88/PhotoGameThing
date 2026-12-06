@@ -211,7 +211,6 @@ export function LiteRoomModal({ view, r, onClose, onPhoto }: { view: GameView; r
             Floor {r.floor} · {floor.tierName} · {r.points} point{r.points === 1 ? '' : 's'} a photo
           </div>
           <h2>{r.name}</h2>
-          <div className="name-plate">“{r.plate}”</div>
           <div className="status-line">{status}</div>
           {r.status === 'locked' && <LockMeter r={r} />}
           {r.status === 'locked' && !r.sealed && (

@@ -105,7 +105,7 @@ export function HouseView({ view, onOpen, myNotes }: { view: GameView; onOpen: (
                       style={{ left: `${xs[i]}%`, top: `${slot.base - slot.h}%`, height: `${slot.h}%` }}
                       className={`door ${r.pickedTonight ? 'picked' : ''} ${openArt ? 'is-open' : ''} ${r.status}`}
                       onClick={() => onOpen(r.id)}
-                      title={`${r.name}: "${r.plate}"`}
+                      title={r.name}
                     >
                       <img src={art(sprite)} alt="" draggable={false} />
                       {r.status === 'emptyOpened' && r.gag && <img className="door-gag" src={art(`gag_${r.gag}`)} alt="" />}
@@ -115,7 +115,6 @@ export function HouseView({ view, onOpen, myNotes }: { view: GameView; onOpen: (
                       {notes > 0 && <span className="note-dot" title="You have notes about this room">{notes}</span>}
                       <span className="plate">
                         <b>{r.name}</b>
-                        <i>{r.plate}</i>
                       </span>
                       {tag && <span className={`door-tag ${tag.cls}`}>{tag.text}</span>}
                       {view.mode === 'lite' && r.status === 'locked' && <LockMeter r={r} mini />}

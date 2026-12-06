@@ -33,7 +33,6 @@ export function RoomModal({ view, roomId, onClose, onPhoto }: { view: GameView; 
             Floor {r.floor} · {floor.tierName} · {r.points} point{r.points === 1 ? '' : 's'} a photo
           </div>
           <h2>{r.name}</h2>
-          <div className="name-plate">“{r.plate}”</div>
           <div className="status-line">{status}</div>
           <div className="muted small">
             Its lock takes {r.keysNeeded} keys{r.floor === 6 ? ', from at least 4 different players' : ''}.

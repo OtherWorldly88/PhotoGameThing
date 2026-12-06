@@ -7,7 +7,7 @@ const QUESTIONS = [
   'Which room do you want most, and what do you think is inside?',
   'What was your first impression of me?',
   'Describe your perfect night in, in five words.',
-  'Which name plate made you curious, and why?',
+  'Which door made you curious, and why?',
   'Who here would you trust with your keys?',
 ];
 

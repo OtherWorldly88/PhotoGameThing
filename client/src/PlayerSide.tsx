@@ -304,7 +304,7 @@ function PickBoard({ view }: { view: GameView }) {
   };
   return (
     <Panel title="Vote: which door tonight?" className="vote-board">
-      {options.map((r) => row(r.id, r.name, `F${r.floor} · “${r.plate}”`))}
+      {options.map((r) => row(r.id, r.name, `Floor ${r.floor}`))}
       {row('none', 'No room tonight')}
     </Panel>
   );
