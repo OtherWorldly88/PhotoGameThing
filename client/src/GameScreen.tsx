@@ -1,0 +1,191 @@
+import { useEffect, useMemo, useState } from 'react';
+import { ROUNDS, type GameView, type LiveTile } from '../../shared/types.ts';
+import { leaveSeat, send } from './net.ts';
+import { HouseView } from './HouseView.tsx';
+import { LivingRoom } from './LivingRoom.tsx';
+import { PhotoViewer } from './Gallery.tsx';
+import { PhotoBoard } from './PhotoBoard.tsx';
+import { Banner } from './Banner.tsx';
+import { PhaseTitle } from './Overlays.tsx';
+import { RoomModal } from './RoomModal.tsx';
+import { Chat } from './Chat.tsx';
+import { GiveKey, Notebook, PhaseActions, Pockets, RoleCard } from './PlayerSide.tsx';
+import { HostControls, LiveView } from './HostSide.tsx';
+import { EndScreen, MorningOverlay, RoleReveal } from './Overlays.tsx';
+import { KeyIcon, Modal } from './ui.tsx';
+import { GoalBar, MorningSteps, RevealOverlay } from './Lite.tsx';
+import { LITE_ROUNDS } from '../../shared/types.ts';
+
+type Tab = 'house' | 'living' | 'live';
+type Pop = 'notes' | 'give' | null;
+
+export function GameScreen({ view }: { view: GameView }) {
+  const isHost = view.you === 'host';
+  const me = view.me;
+  const [tab, setTab] = useState<Tab>(isHost ? 'house' : 'living');
+  const [roomId, setRoomId] = useState<string | null>(null);
+  const [photoId, setPhotoId] = useState<string | null>(null);
+  const [zoom, setZoom] = useState<LiveTile['zoom'] | null>(null);
+  const [pop, setPop] = useState<Pop>(null);
+  const [notesSeen, setNotesSeen] = useState(0);
+  const [muted, setMuted] = useState(() => localStorage.getItem('bcd-muted') === '1');
+  const seenKey = `bcd-seen-${view.code}-${me?.id ?? 'host'}`;
+  const [seen, setSeen] = useState<{ morning: number; role: boolean; reveal?: string }>(() => JSON.parse(sessionStorage.getItem(seenKey) ?? '{"morning":0,"role":false}'));
+  const markSeen = (s: Partial<typeof seen>) => {
+    const next = { ...seen, ...s };
+    setSeen(next);
+    sessionStorage.setItem(seenKey, JSON.stringify(next));
+  };
+
+  // the phase decides the most useful view
+  useEffect(() => {
+    if (view.phase === 'night' && !isHost) setTab('house');
+    if ((view.phase === 'talk' || view.phase === 'bowl') && !isHost) setTab('living');
+    if (view.phase === 'pick') setTab('house');
+    if (view.phase === 'morning' && view.mode === 'lite' && !isHost) setTab('house');
+    if (view.phase === 'plan' && !isHost) setTab('living');
+  }, [view.phase, isHost]);
+
+  // tell the host what this player has open (inside the game only)
+  useEffect(() => {
+    if (isHost) return;
+    const screen: LiveTile['screen'] = photoId ? 'photo' : roomId ? 'room' : tab === 'live' ? 'house' : tab;
+    send({ t: 'screen', tile: { screen, photoId: photoId ?? undefined, zoom: zoom ?? undefined } });
+  }, [tab, roomId, photoId, zoom, isHost]);
+
+  useEffect(() => {
+    if (isHost || !photoId) return;
+    send({ t: 'photoOpen', photoId, open: true });
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'p')) {
+        e.preventDefault();
+        send({ t: 'saveAttempt', photoId, kind: e.key === 's' ? 'Ctrl+S' : 'print' });
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      send({ t: 'photoOpen', photoId, open: false });
+    };
+  }, [photoId, isHost]);
+
+  const myNotes = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const n of me?.notebook ?? []) if (n.roomId) m.set(n.roomId, (m.get(n.roomId) ?? 0) + 1);
+    return m;
+  }, [me?.notebook]);
+
+  const showRole = !isHost && me?.role && !seen.role && view.phase !== 'ended';
+  const showMorning = !showRole && view.phase === 'morning' && seen.morning !== view.morningRound;
+  const showReveal = !showRole && view.mode === 'lite' && view.phase === 'plan' && !!view.reveal && view.reveal.round === view.round && seen.reveal !== view.reveal.id;
+  const roundLabel = view.mode === 'lite' ? `Day ${view.round} of ${LITE_ROUNDS}` : view.round >= ROUNDS ? 'The last night' : `Round ${view.round} · ends when the master bedroom opens`;
+  const notesNew = Math.max(0, (me?.notebook.length ?? 0) - notesSeen);
+
+  return (
+    <div className={`game phase-${view.phase}`}>
+      <header className="bar">
+        <span className="brand">Behind Closed Doors</span>
+        <span className="pill">{roundLabel}</span>
+        <span className="grow" />
+        {me && (
+          <>
+            {!me.out && view.phase !== 'night' && (
+              <button className="btn tiny" onClick={() => setPop('give')}>
+                Give a key
+              </button>
+            )}
+            <button
+              className={`btn tiny ${notesNew ? 'on' : ''}`}
+              onClick={() => {
+                setPop('notes');
+                setNotesSeen(me.notebook.length);
+              }}
+            >
+              My notes{notesNew ? ` (${notesNew} new)` : ''}
+            </button>
+          </>
+        )}
+        {isHost && <span className="muted small">You're the homeowner</span>}
+        <button
+          className="btn tiny ghost"
+          title={muted ? 'Sound is off' : 'Sound is on'}
+          onClick={() => {
+            localStorage.setItem('bcd-muted', muted ? '0' : '1');
+            setMuted(!muted);
+          }}
+        >
+          {muted ? 'Sound off' : 'Sound on'}
+        </button>
+        <button className="btn tiny ghost" onClick={() => confirm('Leave this party? You can rejoin from this tab only while it stays open.') && leaveSeat()}>
+          Leave
+        </button>
+      </header>
+
+      <Banner view={view} />
+      <GoalBar view={view} />
+
+      <div className="game-body">
+        <main className="stage">
+          <div className="stage-view">
+            {tab === 'house' && <HouseView view={view} onOpen={setRoomId} myNotes={myNotes} />}
+            {tab === 'living' && <LivingRoom view={view} onPhoto={setPhotoId} />}
+            {tab === 'live' && isHost && <LiveView view={view} />}
+            <nav className="view-switch">
+              <button className={tab === 'house' ? 'on' : ''} onClick={() => setTab('house')}>
+                House
+              </button>
+              <button className={tab === 'living' ? 'on' : ''} onClick={() => setTab('living')}>
+                Living room
+              </button>
+              {isHost && (
+                <button className={tab === 'live' ? 'on' : ''} onClick={() => setTab('live')}>
+                  Live view
+                </button>
+              )}
+            </nav>
+          </div>
+          <PhotoBoard view={view} onPhoto={setPhotoId} openId={photoId} />
+        </main>
+        <aside className="side">
+          {isHost ? (
+            <HostControls view={view} />
+          ) : (
+            me && (
+              <>
+                <RoleCard view={view} />
+                <Pockets view={view} />
+                <PhaseActions view={view} />
+              </>
+            )
+          )}
+          <Chat view={view} />
+        </aside>
+      </div>
+
+      {pop && me && (
+        <Modal onClose={() => setPop(null)}>
+          {pop === 'notes' && <Notebook view={view} />}
+          {pop === 'give' && <GiveKey view={view} onDone={() => setPop(null)} />}
+        </Modal>
+      )}
+      <PhaseTitle view={view} />
+      {roomId && <RoomModal view={view} roomId={roomId} onClose={() => setRoomId(null)} onPhoto={(id) => setPhotoId(id)} />}
+      {photoId && (
+        <PhotoViewer
+          view={view}
+          photoId={photoId}
+          onSwitch={setPhotoId}
+          onZoom={setZoom}
+          onClose={() => {
+            setPhotoId(null);
+            setZoom(null);
+          }}
+        />
+      )}
+      {showRole && <RoleReveal view={view} onClose={() => markSeen({ role: true })} />}
+      {showMorning && (view.mode === 'lite' ? <MorningSteps view={view} muted={muted} onClose={() => markSeen({ morning: view.morningRound })} /> : <MorningOverlay view={view} muted={muted} onClose={() => markSeen({ morning: view.morningRound })} />)}
+      {showReveal && <RevealOverlay view={view} muted={muted} onClose={() => markSeen({ reveal: view.reveal!.id })} />}
+      {view.phase === 'ended' && <EndScreen view={view} />}
+    </div>
+  );
+}

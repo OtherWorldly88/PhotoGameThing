@@ -1,0 +1,118 @@
+import { ROUNDS, type GameView } from '../../shared/types.ts';
+import { send } from './net.ts';
+import { ReadyButton } from './PlayerSide.tsx';
+import { Countdown, roomPlaceName } from './ui.tsx';
+
+/** One line that says what to do right now, plus the one button that moves you on. */
+export function Banner({ view }: { view: GameView }) {
+  const me = view.me;
+  const isHost = view.you === 'host';
+  const ph = view.phase;
+  const night = view.round >= ROUNDS ? 'The last night' : `Night ${view.round}`;
+  let big = '';
+  let small = '';
+  let action: React.ReactNode = null;
+
+  if (isHost) {
+    big = {
+      night: `${night}: the guests are sneaking around`,
+      morning: 'Morning: the results are in',
+      talk: 'Table talk: ask a question if you like',
+      pick: view.mode === 'lite' ? 'The guests are turning keys at the doors' : 'The guests are voting on a door',
+      bowl: 'The guests are turning keys at the door',
+      plan: 'The guests are planning the night',
+    }[ph as 'night'] ?? 'Your party';
+    const asks = view.host?.downloads.filter((d) => d.status === 'pending').length ?? 0;
+    small = asks
+      ? `${asks} download request${asks === 1 ? '' : 's'} waiting for you in your side panel.`
+      : 'Watch the photo board to see who is looking at what. Skip ahead when everyone is done.';
+  } else if (me?.out) {
+    big = "You're on the front porch";
+    small = 'Browse the photo board and chat on the porch.';
+  } else if (me) {
+    const c = me.night;
+    const thiefJob = me.role === 'lockpicker' && (me.greedyAct?.kind === 'pick' || me.greedyAct?.kind === 'lift');
+    switch (ph) {
+      case 'night':
+        if (thiefJob) {
+          big = "Tonight you're on a job for the Greedies";
+          small = 'No try for you tonight. Wait for morning.';
+        } else if (me.collect?.swipe) {
+          big = `You'll swipe the ${roomPlaceName(view, me.collect.roomId)} photos off the board`;
+          small = 'Wait for morning. Tap the photo again to call it off.';
+        } else if (me.collect) {
+          big = `You're opening the ${roomPlaceName(view, me.collect.roomId)} alone`;
+          small = 'Wait for morning.';
+        } else if (c?.kind === 'try') {
+          big = `You'll try a ${c.shape} in the ${roomPlaceName(view, c.roomId)}`;
+          small = 'Tap another door to change your mind.';
+        } else if (c?.kind === 'peek') {
+          big = `You'll peek into the ${roomPlaceName(view, c.roomId)}`;
+          small = 'Tap another door to change your mind.';
+        } else if (c?.kind === 'linger') {
+          big = 'You linger by the photo board (+1 key)';
+          small = 'Or tap a door to try a key or peek instead.';
+        } else {
+          big = `${night}: tap a door`;
+          small = view.mode === 'lite' ? 'Peek at a lock to learn its picky keyhole, or stay by the photo board for a free key. Everyone wins a prize tonight.' : 'Try one of your keys in its lock, or peek through the keyhole. Or stay by the photo board for a free key.';
+          action = (
+            <button className="btn" onClick={() => send({ t: 'night', choice: { kind: 'linger' } })}>
+              Stay for a free key
+            </button>
+          );
+        }
+        if (me.role === 'collector' && !me.collect) small += ' Collector: you can also open a door alone, or open a photo on the board and swipe it.';
+        if (me.role === 'lockpicker' && !thiefJob) small += view.mode === 'lite' ? ' Lockpicker: tap a nearly-open door to pick it.' : ' Lockpicker: tap a door to pick it with no keys, or open a photo to lift it.';
+        if (me.role === 'jailer' && !me.greedyAct) small += ' Jailer: pick someone to lock in, on your role card.';
+        if (me.role === 'forger' && !me.greedyAct) small += ' Forger: tap a locked door to plant a fake note about it.';
+        break;
+      case 'morning':
+        if (view.mode === 'lite') {
+          big = 'Morning: pool your clues and pick the door of the day';
+          small = 'Say what you saw last night in the chat, then vote for a door on the right (or tap a door).';
+          action = <ReadyButton view={view} label="Done talking" />;
+          break;
+        }
+        big = 'Good morning! See what happened';
+        small = 'Your secret results are in My notes.';
+        action = <ReadyButton view={view} label="Let's talk" />;
+        break;
+      case 'talk':
+        big = 'Talk it over';
+        small = 'Share what you learned in the chat and agree which door to open. Not everyone is honest.';
+        action = <ReadyButton view={view} label="Ready to vote" />;
+        break;
+      case 'pick':
+        if (view.mode === 'lite') {
+          const t = view.turned[me.id];
+          big = t ? 'Your key is in the lock' : `At the ${roomPlaceName(view, view.bowl.roomId ?? '')}: turn one key`;
+          small = t ? 'Waiting for the others. Then the keys are revealed one by one.' : 'In secret. Use a shape the party said it needs, or any key for the plain keyholes.';
+          break;
+        }
+        big = me.pickVote ? `You voted: ${me.pickVote === 'none' ? 'no door tonight' : roomPlaceName(view, me.pickVote)}` : 'Vote for tonight\'s door';
+        small = 'Tap a door in the house or use the vote list.';
+        break;
+      case 'bowl':
+        big = `Turn one key in the ${roomPlaceName(view, view.bowl.roomId ?? '')} lock`;
+        small = 'Pick one key, in secret. Keys that fit come back in the morning; wrong ones snap.';
+        action = <ReadyButton view={view} label="Done" />;
+        break;
+      case 'plan':
+        big = 'Plan tonight';
+        small = 'Agree who checks which door. Suspect someone? Vote them out.';
+        action = <ReadyButton view={view} label="Ready for the night" />;
+        break;
+    }
+  }
+
+  return (
+    <div className={`banner phase-${ph}`} key={`${ph}-${view.round}`}>
+      <div className="banner-text">
+        <b>{big}</b>
+        {small && <span>{small}</span>}
+      </div>
+      <Countdown view={view} />
+      {action}
+    </div>
+  );
+}

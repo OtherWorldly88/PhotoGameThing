@@ -1,0 +1,500 @@
+// Shared types and constants for Behind Closed Doors.
+// Numbers marked (guess) in the design doc live here so playtests can tune them.
+
+export const SHAPES = ['Heart', 'Star', 'Moon', 'Flame'] as const;
+export type Shape = (typeof SHAPES)[number];
+export type KeyCount = Record<Shape, number>;
+
+/** The game ends when the master bedroom opens. This is only a safety cap in case it never does. */
+export const ROUNDS = 12;
+export const HAND_MAX = 5;
+export const FLOOR_KEYS = [3, 3, 4, 4, 5, 7]; // keys in each lock, floors 1..6 (guess)
+export const FLOOR_POINTS = [1, 2, 3, 4, 5, 8]; // points per room, floors 1..6 (guess)
+export const EXTRA_KEY_PER_HIDDEN_FLOOR = 1; // any-shape keys a lock needs for each lower floor with no photos found yet
+export const MASTER_MIN_PLAYERS = 4; // master bedroom bowl needs keys from 4+ players
+export const DEFAULT_TIERS = ['Dressed', 'No shirt', 'No pants', 'No bra', 'No panties', 'Fully nude'];
+export const PARTING_LINES_PER_DAY = 1;
+
+/** Lite mode (the default): fewer roles, keyholes that stay turned, nightly rewards, 6 rounds. */
+export type GameMode = 'lite' | 'advanced';
+export const LITE_ROUNDS = 8;
+export const GOLDEN_MAX = 2;
+/** Lite: the share of all photo points the party must get on the board to win. */
+export const LITE_TARGET_SHARE = 0.4;
+/** Lite role text, where it differs from the advanced game. */
+export const LITE_BLURBS: Partial<Record<RoleId, string>> = {
+  guest: 'Peek at locks at night (you see one picky keyhole), pool clues in the morning, vote for the door of the day, then everyone turns one key in it. Keyholes stay turned. A little prize every night.',
+  locksmith: 'When you peek at a lock at night, your light touch also turns one of its keyholes for free. Nobody learns it was you.',
+  butler: 'Each night, stand guard at one door or the photo board. No Lockpicker can pick or lift there tonight. Not the same place two nights running.',
+  lockpicker: 'You hold keys like everyone else, plus lockpicks: 1 to start and 1 more each night. One lockpick turns 2 keyholes of any lock at night. If you turn the last keyhole, the photos go into your stash instead of onto the board. Lifting a photo off the board takes 3 lockpicks. Turn your own key each day too, or people will notice.',
+};
+
+export type RoleId =
+  | 'guest'
+  | 'locksmith'
+  | 'butler'
+  | 'nightowl'
+  | 'eavesdropper'
+  | 'lockpicker'
+  | 'jailer'
+  | 'forger'
+  | 'collector';
+export type Side = 'party' | 'greedies' | 'collector';
+export const GREEDY_ROLES: RoleId[] = ['lockpicker', 'jailer', 'forger'];
+export const isGreedy = (r: RoleId | null | undefined) => !!r && ROLES[r].side === 'greedies';
+/** One lockpick opens this many keyholes before it breaks. The Lockpicker uses one pick a night. */
+export const KEYHOLES_PER_PICK = 2;
+/** Lifting a photo off the board costs this many lockpicks. */
+export const LIFT_PICKS = 3;
+
+export const ROLES: Record<RoleId, { name: string; side: Side; blurb: string }> = {
+  guest: { name: 'Guest', side: 'party', blurb: 'No power beyond your keys and your try. Talk, share, and turn your keys at the door.' },
+  locksmith: {
+    name: 'Locksmith',
+    side: 'party',
+    blurb: 'When you try a key shape in a lock, you learn exactly how many of that shape it takes.',
+  },
+  butler: {
+    name: 'Butler',
+    side: 'party',
+    blurb:
+      'Each night, stand guard at one door or the gallery wall. Nobody can steal there tonight. You learn if someone tried. Not the same place two nights running.',
+  },
+  nightowl: {
+    name: 'Night Owl',
+    side: 'party',
+    blurb: 'Each night, watch one door or the gallery wall and learn the names of everyone who went there.',
+  },
+  eavesdropper: {
+    name: 'Eavesdropper',
+    side: 'party',
+    blurb: "Each night, pick one player who turned keys at today's door and learn exactly which keys they used.",
+  },
+  lockpicker: {
+    name: 'Lockpicker',
+    side: 'greedies',
+    blurb: 'A Greedy. You hold keys like everyone else, plus lockpicks: 3 to start, 1 more each night, and 1 more when you stay by the photo board. Each night, use one lockpick to pick 2 keyholes of a locked door, even the master bedroom. Picked keyholes stay picked, and once every keyhole is done the photos go to the stash. Or spend 3 lockpicks to lift a photo off the board. You go there instead of making a try.',
+  },
+  jailer: {
+    name: 'Jailer',
+    side: 'greedies',
+    blurb: 'A Greedy. Each night, lock one player in their room: they lose their whole night (no try, no peek, no power). Not the same player two nights running.',
+  },
+  forger: {
+    name: 'Forger',
+    side: 'greedies',
+    blurb: 'A Greedy. Each night, plant a fake note about a lock ("The Gym lock takes 2 Moons"). It looks exactly like a real clue.',
+  },
+  collector: {
+    name: 'Collector',
+    side: 'collector',
+    blurb:
+      'You work alone. At night you may open a room alone with keys from your own hand, or swipe a photo off the board. Either way the photos are yours. Win by holding 4+ points without being shown out.',
+  },
+};
+
+export type Phase = 'lobby' | 'volunteer' | 'night' | 'morning' | 'talk' | 'pick' | 'bowl' | 'plan' | 'ended';
+
+export const PHASE_INFO: Record<Phase, { label: string; seconds: number; hint: string }> = {
+  lobby: { label: 'Lobby', seconds: 0, hint: 'The host is setting up the house.' },
+  volunteer: { label: 'Before the party', seconds: 15, hint: 'Answer in secret. Everyone sees this screen.' },
+  night: { label: 'Night', seconds: 60, hint: 'Go to one place. Try a lock, peek through a keyhole, or linger by the wall.' },
+  morning: { label: 'Morning', seconds: 30, hint: "Yesterday's door opens, or doesn't. Your results arrive in private." },
+  talk: { label: 'Table talk', seconds: 180, hint: 'Share what you learned, work out locks, hand over keys, argue.' },
+  pick: { label: 'The pick', seconds: 45, hint: 'Vote for the one room the party will try to open tonight.' },
+  bowl: { label: 'At the door', seconds: 45, hint: 'Turn your keys in the lock, in secret. Everyone sees who turned something, not what.' },
+  plan: {
+    label: 'The plan & the front door',
+    seconds: 120,
+    hint: 'Agree who researches what tonight. You may vote to show one player out.',
+  },
+  ended: { label: 'The party is over', seconds: 0, hint: '' },
+};
+
+export type Speed = 'normal' | 'fast' | 'manual';
+export const SPEED_FACTOR: Record<Speed, number> = { normal: 1, fast: 0.25, manual: 0 };
+
+export type GagId = 'clown' | 'cat' | 'chicken';
+export const GAGS: Record<GagId, string> = {
+  clown: 'A clown on a spring!',
+  cat: 'A very startled cat!',
+  chicken: 'A rubber chicken!',
+};
+
+export const AVATARS = [
+  'fox',
+  'cat',
+  'witch',
+  'traveller',
+  'bear',
+  'ghost',
+  'moss',
+  'owl',
+  'frog',
+  'raccoon',
+  'bunny',
+  'punk',
+  'sloth',
+  'tux',
+  'dragon',
+  'mushroom',
+  'beanie',
+  'sheep',
+] as const;
+export type Avatar = (typeof AVATARS)[number];
+
+// ---------- Lobby setup ----------
+
+export interface RoomSetup {
+  id: string;
+  floor: number; // 1..6
+  name: string;
+  plate: string; // name plate; "Mystery" allowed
+  photos: number; // 0 = empty room
+  gag: GagId | 'random';
+  piece?: { group: string; idx: number; of: number }; // lite: this room holds one piece of a photo cut into `of` pieces
+}
+
+export interface Settings {
+  photoCount: number; // total photos in the set
+  tierPhotos: number[]; // photos the host added in each tier, floor 1 first
+  tiers: string[]; // 6 tier names, floor 1 first
+  rooms: RoomSetup[];
+  speed: Speed;
+  rating: string;
+  events: boolean; // stub: house events come later
+  mode: GameMode;
+}
+
+// ---------- Views sent to clients ----------
+
+export type Place = { kind: 'room'; roomId: string } | { kind: 'wall' };
+
+export type NightChoice =
+  | { kind: 'try'; roomId: string; shape: Shape }
+  | { kind: 'peek'; roomId: string }
+  | { kind: 'linger' };
+
+export type RoomStatus = 'locked' | 'opened' | 'emptyOpened' | 'stolen';
+
+export interface PhotoView {
+  id: string;
+  roomId: string;
+  label: string; // "Study · photo 1 of 2"
+  floor: number;
+  tierName: string;
+  hue: number; // placeholder colour
+  pieces?: { of: number; shown: number[] }; // lite: a cut photo, and which pieces this viewer can see
+}
+
+export interface PhotoComment {
+  id: string;
+  photoId: string;
+  playerId: string;
+  playerName: string;
+  text: string;
+  ts: number;
+  favourite: boolean;
+}
+
+export const COMMENTS_PER_PHOTO = 3;
+
+/** Lite: one keyhole of a lock. shape 'any' takes any key; '?' is a picky keyhole whose shape you don't know yet. */
+export interface HoleView {
+  shape: Shape | 'any' | '?';
+  done: boolean;
+}
+
+/** Lite: a public moment at a door, shown as a toast. */
+export interface FeedItem {
+  id: string;
+  kind: 'click' | 'bounce' | 'open' | 'steal' | 'lucky';
+  roomId: string;
+  text: string;
+  ts: number;
+}
+
+/** Lite: the keys turned at the door of the day, revealed one at a time. */
+export interface RevealView {
+  id: string;
+  round: number;
+  roomId: string;
+  total: number;
+  startDone: number;
+  steps: { shape: Shape | 'Gold'; ok: boolean; done: number; picky: boolean }[];
+  opened: boolean;
+  nobody: string[];
+  empty: boolean; // the door opened on an empty room
+  completed: boolean; // the last piece of a photo
+}
+
+/** Lite: the little prize each player gets every night. */
+export interface Reward {
+  round: number;
+  kind: 'key' | 'keys' | 'hint' | 'lucky' | 'golden';
+  rarity: 'common' | 'rare' | 'epic' | 'legendary';
+  text: string;
+}
+
+export interface RoomView {
+  id: string;
+  floor: number;
+  name: string;
+  plate: string;
+  status: RoomStatus;
+  keysNeeded: number; // its shapes plus extraKeys
+  extraKeys: number; // any-shape keys on top, one per lower floor with no photos found yet
+  lock?: KeyCount; // shown to all once the door opens
+  clues: { shape: Shape; count: number }[]; // notes the party found in rooms below
+  empty?: boolean; // known once opened (host always knows)
+  gag?: GagId; // known once opened empty (host always knows)
+  where?: 'wall' | 'lifted' | 'greedy' | 'pulled' | 'none'; // where the photos are now (public part)
+  frame?: number; // gallery wall frame index
+  photos?: PhotoView[]; // only if this viewer may see them
+  points: number;
+  takenBy?: string[]; // names, end reveal / host only
+  pickedTonight?: boolean;
+  holes?: HoleView[]; // lite only
+  sealed?: number; // lite: more doors to open before the master bedroom lock turns
+  teaserHue?: number; // lite: the blurred glimpse behind a locked door (empty rooms show a decoy)
+  teaserPiece?: { idx: number; of: number }; // lite: which slice the glimpse shows
+}
+
+export interface FloorView {
+  floor: number;
+  tierName: string;
+  openForPick: boolean;
+  openForResearch: boolean;
+  found: boolean; // a photo on this floor has been found (or it holds none)
+  extraKeys: number; // any-shape keys added to each lock on this floor right now
+  photoRoomsLeft: number; // rooms on this floor still holding photos behind locked doors
+}
+
+export interface PlayerView {
+  id: string;
+  name: string;
+  avatar: Avatar;
+  isBot: boolean;
+  connected: boolean;
+  out: boolean;
+  revealedRole?: RoleId;
+  inBowl: boolean; // put something in today's bowl
+  ready: boolean; // finished this phase's action (night/pick/bowl/plan)
+}
+
+export type Channel = 'main' | 'side' | 'porch';
+export interface ChatMsg {
+  id: string;
+  channel: Channel;
+  from: string; // player id, 'host' or 'system'
+  fromName: string;
+  text: string;
+  ts: number;
+  kind?: 'question' | 'parting' | 'award' | 'event';
+}
+
+export interface Note {
+  round: number;
+  text: string;
+  tone: 'good' | 'bad' | 'info';
+  roomId?: string;
+}
+
+export interface MorningItem {
+  kind: 'opened' | 'wouldNotTurn' | 'letIn' | 'emptyGag' | 'lifted' | 'shownOut' | 'relocked' | 'info' | 'noPick';
+  text: string;
+  roomId?: string;
+  gag?: GagId;
+}
+
+export interface Tally {
+  id: string; // room id / player id / 'none'
+  votes: number;
+  voters: string[]; // voter names (votes are public)
+}
+
+export interface StashView {
+  roomIds: string[];
+  acts: { playerId: string; act: GreedyAct }[]; // what each Greedy plans tonight
+}
+
+/** A Greedy's own night move. */
+export type GreedyAct =
+  | { kind: 'pick'; roomId: string }
+  | { kind: 'lift'; roomId: string }
+  | { kind: 'jail'; targetId: string }
+  | { kind: 'forge'; roomId: string; shape: Shape; count: number };
+
+/** One line in a player's key history: where a key came from or went. */
+export interface KeyEvent {
+  round: number;
+  shape: Shape | 'Lockpick';
+  gain: boolean;
+  why: string;
+}
+
+export interface DownloadRequest {
+  id: string;
+  playerId: string;
+  playerName: string;
+  photoId: string;
+  label: string;
+  status: 'pending' | 'approved' | 'declined';
+  ts: number;
+}
+
+export interface MeView {
+  id: string;
+  role: RoleId | null;
+  hand: Shape[];
+  keyLog: KeyEvent[];
+  downloads: DownloadRequest[];
+  notebook: Note[];
+  night: NightChoice | null;
+  power: Place | string | null; // butler/nightowl place, eavesdropper target id
+  lastGuard: string | null;
+  partners: string[]; // Greedy teammates
+  greedyAct: GreedyAct | null;
+  picks: number; // the Lockpicker's lockpicks (2 to start, 1 more each night)
+  picked: Record<string, number>; // keyholes the Lockpicker has already picked, by room
+  lastJailed: string | null; // who the Jailer locked in last night
+  stash: StashView | null;
+  collection: string[]; // room ids held by the collector
+  collect: { roomId: string; keys: Shape[]; swipe?: boolean } | null; // collector's night plan: open a door alone, or swipe a photo off the board
+  volunteered: boolean | null;
+  pickVote: string | null;
+  doorVote: string | null;
+  partingLeft: number;
+  out: boolean;
+  golden: number; // lite: golden keys fit any keyhole
+  reward: Reward | null; // lite: last night's prize
+}
+
+export interface LiveTile {
+  playerId: string;
+  screen: 'house' | 'living' | 'gallery' | 'photo' | 'chat' | 'room' | 'lobby' | 'away';
+  photoId?: string;
+  zoom?: { x: number; y: number; scale: number };
+  since: number;
+}
+
+export interface ViewLogRow {
+  playerId: string;
+  photoId: string;
+  opens: number;
+  ms: number;
+  open: boolean;
+}
+
+export interface SaveAttempt {
+  playerId: string;
+  photoId: string;
+  kind: string;
+  ts: number;
+}
+
+export interface HostExtra {
+  live: LiveTile[];
+  viewLog: ViewLogRow[];
+  saveAttempts: SaveAttempt[];
+  holders: { roomId: string; holder: string }[]; // who holds stolen photos (host stays neutral)
+  downloads: DownloadRequest[];
+}
+
+export interface EndReveal {
+  winners: string[];
+  wallPoints: number;
+  stashPoints: number;
+  lines: string[];
+  roles: { playerId: string; name: string; role: RoleId; out: boolean }[];
+  thefts: { roomId: string; roomName: string; by: string[] }[];
+}
+
+export interface GameView {
+  code: string;
+  you: 'host' | 'player' | 'none';
+  phase: Phase;
+  round: number;
+  endsAt: number | null;
+  paused: boolean;
+  settings: Settings;
+  floors: FloorView[];
+  rooms: RoomView[];
+  players: PlayerView[];
+  hostName: string;
+  hostConnected: boolean;
+  chat: ChatMsg[];
+  bowl: { roomId: string | null; contributors: string[] };
+  pickTally: Tally[];
+  doorTally: Tally[];
+  question: string | null;
+  morning: MorningItem[];
+  morningRound: number;
+  wallPoints: number;
+  comments: PhotoComment[];
+  mode: GameMode;
+  feed: FeedItem[]; // lite
+  reveal: RevealView | null; // lite
+  streak: number; // lite: days in a row the party opened a door
+  target: number; // lite: board points the party needs
+  potential: number; // lite: points behind half-turned locks, weighted by progress
+  turned: Record<string, string>; // lite: who turned a key where today (public)
+  rolesInPlay: RoleId[];
+  me: MeView | null;
+  host: HostExtra | null;
+  end: EndReveal | null;
+  serverNow: number;
+}
+
+// ---------- Client -> server messages ----------
+
+export type ClientMsg =
+  | { t: 'createGame'; name: string }
+  | { t: 'soloGame'; name: string; avatar: Avatar }
+  | { t: 'joinGame'; code: string; name: string; avatar: Avatar }
+  | { t: 'resume'; code: string; token: string }
+  | { t: 'settings'; settings: Partial<Settings> }
+  | { t: 'regenHouse'; tierPhotos: number[] }
+  | { t: 'addBots'; count: number }
+  | { t: 'kick'; playerId: string }
+  | { t: 'start' }
+  | { t: 'skip' }
+  | { t: 'pause'; paused: boolean }
+  | { t: 'endGame' }
+  | { t: 'pull'; roomId: string }
+  | { t: 'volunteer'; yes: boolean }
+  | { t: 'night'; choice: NightChoice }
+  | { t: 'power'; target: Place | string | null }
+  | { t: 'greedyAct'; act: GreedyAct | null }
+  | { t: 'collect'; plan: { roomId: string; keys: Shape[]; swipe?: boolean } | null }
+  | { t: 'chat'; channel: Channel; text: string }
+  | { t: 'question'; text: string }
+  | { t: 'award'; playerId: string; shape: Shape }
+  | { t: 'giveKey'; to: string; shape: Shape }
+  | { t: 'pickVote'; roomId: string }
+  | { t: 'bowl'; shapes: Shape[] }
+  | { t: 'ready' }
+  | { t: 'downloadRequest'; photoId: string }
+  | { t: 'downloadAnswer'; id: string; approve: boolean }
+  | { t: 'doorVote'; playerId: string }
+  | { t: 'screen'; tile: Omit<LiveTile, 'playerId' | 'since'> }
+  | { t: 'photoOpen'; photoId: string; open: boolean }
+  | { t: 'saveAttempt'; photoId: string; kind: string }
+  | { t: 'comment'; photoId: string; text: string }
+  | { t: 'favComment'; id: string }
+  | { t: 'turnKey'; roomId: string; shape: Shape | 'Gold' };
+
+export function emptyKeys(): KeyCount {
+  return { Heart: 0, Star: 0, Moon: 0, Flame: 0 };
+}
+
+export function countKeys(keys: Shape[]): KeyCount {
+  const c = emptyKeys();
+  for (const k of keys) c[k]++;
+  return c;
+}
+
+export function lockText(lock: KeyCount): string {
+  const parts = SHAPES.filter((s) => lock[s] > 0).map((s) => `${lock[s]} ${s}${lock[s] > 1 ? 's' : ''}`);
+  return parts.join(' and ');
+}

@@ -1,0 +1,97 @@
+import { useEffect, useState } from 'react';
+import { io, type Socket } from 'socket.io-client';
+import type { ClientMsg, GameView } from '../../shared/types.ts';
+
+// Each browser tab is its own seat, so you can test with several tabs.
+const KEY = 'bcd-seat';
+export interface Seat {
+  code: string;
+  token: string;
+  role: 'host' | 'player';
+}
+
+let socket: Socket | null = null;
+let state: GameView | null = null;
+let error: { text: string; at: number } | null = null;
+let kicked = false;
+let skew = 0;
+const listeners = new Set<() => void>();
+const emit = () => listeners.forEach((l) => l());
+
+export function getSeat(): Seat | null {
+  try {
+    return JSON.parse(sessionStorage.getItem(KEY) ?? 'null');
+  } catch {
+    return null;
+  }
+}
+export function leaveSeat() {
+  sessionStorage.removeItem(KEY);
+  // drop the old connection so the old party's updates stop arriving
+  socket?.disconnect();
+  socket = null;
+  state = null;
+  connect();
+  emit();
+}
+
+function connect() {
+  if (socket) return socket;
+  socket = io({ transports: ['websocket', 'polling'] });
+  socket.on('connect', () => {
+    const seat = getSeat();
+    if (seat) socket!.emit('msg', { t: 'resume', code: seat.code, token: seat.token } satisfies ClientMsg);
+  });
+  socket.on('joined', (j: Seat) => {
+    sessionStorage.setItem(KEY, JSON.stringify(j));
+    kicked = false;
+  });
+  socket.on('resumeFailed', () => {
+    sessionStorage.removeItem(KEY);
+    state = null;
+    emit();
+  });
+  socket.on('kicked', () => {
+    sessionStorage.removeItem(KEY);
+    state = null;
+    kicked = true;
+    emit();
+  });
+  socket.on('state', (v: GameView) => {
+    skew = v.serverNow - Date.now();
+    state = v;
+    emit();
+  });
+  socket.on('err', (text: string) => {
+    error = { text, at: Date.now() };
+    emit();
+  });
+  return socket;
+}
+
+export function send(m: ClientMsg) {
+  connect().emit('msg', m);
+}
+
+export function useGame() {
+  const [, force] = useState(0);
+  useEffect(() => {
+    connect();
+    const l = () => force((n) => n + 1);
+    listeners.add(l);
+    return () => {
+      listeners.delete(l);
+    };
+  }, []);
+  return { view: state, error, kicked, clearError: () => ((error = null), emit()) };
+}
+
+/** Server clock offset, so countdowns match across devices. */
+export function useNow(every = 250) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), every);
+    return () => clearInterval(t);
+  }, [every]);
+  return now + (Math.abs(skew) > 1500 ? skew : 0);
+}

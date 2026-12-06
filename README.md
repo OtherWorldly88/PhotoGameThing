@@ -1,0 +1,164 @@
+# Behind Closed Doors (prototype)
+
+A late-night house party game for a phone or laptop each. The host's photos sit in six escalating tiers behind locked doors. Guests share key clues, vote on a door and turn their keys in its lock, while secret Greedies and a Collector try to keep photos for themselves.
+
+This is the first playable prototype. Prize photos are numbered placeholders only.
+
+## Run it
+
+You need Node 20 or newer.
+
+```powershell
+npm install
+```
+
+```powershell
+npm run dev
+```
+
+Then open http://localhost:5173.
+
+- One browser tab hosts (the Homeowner). Every other tab, or another phone or laptop on the same Wi-Fi, joins with the party code.
+- Friends at home use your network address, which the server prints when it starts (for example http://192.168.0.129:5173).
+- To play as a guest on your own, tick the box, type a name, pick a look and press "Play with bots". You get a bot homeowner and 8 bot guests, and each phase moves on as soon as you're ready.
+- Each tab keeps its own seat, so you can test alone with several tabs. "Fill to 9 with bots" adds bot guests.
+- Pace: Normal (full timers), Fast (quarter timers) or Manual (no timers, the host skips ahead). A phase also moves on as soon as everyone is ready.
+
+Other scripts:
+
+- `npm run build` then `npm start` serves the built game from one port (3001).
+- `npm run typecheck` checks the TypeScript.
+- `npm run simulate` plays 100 bot-only games and prints who won (handy for balance).
+- `npm run slice-art` re-cuts the painted sheets in `art-source/` into `client/public/art/` (needs Python with Pillow and numpy).
+
+## What is in
+
+- Lobby with the tier editor, room names, name plates, empty rooms and gags.
+- Roles: Guest, Locksmith, Butler, Night Owl, Eavesdropper, Greedies (with the Greedy Chat) and the Collector, plus the "play greedy?" volunteer screen.
+- The round loop: night, morning, table talk, the pick, turning keys at the door, the plan and the front door vote, then the last night and the reveal.
+- Every floor is open from round 1. Each lock needs one extra fitting key for every floor below it where no photo has been found yet, so the top floors get easier as the party works its way up.
+- Keys, tries, peeks, lingering, handing over keys, the pick vote, turning keys at the chosen door with all four morning results, and gag pop-ups.
+- Gallery wall with points, thefts (picking a lock, lifting from the wall, the shared stash) and the Collector opening a room alone.
+- Party chat, the Greedy Chat and the front porch with a parting line each day.
+- The host's question with a key award, pulling photos, the live view, the view log and possible save attempts.
+
+## Stubbed for later
+
+- Age checks and host ID checks (marked on the landing page).
+- Photo upload, real hosting, deletion after the viewing window and per-viewer watermarks (placeholders carry a fake watermark).
+- Reporting a photo.
+
+## Second pass (not built yet)
+
+Trade-ins, coming clean, whispers, house events, the Keeper and the large-party roles.
+
+## Layout
+
+- `shared/types.ts`: rules constants and the shapes sent between server and client.
+- `server/`: the referee (`game.ts`), house builder (`setup.ts`), bots (`bots.ts`), the Socket.IO server (`index.ts`) and the simulator.
+- `client/src/`: the React screens.
+- `art-source/` and `tools/slice_art.py`: the original painted art and the slicer.
+
+## Latest pass (2026-12-05)
+
+The screens are simpler and more animated:
+- A "what to do now" banner with one main button for each phase. The side panel shows only the current action and the chat. "My role", "My notes" and "Give a key" are buttons in the top bar.
+- An always-visible photo board under the house. Tap a thumbnail for the full photo. The host sees avatars on each photo someone has open (a red ring means zoomed in) and a "Looking now: names → room" line. Bots sometimes open photos so you can test this alone.
+- Animations: phase title cards, your character walking to your chosen door, the picked door glowing, keys flying to the door with a clink, the morning door shaking then opening or rattling shut, gags popping out, photos flying onto the board, and idle bobbing and chat bubbles in the living room.
+- 18 guest characters (the second sheet is `art-source/sheet_characters2.png`).
+
+## Keys, pockets and downloads (2026-12-06)
+
+- Your pockets: a tray in the side panel shows the keys you hold (up to 5), with a history of where each one came from or went.
+- You can only try a key you hold. A key that doesn't fit the lock snaps and is lost; a key that fits stays in your hand.
+- Greedies have a third night job, "Pick a pocket": take 1 random key from a guest into the stash. The victim learns they lost a key, not who took it. A Butler guarding the place the victim went stops it.
+- Download requests: in the photo viewer a guest can ask for a clean copy. The host allows or declines in their side panel, and only then does a Download button appear. In the prototype the clean copy is drawn from the placeholder; real files come with hosting.
+- The Collector can also swipe a photo off the photo board at night (open it in the viewer and tap "Swipe tonight"). The party sees an empty frame in the morning, not who took it. A Butler guarding the board stops it.
+
+## No key bowl, clues and photo counts (2026-12-06)
+
+- No bowl. After the vote, everyone at the chosen door turns keys in its lock at the same time, in secret. Everyone sees who turned something, not what. In the morning keys that fit go back to their owners and wrong ones snap. If the door was already open or thieves got in first, everyone gets all their keys back.
+- Clues: every room that gets opened holds a note about a lock on a floor above ("The Gym lock takes 2 Moons"). When the party opens it the note is public, shown in the morning, as a badge on that door and in its room card. When a Greedy opens it, only the Greedies learn it. So opening lower floors first pays off twice: fewer extra keys and clues for the locks above.
+- Extra keys for unfound lower floors now have to be keys that fit the lock.
+- Photos per floor: in the lobby the host sets how many photos each tier has. Floors 1 to 5 get rooms of 1 or 2 photos plus empty gag rooms; floor 6 is one master bedroom holding all its photos. Points are per photo.
+
+## Greedies, role card and doors (2026-12-06)
+
+- The bad-guy team is now the Greedies, with the Greedy Chat. The Collector still works alone.
+- Your role card sits at the top of the side panel all game: your role, what it does, how to use it, and your night controls.
+- No separate "set the job" form. At night a Greedy taps a locked door to pick it with stash keys (and can add keys from their pockets right there), opens a photo on the board and taps "Lift tonight", or taps a guest on the role card to pick their pocket. Whoever sets it does the job.
+- Doors now stand in the painted doorways of the house. Floors have 3, 3, 4, 4, 5 and 5 doors from the ground up (extra doors are empty rooms with gags). The top floor has the master bedroom in the middle and empty decoy doors around it.
+- The living room no longer shows a door on the rug.
+- Leaving a party now really leaves it, so you can start a new bot game from the same tab.
+
+## Three Greedy roles (2026-12-06)
+
+The Greedies are now three different roles. Each one acts on their own every night; there is no shared team job any more.
+- Lockpicker: holds keys like everyone else, plus lockpicks: 3 to start, 1 more each night and 1 more for staying by the photo board. Each night they can use one lockpick on any locked door, the master bedroom too: it picks 2 keyholes and breaks. Picked keyholes stay picked, so a 4-keyhole door takes 2 nights; when all are done the photos go to the stash. Keyholes are the keys the lock needs right now, extra keys included. Every night a lock is picked, the morning shows fresh scratches on it, so a Butler can guard it. Lifting a photo off the board costs 3 lockpicks. They skip their own try that night, and a Butler on guard stops them (the lockpick survives).
+- Jailer: locks one player in their room. That player loses their whole night (no try, no peek, no power) and learns they were locked in, not by whom. Not the same player two nights running.
+- Forger: plants a fake note about a lock. It turns up in the morning looking exactly like a real clue.
+- 1 Greedy: Lockpicker. 2: plus the Jailer. 3 (13+ guests): plus the Forger.
+- Pickpocketing and stash keys are gone. The stash only holds stolen photos.
+- Balance (bot games, keys plus lockpicks, before the master-bedroom ending): Greedies won about 65% with lifting at 3 lockpicks; the Collector wins about 17 to 20%. Honest bots now vote out anyone caught lying once a lock or a room is revealed. `npm run simulate -- 200 13` sets the party size.
+
+## Ending (2026-12-06)
+
+- The game ends the morning the master bedroom is open (opened by the party or the Collector); then the board and the stashes are counted. Safety cap: if it never opens, the game ends after round 12. It also ends if no locked room with photos is left.
+- The Lockpicker can pick the master bedroom too; picking it open also ends the game, with its photos in the stash.
+- Balance with this ending (bot games, lifting = 3 lockpicks, master pickable, scratches): Greedies win about 55% at 6 players, 43% at 9 and 55% at 13. The master opens (or is picked) in 80 to 90% of games.
+
+## Hidden tiers and the living-room board (2026-12-06)
+
+- Players never see tier names. Floors, room cards and photos show stars (★ to ★★★★★★) instead; only the host sees the real tier names.
+- The living room has a cork photo board on the wall: every won photo is pinned there (taken ones show "Taken!"), with the board's points. Tap a photo to open it.
+
+## One key each (2026-12-06)
+
+- At the day's door every player turns only one key.
+- Lock sizes scale with the party at the start: floors 1 to 5 need about (base keys × players ÷ 10), at least 2; the master bedroom needs half the party plus one. No lock ever needs more keys than there are honest players. Extra keys for unfound floors are capped the same way.
+- A Butler guarding a half-picked lock resets its picked keyholes.
+- Balance (300 bot games each): Greedies win 46% at 4 players, 63% at 6, 38% at 9 and 26% at 13.
+
+## Photo comments (2026-12-06)
+
+- Under every photo in the viewer, players can leave up to 3 comments each (200 characters). Everyone who can see the photo sees its comments; photos in a private stash only show comments to those who can see them.
+- The host can pick one favourite comment per photo. Its writer gets a random key, a note, and a line in the party chat. The favourite is marked with a gold star.
+- Board thumbnails show a 💬 count (gold once the host has picked a favourite). Bots sometimes comment so you can test this alone.
+
+## Quick party mode (2026-12-06)
+
+The lobby now has two rule sets. "Quick party" is the default; "Advanced" is everything above.
+
+Quick party:
+- Roles: Guest, Locksmith, Butler and Lockpicker (2 Lockpickers from 8 guests). No Jailer, Forger, Collector, Night Owl or Eavesdropper.
+- Every door holds photos (no empty rooms): up to 2 doors on floors 1 to 5, and the master bedroom alone on top.
+- Locks have keyholes. Most take any key; one (two on the master) is picky and takes only one shape. Lock sizes scale with the party.
+- A day is: night, morning (with table talk), "to the doors", the front-door vote. 6 days at most.
+- To the doors: everyone turns one key in any lock. It stays turned for good, the lock meter fills, and the door bursts open when the last keyhole turns. A key that fits no open keyhole bounces back with a near-miss line ("the keyholes left only take Heart").
+- The photo behind a locked door shows as a blurred teaser that clears as keyholes turn. (Real photos will need the server to make the blurred copies.)
+- Night: peek at a lock to learn its picky keyhole, or stay by the photo board for a key. The Locksmith's peek also turns a keyhole. The Butler guards a door or the board.
+- Every night everyone wins a prize: a key, a hint, two keys, a lucky click on a lock, or rarely a golden key that fits any keyhole. Opening doors on days in a row builds a streak that makes prizes better.
+- Lockpicker: 1 lockpick to start, 1 more each night. At night their lockpicks break one by one, each turning several keyholes, until the lock opens or they run out. If they turn the last keyhole the photos go to their stash. Lifting from the board costs 3.
+- The master bedroom lock is sealed until half the other doors are open. Opening it ends the party.
+- The party wins if the board reaches half of all photo points and beats the stash (or every Lockpicker is shown out). A goal bar shows board points, with a lighter band for half-turned locks.
+- Kicking a player mid-game is now a real ban: they lose every photo and their seat closes.
+- Balance (300 bot games each): Lockpickers win 48% at 4 players, 33% at 6, 53% at 9 and 48% at 13. Games last about 4 to 5 days, with about 1.6 doors opening per day. `npm run simulate -- 200 9 advanced` runs the advanced rules.
+
+## Quick party, second pass: one door a day and pooled clues (2026-12-06)
+
+Players found the first quick party too fast and too chaotic, with no puzzle or teamwork. Changes:
+- One door of the day. In the morning the party talks and votes for one door (if nobody votes, the nearest-to-open door is chosen). By day everyone turns one key in that door, in secret.
+- The reveal: when everyone is done, the keys come out one at a time (click, picky!, bounce) on a dark screen, then the door opens or doesn't. Keys that turn stay in the lock; keys that fit nowhere go back to their owners. Everyone sees who turned no key.
+- Pooled clues: locks have 2 picky keyholes (3 on floors 4 to 6), and a peek shows only one of them, usually a different one for each player. Hints from prizes work the same way.
+- Step-by-step mornings: your prize first, then one card per event with a Next button.
+- Bots wait for the human players before they vote or turn a key (unless the clock is nearly out). They share what they peeked ("Music room: one picky keyhole takes a Moon. I've got a Moon."), echo each other, and one of them proposes the door of the day and asks for missing shapes. Lockpicker bots lie about shapes about 45% of the time, and honest bots vote out anyone whose claim turned out false once a door opened.
+- Balance (300 bot games each): Lockpickers win 57% at 4 players, 43% at 5, 47% at 6, 45% at 9 and 30% at 13. Small parties (under 6) have a slightly lower goal, and with 3 honest players a lockpick turns 1 keyhole.
+
+## Quick party, third pass: middle pace and photo pieces (2026-12-06)
+
+- Pace: up to 8 days; night 75 s, morning 3 min, the door 60 s, the front door 60 s (Normal speed). A door opens about every day or two.
+- Photo pieces: on floors 1 to 5 the tier's first photo is cut into 2 pieces (floors 4 and 5: 2 or 3), each behind its own door on that floor. More photos in a tier sit whole, up to 2 a room. Every floor also has one empty door. The master bedroom holds the top tier, whole. Default lite set: 1 photo per tier (about 16 doors).
+- On the board a piece shows its slice; the missing slices are fogged with a "1 of 2 pieces" tag. The last piece completes the photo for a bonus as big as its pieces. Pieces in a Lockpicker's stash return to the board when they're shown out.
+- Peeking is back: a peek says whether a door holds something (and if it's a piece, of how many) plus one picky keyhole. Empty doors show a decoy teaser so the blur gives nothing away. Bots share what they saw, and Lockpickers sometimes lie about a door being empty.
+- The master bedroom unseals after half of the photo doors (at most 6) are open. The party's goal is 40% of all points, bonuses included.
+- Balance (300 bot games each): Lockpickers win 53% at 4 players, 52% at 6, 50% at 9 and 45% at 13. Games run about 6 to 7 days.

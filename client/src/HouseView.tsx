@@ -1,0 +1,135 @@
+import type { GameView, RoomView } from '../../shared/types.ts';
+import { art } from './ui.tsx';
+import { LockMeter } from './Lite.tsx';
+
+// Floor bands over the painted cutaway house (percent of the 16:9 picture), ground floor first.
+const BANDS = [
+  { top: 75.5, h: 13.5, x0: 21, x1: 79 },
+  { top: 63.6, h: 10.4, x0: 19, x1: 81 },
+  { top: 51.4, h: 10.6, x0: 19, x1: 81 },
+  { top: 38.8, h: 10.8, x0: 19, x1: 81 },
+  { top: 25.6, h: 11, x0: 19, x1: 81 },
+  { top: 11.2, h: 12, x0: 40, x1: 60 },
+];
+
+// Painted doorways on each floor (x centre and floor line in percent of the picture), ground floor first.
+// Doors sit in the painted arches first; extra doors go in the gaps between them.
+const SLOTS = [
+  { base: 82.8, h: 8, arches: [30, 50, 70], gaps: [40, 60, 22, 78] },
+  { base: 71.2, h: 7.4, arches: [29.2, 49.6, 70], gaps: [39.4, 60, 21.6, 78.4] },
+  { base: 60.2, h: 7.8, arches: [29, 49.8, 70.2], gaps: [39.4, 60, 21.6, 78.4] },
+  { base: 47.8, h: 8.2, arches: [25.6, 43.5, 58, 74], gaps: [34.6, 66, 19.8, 80.4] },
+  { base: 35, h: 8.6, arches: [29.2, 50, 70], gaps: [39.6, 60, 21.6, 78.4] },
+  { base: 21.8, h: 10.6, arches: [50], gaps: [41.2, 58.8, 34.4, 65.6] },
+];
+
+function doorXs(floor: number, n: number): number[] {
+  const s = SLOTS[floor - 1];
+  // fewer doors than painted arches: spread them across the arches, centred
+  if (n < s.arches.length) {
+    if (n === 1) return [s.arches[Math.floor(s.arches.length / 2)]];
+    return Array.from({ length: n }, (_, i) => s.arches[Math.round((i * (s.arches.length - 1)) / (n - 1))]);
+  }
+  const all = [...s.arches, ...s.gaps];
+  if (n <= all.length) return all.slice(0, n).sort((a, b) => a - b);
+  const x0 = Math.min(...all), x1 = Math.max(...all);
+  return Array.from({ length: n }, (_, i) => x0 + ((x1 - x0) * i) / Math.max(1, n - 1));
+}
+
+function doorTag(view: GameView, r: RoomView): { text: string; cls: string } | null {
+  if (r.status === 'emptyOpened') return { text: 'Empty!', cls: 'tag-empty' };
+  if (r.status === 'stolen') return { text: view.mode === 'lite' ? 'Stolen!' : 'Taken overnight', cls: 'tag-gone' };
+  if (r.status === 'opened') {
+    if (r.where === 'wall') return { text: 'On the wall', cls: 'tag-open' };
+    if (r.where === 'pulled') return { text: 'Pulled by host', cls: 'tag-pulled' };
+    return { text: 'Lifted', cls: 'tag-gone' };
+  }
+  if (view.mode === 'lite') {
+    if (view.phase === 'morning') {
+      const t = view.pickTally.find((x) => x.id === r.id);
+      return t ? { text: `${t.votes} vote${t.votes === 1 ? '' : 's'}`, cls: 'tag-pick' } : null;
+    }
+    if (r.pickedTonight) return { text: 'Door of the day', cls: 'tag-pick' };
+    return null;
+  }
+  if (r.pickedTonight) return { text: view.phase === 'bowl' ? 'Turn keys here' : "Tonight's pick", cls: 'tag-pick' };
+  return null;
+}
+
+export function HouseView({ view, onOpen, myNotes }: { view: GameView; onOpen: (id: string) => void; myNotes: Map<string, number> }) {
+  const isHost = view.you === 'host';
+  const me = view.me;
+  const myAvatar = view.players.find((p) => p.id === me?.id)?.avatar;
+  const goingTo = view.phase === 'night' && me && !me.out ? (me.collect?.roomId ?? (me.night && me.night.kind !== 'linger' ? me.night.roomId : null)) : null;
+  return (
+    <div className="house-wrap">
+      <div className="house" style={{ backgroundImage: `url(${art('bg_house')})` }}>
+        <div className="house-dim" />
+        {view.floors.map((f) => {
+          const b = BANDS[f.floor - 1];
+          const rooms = view.rooms.filter((r) => r.floor === f.floor);
+          const locked = f.extraKeys > 0;
+          return (
+            <div key={f.floor} className={`floor-band ${locked ? 'floor-locked' : ''} ${f.openForPick ? 'floor-open' : ''}`} style={{ top: `${b.top}%`, height: `${b.h}%` }}>
+              <div className="floor-sign" title={`Floor ${f.floor}`}>
+                <b>
+                  {f.floor === 6 ? '6 · ' : `${f.floor} · `}
+                  {f.tierName}
+                </b>
+                <span>
+                  {`${f.photoRoomsLeft} room${f.photoRoomsLeft === 1 ? '' : 's'} hold photos`}
+                  {f.extraKeys > 0 && <em className="extra-keys"> · +{f.extraKeys} key{f.extraKeys === 1 ? '' : 's'}</em>}
+                </span>
+              </div>
+            </div>
+          );
+        })}
+        {view.floors.map((f) => {
+          const rooms = view.rooms.filter((r) => r.floor === f.floor);
+          const xs = doorXs(f.floor, rooms.length);
+          const slot = SLOTS[f.floor - 1];
+          return (
+            <div key={`doors-${f.floor}`} className={`floor-doors ${f.extraKeys > 0 ? 'floor-locked' : ''}`}>
+                {rooms.map((r, i) => {
+                  const tag = doorTag(view, r);
+                  const openArt = r.status !== 'locked';
+                  const sprite = openArt ? 'door_open' : r.name === 'Master bedroom' ? 'door_double' : 'door_closed';
+                  const notes = myNotes.get(r.id) ?? 0;
+                  return (
+                    <button
+                      key={r.id}
+                      style={{ left: `${xs[i]}%`, top: `${slot.base - slot.h}%`, height: `${slot.h}%` }}
+                      className={`door ${r.pickedTonight ? 'picked' : ''} ${openArt ? 'is-open' : ''} ${r.status}`}
+                      onClick={() => onOpen(r.id)}
+                      title={`${r.name}: "${r.plate}"`}
+                    >
+                      <img src={art(sprite)} alt="" draggable={false} />
+                      {r.status === 'emptyOpened' && r.gag && <img className="door-gag" src={art(`gag_${r.gag}`)} alt="" />}
+                      {isHost && r.empty && r.status === 'locked' && <span className="host-empty">empty</span>}
+                      {goingTo === r.id && myAvatar && <img key={`walk-${r.id}`} className="walker" src={art(`char_${myAvatar}`)} alt="You" />}
+                      {r.status === 'locked' && r.clues.length > 0 && <span className="clue-dot" title={r.clues.map((c) => `Takes ${c.count || 'no'} ${c.shape}${c.count === 1 ? '' : 's'}`).join(', ')}>🔍{r.clues.length}</span>}
+                      {notes > 0 && <span className="note-dot" title="You have notes about this room">{notes}</span>}
+                      <span className="plate">
+                        <b>{r.name}</b>
+                        <i>{r.plate}</i>
+                      </span>
+                      {tag && <span className={`door-tag ${tag.cls}`}>{tag.text}</span>}
+                      {view.mode === 'lite' && r.status === 'locked' && <LockMeter r={r} mini />}
+                    </button>
+                  );
+                })}
+              
+            </div>
+          );
+        })}
+        {view.bowl.roomId && (
+          <div className="house-bowl">
+            <span>
+              At the {view.rooms.find((r) => r.id === view.bowl.roomId)?.name}: {view.bowl.contributors.length} turned keys in the lock
+            </span>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
