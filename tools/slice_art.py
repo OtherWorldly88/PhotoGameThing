@@ -124,6 +124,46 @@ def slice_columns(name, cuts, names, max_h=320, holes=()):
         print(f"  {n}.webp {part.size}")
 
 
+def seam(alpha, guess, win=60):
+    """A wiggly top-to-bottom cut near x=guess that crosses as little of the figures as it can (seam carving)."""
+    h, w = alpha.shape
+    x0, x1 = max(0, guess - win), min(w, guess + win)
+    cost = (alpha[:, x0:x1] > 20).astype(float) * 100 + np.abs(np.arange(x0, x1) - guess)[None, :] * 0.02
+    acc = cost.copy()
+    back = np.zeros(cost.shape, dtype=int)
+    for y in range(1, h):
+        prev = acc[y - 1]
+        cand = np.stack([np.r_[np.inf, prev[:-1]], prev, np.r_[prev[1:], np.inf]])
+        k = cand.argmin(axis=0)
+        acc[y] += cand[k, np.arange(cand.shape[1])]
+        back[y] = k - 1
+    xs = np.zeros(h, dtype=int)
+    xs[-1] = int(acc[-1].argmin())
+    for y in range(h - 1, 0, -1):
+        xs[y - 1] = xs[y] + back[y, xs[y]]
+    return xs + x0
+
+
+def slice_seams(name, guesses, names, max_h=320, holes=()):
+    """Cut a sheet of touching figures along wiggly seams between them, then trim each."""
+    img = cut_background(Image.open(SRC / name), holes)
+    alpha = np.array(img.split()[-1])
+    h, w = alpha.shape
+    cuts = [np.zeros(h, dtype=int)] + [seam(alpha, g) for g in guesses] + [np.full(h, w)]
+    cols = np.arange(w)[None, :]
+    for i, n in enumerate(names):
+        keep = (cols >= cuts[i][:, None]) & (cols < cuts[i + 1][:, None])
+        a = np.where(keep, alpha, 0).astype("uint8")
+        part = img.copy()
+        part.putalpha(Image.fromarray(a))
+        bbox = Image.fromarray(np.where(a > 20, 255, 0).astype("uint8")).getbbox()
+        part = part.crop((max(bbox[0] - 4, 0), max(bbox[1] - 4, 0), bbox[2] + 4, bbox[3] + 4))
+        if part.height > max_h:
+            part = part.resize((round(part.width * max_h / part.height), max_h), Image.LANCZOS)
+        part.save(OUT / f"{n}.webp", quality=88, method=6)
+        print(f"  {n}.webp {part.size}")
+
+
 def save_bg(name, out, width=1792):
     img = Image.open(SRC / name).convert("RGB")
     if img.width > width:
@@ -161,6 +201,12 @@ if __name__ == "__main__":
         ["char_monkey", "char_dapper_monkey", "char_gorilla", "char_boss_gorilla", "char_diva_cat",
          "char_party_cat", "char_gent_raccoon", "char_cozy_bunny", "char_pig"],
         holes=[(886, 459)],  # the gap between the diva cat's arm and waist
+    )
+    slice_seams(
+        "sheet_characters4.png",
+        [228, 364, 586, 796, 1004, 1206, 1379, 1558],
+        ["char_glam_cat", "char_glam_bunny", "char_glam_fox", "char_glam_witch", "char_punk_girl",
+         "char_glam_owl", "char_glam_raccoon", "char_lace_bunny", "char_glam_pig"],
     )
     slice_sheet("sheet_thieves.png", ["thief_purple", "thief_green"], max_h=360)
     slice_sheet("sheet_gags.png", ["gag_clown", "gag_cat", "gag_chicken"], max_h=360)
