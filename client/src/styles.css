@@ -442,7 +442,7 @@ details.fold:not([open]) { gap: 0; }
 /* doors sit on the painted doorways */
 .floor-doors .door { position: absolute; transform: translateX(-50%); margin: 0; aspect-ratio: 0.736; justify-content: flex-end; }
 .floor-doors .door > img:first-child { height: 100%; width: 100%; }
-.floor-doors .plate { bottom: -6%; }
+.floor-doors .plate { bottom: auto; top: 0; transform: translate(-50%, -100%); }
 /* role card, always on screen */
 .role-card .role-head { display: flex; align-items: center; gap: 8px; width: 100%; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; color: inherit; font: inherit; }
 .role-card .role-head > span:nth-child(2) { display: flex; flex-direction: column; }
@@ -492,7 +492,7 @@ details.fold:not([open]) { gap: 0; }
 .lock-meter .hole.done { background: radial-gradient(circle, #fff6c8, #f2b632 60%, #b9731b); border-color: #fff3c0; box-shadow: 0 0 8px #ffcf5a; animation: holePop .45s ease-out; }
 .lock-meter .hole.done .key-icon { filter: drop-shadow(0 0 2px #fff); }
 .lock-meter .meter-count { margin-left: 4px; font-size: 13px; }
-.lock-meter.mini { position: absolute; left: 50%; bottom: -14px; transform: translateX(-50%); gap: 2px; flex-wrap: nowrap; background: rgba(20,10,20,.7); padding: 2px 4px; border-radius: 8px; pointer-events: none; }
+.lock-meter.mini { position: absolute; left: 50%; bottom: 3%; transform: translateX(-50%); gap: 2px; flex-wrap: nowrap; background: rgba(20,10,20,.7); padding: 2px 4px; border-radius: 8px; pointer-events: none; }
 .lock-meter.mini .hole { width: 8px; height: 8px; border-width: 1px; font-size: 0; }
 .lock-meter .sealed-tag { font-size: 11px; color: #ffd8a8; white-space: nowrap; }
 @keyframes holePop { 0% { transform: scale(.4); } 60% { transform: scale(1.35); } 100% { transform: scale(1); } }
