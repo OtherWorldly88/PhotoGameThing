@@ -53,12 +53,18 @@ export function Landing({ kicked }: { kicked: boolean }) {
               </label>
               <div className="field">
                 Pick your look
-                <div className="avatar-pick">
-                  {AVATARS.map((a) => (
-                    <button key={a} className={`avatar-btn ${a === avatar ? 'on' : ''}`} onClick={() => setAvatar(a)} aria-label={a.replace("_", " ")}>
-                      <AvatarImg avatar={a} size={54} />
-                    </button>
-                  ))}
+                <div className="avatar-chooser">
+                  <div className="avatar-preview" aria-live="polite">
+                    <AvatarImg avatar={avatar} size={200} />
+                    <span className="avatar-preview-name">{avatar.replace(/_/g, ' ')}</span>
+                  </div>
+                  <div className="avatar-pick">
+                    {AVATARS.map((a) => (
+                      <button key={a} className={`avatar-btn ${a === avatar ? 'on' : ''}`} onClick={() => setAvatar(a)} aria-label={a.replace(/_/g, ' ')}>
+                        <AvatarImg avatar={a} size={54} />
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
               <button className="btn primary" disabled={code.length !== 4 || !name.trim()} onClick={() => send({ t: 'joinGame', code, name, avatar })}>

@@ -83,7 +83,13 @@ h1, h2, h3, h4 { font-family: Fredoka, system-ui, sans-serif; margin: 0; }
 .check input { min-height: 0; width: 20px; height: 20px; }
 .field { display: flex; flex-direction: column; gap: 4px; font-size: 14px; font-weight: 500; }
 .field.inline { flex-direction: row; align-items: center; flex-wrap: wrap; }
-.avatar-pick { display: flex; flex-wrap: wrap; gap: 4px; }
+.avatar-chooser { display: flex; gap: 10px; align-items: stretch; margin-top: 4px; }
+.avatar-preview { flex: 0 0 160px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px;
+  background: radial-gradient(ellipse at 50% 85%, #ffe3a3 0%, #fff6df 60%); border: 2px solid var(--ink); border-radius: 14px; padding: 10px 6px 8px; }
+.avatar-preview .avatar { height: 200px !important; }
+.avatar-preview-name { font-weight: 700; text-transform: capitalize; font-size: .9rem; }
+.avatar-pick { display: flex; flex-wrap: wrap; gap: 4px; align-content: flex-start; max-height: 252px; overflow-y: auto; flex: 1; }
+@media (max-width: 480px) { .avatar-preview { flex-basis: 110px; } .avatar-preview .avatar { height: 140px !important; } }
 .avatar-btn { background: #fff6df; border: 2px solid transparent; border-radius: 10px; padding: 2px 4px; cursor: pointer; }
 .avatar-btn.on { border-color: var(--ink); background: var(--amber); }
 @media (max-width: 760px) { .landing-split { grid-template-columns: 1fr; } }
