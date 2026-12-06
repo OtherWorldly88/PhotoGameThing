@@ -144,14 +144,20 @@ def seam(alpha, guess, win=60):
     return xs + x0
 
 
-def slice_seams(name, guesses, names, max_h=320, holes=()):
-    """Cut a sheet of touching figures along wiggly seams between them, then trim each."""
-    img = cut_background(Image.open(SRC / name), holes)
+def slice_seams(name, guesses, names, max_h=320, holes=(), band=None):
+    """Cut a sheet of touching figures along wiggly seams between them, then trim each.
+    `band` (y0, y1) limits it to one row of the sheet; a None name skips that figure."""
+    src = Image.open(SRC / name)
+    if band:
+        src = src.crop((0, band[0], src.width, band[1]))
+    img = cut_background(src, holes)
     alpha = np.array(img.split()[-1])
     h, w = alpha.shape
     cuts = [np.zeros(h, dtype=int)] + [seam(alpha, g) for g in guesses] + [np.full(h, w)]
     cols = np.arange(w)[None, :]
     for i, n in enumerate(names):
+        if n is None:
+            continue
         keep = (cols >= cuts[i][:, None]) & (cols < cuts[i + 1][:, None])
         a = np.where(keep, alpha, 0).astype("uint8")
         part = img.copy()
@@ -162,6 +168,54 @@ def slice_seams(name, guesses, names, max_h=320, holes=()):
             part = part.resize((round(part.width * max_h / part.height), max_h), Image.LANCZOS)
         part.save(OUT / f"{n}.webp", quality=88, method=6)
         print(f"  {n}.webp {part.size}")
+
+
+def keep_main(part: Image.Image, share=0.03) -> Image.Image:
+    """Erase loose specks (bits of a neighbour) smaller than `share` of the biggest piece."""
+    alpha = np.array(part.split()[-1])
+    mask = Image.fromarray(np.where(alpha > 20, 255, 0).astype("uint8"))
+    w, h = mask.size
+    m = np.array(mask)
+    labels = np.zeros(m.shape, dtype=int)
+    sizes = {}
+    lab = 0
+    for y, x in zip(*np.nonzero(m == 255)):
+        if labels[y, x]:
+            continue
+        lab += 1
+        tmp = mask.copy()
+        ImageDraw.floodfill(tmp, (int(x), int(y)), 100, thresh=0)
+        region = np.array(tmp) == 100
+        labels[region] = lab
+        sizes[lab] = int(region.sum())
+        m[region] = 0
+        mask = Image.fromarray(np.where(labels > 0, 0, np.array(mask)).astype("uint8"))
+    if not sizes:
+        return part
+    big = max(sizes.values())
+    keep = np.isin(labels, [k for k, v in sizes.items() if v >= big * share])
+    # keep the soft edge around kept pieces
+    keep = np.array(Image.fromarray((keep * 255).astype("uint8")).filter(ImageFilter.MaxFilter(5))) > 0
+    part.putalpha(Image.fromarray(np.where(keep, alpha, 0).astype("uint8")))
+    return part
+
+
+AVATAR_BOX = (240, 320)
+
+
+def normalize_avatars(pad=6):
+    """Every character sprite on the same canvas: scaled to fit, centred, feet on the same line."""
+    W, H = AVATAR_BOX
+    for f in sorted(OUT.glob("char_*.webp")):
+        part = keep_main(Image.open(f).convert("RGBA"))
+        bbox = part.split()[-1].point(lambda v: 255 if v > 20 else 0).getbbox()
+        part = part.crop(bbox)
+        k = min((W - 2 * pad) / part.width, (H - 2 * pad) / part.height)
+        part = part.resize((max(1, round(part.width * k)), max(1, round(part.height * k))), Image.LANCZOS)
+        canvas = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        canvas.paste(part, ((W - part.width) // 2, H - pad - part.height), part)
+        canvas.save(f, quality=88, method=6)
+    print(f"  normalized {len(list(OUT.glob('char_*.webp')))} avatars to {W}x{H}")
 
 
 def save_bg(name, out, width=1792):
@@ -208,6 +262,30 @@ if __name__ == "__main__":
         ["char_glam_cat", "char_glam_bunny", "char_glam_fox", "char_glam_witch", "char_punk_girl",
          "char_glam_owl", "char_glam_raccoon", "char_lace_bunny", "char_glam_pig"],
     )
+    # Sheets 5-7: unique characters only. Skipped on purpose: the cat, bunny, mouse and lop bunny in
+    # lingerie on sheet 5 and the small masked figures (they don't read clearly as adults), and
+    # repeats / near-copies of characters already in the picker.
+    slice_seams(
+        "sheet_characters5.png",
+        [204, 375, 559, 835, 1005, 1210, 1355, 1595],
+        [None, None, "char_leather_fox", "char_harness_gorilla", None,
+         "char_leather_raccoon", None, "char_leather_pig", "char_suit_man"],
+    )
+    slice_seams(
+        "sheet_characters6.png",
+        [286, 508, 745, 971, 1207, 1470],
+        [None, None, "char_masked_fox", None, None, "char_masked_wolf", "char_masked_pig"],
+    )
+    slice_seams(
+        "sheet_characters7.png",
+        [194, 316, 461, 623, 737, 912, 1059, 1212, 1336, 1487, 1624],
+        ["char_fedora_gorilla", "char_red_fox", "char_denim_cat", "char_pink_pig", "char_sunny_bunny",
+         None, None, None, None, None, None, "char_latex_wolf"],
+        band=(560, 1000),
+    )
+    for gone in ("char_punk_girl",):  # near-copy of char_punk
+        (OUT / f"{gone}.webp").unlink(missing_ok=True)
+    normalize_avatars()
     slice_sheet("sheet_thieves.png", ["thief_purple", "thief_green"], max_h=360)
     slice_sheet("sheet_gags.png", ["gag_clown", "gag_cat", "gag_chicken"], max_h=360)
     slice_sheet("sheet_panels.png", ["panel_scroll", "panel_note", "panel_banner", "panel_cork"], max_h=900)

@@ -603,7 +603,7 @@ export class Game {
     while (this.players.some((p) => p.name.toLowerCase() === finalName.toLowerCase()) || finalName === this.hostName)
       finalName = `${clean} ${n++}`;
     const taken = new Set(this.players.map((p) => p.avatar));
-    const av = avatar && !taken.has(avatar) ? avatar : AVATARS.find((a) => !taken.has(a)) ?? rand(AVATARS);
+    const av = avatar && (AVATARS as readonly string[]).includes(avatar) && !taken.has(avatar) ? avatar : AVATARS.find((a) => !taken.has(a)) ?? rand(AVATARS);
     const p: Player = {
       id: uid('p'),
       token: uid('t'),
