@@ -69,7 +69,7 @@ export function Banner({ view }: { view: GameView }) {
       case 'morning':
         if (view.mode === 'lite') {
           big = 'Morning: pool your clues and pick the door of the day';
-          small = 'Say what you saw last night in the chat, then vote for a door on the right (or tap a door).';
+          small = 'Tap the door you peeked at and tell the table what you saw, then vote for a door on the right. No clock: the day moves on when everyone is done.';
           action = <ReadyButton view={view} label="Done talking" />;
           break;
         }
@@ -85,8 +85,8 @@ export function Banner({ view }: { view: GameView }) {
       case 'pick':
         if (view.mode === 'lite') {
           const t = view.turned[me.id];
-          big = t ? 'Your key is in the lock' : `At the ${roomPlaceName(view, view.bowl.roomId ?? '')}: turn one key`;
-          small = t ? 'Waiting for the others. Then the keys are revealed one by one.' : 'In secret. Use a shape the party said it needs, or any key for the plain keyholes.';
+          big = t === 'hold' ? 'You are holding your keys today' : t ? 'Your key is in the lock' : `At the ${roomPlaceName(view, view.bowl.roomId ?? '')}: turn a key or hold`;
+          small = t ? 'Waiting for the others. Then the keys are revealed one by one, with who turned each.' : 'Use a shape the party said it needs, or any key for the plain keyholes. Or hold your keys and find an extra one tonight. Everyone sees what you chose.';
           break;
         }
         big = me.pickVote ? `You voted: ${me.pickVote === 'none' ? 'no door tonight' : roomPlaceName(view, me.pickVote)}` : 'Vote for tonight\'s door';

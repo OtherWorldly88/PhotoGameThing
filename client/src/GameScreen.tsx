@@ -14,7 +14,6 @@ import { HostControls, LiveView } from './HostSide.tsx';
 import { EndScreen, MorningOverlay, RoleReveal } from './Overlays.tsx';
 import { KeyIcon, Modal } from './ui.tsx';
 import { GoalBar, MorningSteps, RevealOverlay } from './Lite.tsx';
-import { LITE_ROUNDS } from '../../shared/types.ts';
 
 type Tab = 'house' | 'living' | 'live';
 type Pop = 'notes' | 'give' | null;
@@ -78,7 +77,7 @@ export function GameScreen({ view }: { view: GameView }) {
   const showRole = !isHost && me?.role && !seen.role && view.phase !== 'ended';
   const showMorning = !showRole && view.phase === 'morning' && seen.morning !== view.morningRound;
   const showReveal = !showRole && view.mode === 'lite' && view.phase === 'plan' && !!view.reveal && view.reveal.round === view.round && seen.reveal !== view.reveal.id;
-  const roundLabel = view.mode === 'lite' ? `Day ${view.round} of ${LITE_ROUNDS}` : view.round >= ROUNDS ? 'The last night' : `Round ${view.round} · ends when the master bedroom opens`;
+  const roundLabel = view.mode === 'lite' ? `Day ${view.round} · until the master bedroom opens` : view.round >= ROUNDS ? 'The last night' : `Round ${view.round} · ends when the master bedroom opens`;
   const notesNew = Math.max(0, (me?.notebook.length ?? 0) - notesSeen);
 
   return (

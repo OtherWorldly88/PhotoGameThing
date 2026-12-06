@@ -350,7 +350,7 @@ function afterHumans(game: Game, ph: string, done: (h: Player) => boolean, fn: (
   if (botTiming.sync) return later(game, fn);
   const tick = () => {
     if (game.phase !== ph) return;
-    const humans = game.party.filter((h) => !h.isBot);
+    const humans = game.party.filter((h) => !h.isBot && h.connected);
     const nearlyOut = game.endsAt !== null && !game.paused && game.endsAt - Date.now() < 12000;
     if (humans.every((h) => done(h) || h.ready) || nearlyOut) later(game, () => game.phase === ph && fn(), minMs / 2, maxMs / 2);
     else setTimeout(tick, 1000);
@@ -405,8 +405,11 @@ function liteBot(game: Game, p: Player, ph: string, greedy: boolean) {
       if (game.phase !== 'night') return;
       const rooms = nearest(game);
       if (p.role === 'butler') {
+        // an unsealed master bedroom is what the Lockpickers want most; it may be guarded every night
+        const master = game.masterRoom();
+        const masterOpenToPicks = master && master.status === 'locked' && !game.sealedFor(master);
         const spots = [...rooms.map((r) => r.id), ...(game.rooms.some((r) => r.holder === 'wall') ? ['wall'] : [])].filter((k) => k !== p.lastGuard);
-        const k = chance(0.2) && spots.includes('wall') ? 'wall' : spots[0];
+        const k = masterOpenToPicks && chance(0.7) ? master.id : chance(0.2) && spots.includes('wall') ? 'wall' : spots[0];
         if (k) game.act(me, { t: 'power', target: k === 'wall' ? { kind: 'wall' } : { kind: 'room', roomId: k } });
       }
       if (p.role === 'lockpicker') {
@@ -511,17 +514,19 @@ function liteBot(game: Game, p: Player, ph: string, greedy: boolean) {
       () => {
         const r = game.bowl.roomId ? game.room(game.bowl.roomId) : null;
         if (!r || r.status !== 'locked') return void game.act(me, { t: 'ready' });
-        if (greedy && chance(0.25)) return void game.act(me, { t: 'ready' }); // holds back
+        if (greedy && chance(0.25)) return void game.act(me, { t: 'holdKey' }); // holds back, like anyone saving keys
         const need = believedPicky(game, p, r);
         const already = [...game.bowl.contributions.values()].flat();
-        let key: Shape | 'Gold' | undefined;
+        const anyLeft = r.holes.filter((h) => !h.done && !h.shape).length;
+        let key: Shape | undefined;
         if (greedy && chance(0.5)) key = p.hand.find((k) => !r.holes.some((h) => !h.done && h.shape === k)); // a key that helps least
         if (!key) key = p.hand.find((k) => need.includes(k) && !already.includes(k));
-        const anyLeft = r.holes.filter((h) => !h.done && !h.shape).length;
+        // nothing useful to give and the plain keyholes are covered: save keys for a picky one later
+        if (!key && !greedy && anyLeft <= already.length && p.hand.length <= 2 && chance(0.7)) return void game.act(me, { t: 'holdKey' });
         if (!key && anyLeft > already.length) key = p.hand.find((k) => !need.includes(k)) ?? p.hand[0];
-        if (!key && p.golden && !greedy) key = 'Gold';
         if (!key) key = p.hand[0];
         if (key) game.act(me, { t: 'turnKey', roomId: r.id, shape: key });
+        else game.act(me, { t: 'holdKey' });
         if (!p.ready) game.act(me, { t: 'ready' });
       },
       1500,
@@ -536,7 +541,16 @@ function liteBot(game: Game, p: Player, ph: string, greedy: boolean) {
       () => {
         let m = skips.get(game);
         if (!m) skips.set(game, (m = new Map()));
-        if (p.botIndex === 0) for (const q of game.party) if (!q.turnedToday && q.hand.length) m.set(q.id, (m.get(q.id) ?? 0) + 1);
+        if (p.botIndex === 0) {
+          // doing nothing is odd, holding a little odd, and a key that bounced when the party said what it needed is odder
+          for (const q of game.party) if (!q.turnedToday && q.hand.length) m.set(q.id, (m.get(q.id) ?? 0) + 1);
+          for (const q of game.party) if (q.turnedToday === 'hold') m.set(q.id, (m.get(q.id) ?? 0) + 0.5);
+          const rv = game.reveal?.round === game.round ? game.reveal : null;
+          for (const st of rv?.steps ?? []) {
+            const q = game.party.find((x) => x.name === st.by);
+            if (q && !st.ok) m.set(q.id, (m.get(q.id) ?? 0) + 1);
+          }
+        }
         // a claim is a lie once the lock is open and it had no such picky keyhole
         const liars = new Map<string, number>();
         for (const c of game.claims) {
@@ -545,7 +559,7 @@ function liteBot(game: Game, p: Player, ph: string, greedy: boolean) {
           if (!r.holes.some((h) => h.shape === c.shape)) liars.set(c.by, (liars.get(c.by) ?? 0) + 2);
         }
         for (const [id, n] of m) liars.set(id, (liars.get(id) ?? 0) + (n >= 2 ? n - 1 : 0));
-        const sus = [...liars.entries()].filter(([id, n]) => n >= 2 && id !== p.id && !game.player(id)?.out).sort((a, b) => b[1] - a[1])[0];
+        const sus = [...liars.entries()].filter(([id, n]) => n >= 4 && id !== p.id && !game.player(id)?.out).sort((a, b) => b[1] - a[1])[0];
         let vote = 'none';
         if (!greedy && sus && chance(0.6)) {
           vote = sus[0];

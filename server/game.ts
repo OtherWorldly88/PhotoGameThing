@@ -1,10 +1,10 @@
 // The referee. Holds the whole game in memory and builds a filtered view for each client,
 // so locks, hands, roles and stolen photos only reach the people allowed to see them.
 import {
-  GOLDEN_MAX,
   LITE_BLURBS,
   LITE_ROUNDS,
-  LITE_TARGET_SHARE,
+  STRAGGLER_SECONDS,
+  LITE_GUEST_FACTOR,
   type FeedItem,
   type RevealView,
   type RoomSetup,
@@ -59,6 +59,7 @@ import {
   type Tally,
 } from '../shared/types.ts';
 import { DEFAULT_TIER_PHOTOS, LITE_TIER_PHOTOS, defaultSettings, houseFor, validateRooms } from './setup.ts';
+import { teaserImage, teaserLevel, viewImage, type PhotoSource } from './photos.ts';
 
 export interface Player {
   id: string;
@@ -87,10 +88,12 @@ export interface Player {
   picks: number;
   lastJailed: string | null;
   botIndex: number;
-  golden: number; // lite
   reward: Reward | null; // lite: last night's prize
-  turnedToday: string | null; // lite: room where they turned today's key
+  turnedToday: string | null; // lite: room where they turned today's key, or 'hold'
   banned: boolean;
+  imgKey: string; // lets this player's browser fetch the images made for them
+  device: string | null; // the browser's own id, so a removed player can't simply rejoin
+  ip: string | null;
 }
 
 export interface Room {
@@ -98,7 +101,7 @@ export interface Room {
   floor: number;
   name: string;
   plate: string;
-  photos: { id: string; hue: number }[];
+  photos: { id: string; hue: number; src: PhotoSource }[];
   gag: GagId;
   lock: KeyCount;
   status: RoomStatus;
@@ -111,7 +114,9 @@ export interface Room {
   holes: { shape: Shape | null; done: boolean; seen: boolean }[]; // lite: null takes any key; seen = shape public
   known: Record<string, number[]>; // lite: which picky keyholes each player has seen
   piece: { idx: number; of: number } | null; // lite: this room holds one piece of a cut photo
-  decoyHue: number; // lite: the fake glimpse behind an empty door
+  decoyHue: number;
+  decoy: PhotoSource; // lite: the photo an empty door pretends to hold in its teaser
+  teaserX: number; // lite: which part of the photo the teaser shows (0..1 across)
 }
 
 const rand = <T>(a: readonly T[]): T => a[Math.floor(Math.random() * a.length)];
@@ -190,8 +195,12 @@ export class Game {
   liftedTonight: string[] = [];
   /** Lite: public door moments, days in a row with a door opened, and tonight's public morning lines. */
   feed: FeedItem[] = [];
-  streak = 0;
   openedToday = false;
+  hostImgKey = uid('k');
+  /** Devices and addresses the host removed: they can't rejoin this party. */
+  bannedIds = new Set<string>();
+  /** When the last person left this party, so the server can forget it. */
+  emptySince: number | null = null;
   liteMorning: MorningItem[] = [];
   /** Lite: the last key reveal at the door of the day. */
   reveal: RevealView | null = null;
@@ -216,13 +225,21 @@ export class Game {
   masterRoom() {
     return this.rooms.find((r) => r.floor === 6 && r.name === 'Master bedroom') ?? [...this.rooms.filter((r) => r.floor === 6)].sort((a, b) => b.photos.length - a.photos.length)[0];
   }
-  /** Lite: doors that must be open (or stolen) before the master bedroom lock will turn. */
+  /** Lite: a tier counts as found once one of its photos is out of its locked rooms (whole), on either board. */
+  tierFound(f: number) {
+    const photoRooms = this.rooms.filter((r) => r.floor === f && r.photos.length);
+    if (!photoRooms.length) return true;
+    const ids = [...new Set(photoRooms.flatMap((r) => r.photos.map((ph) => ph.id)))];
+    return ids.some((id) => this.rooms.filter((r) => r.photos.some((ph) => ph.id === id)).every((r) => r.status !== 'locked'));
+  }
+  /** Lite: tiers below the top with no photo found yet. */
+  missingTiers() {
+    return [1, 2, 3, 4, 5].filter((f) => !this.tierFound(f));
+  }
+  /** Lite: the master bedroom stays sealed until a photo from every tier below it has been found. Returns how many tiers are missing. */
   sealedFor(r: Room) {
     if (!this.lite() || r !== this.masterRoom()) return 0;
-    const others = this.rooms.filter((x) => x !== r && x.photos.length);
-    const need = Math.min(6, Math.ceil(others.length / 2));
-    const done = others.filter((x) => x.status !== 'locked').length;
-    return Math.max(0, need - done);
+    return this.missingTiers().length;
   }
   /** Lite: keyholes one lockpick turns. Bigger parties have bigger locks, so picks grow with them. */
   pickPower() {
@@ -231,21 +248,13 @@ export class Game {
     if (h <= 3) return 1; // tiny parties: one keyhole per lockpick
     return Math.max(KEYHOLES_PER_PICK, Math.ceil(h / 4));
   }
+  /** Lite: lockpicks a Lockpicker starts with. A lone Lockpicker in a mid-sized party gets one more. */
+  startPicks() {
+    const n = this.players.length;
+    return n >= 6 && rolesFor(n, 'lite').greedy.length === 1 ? 3 : 2;
+  }
   holesLeft(r: Room) {
     return r.holes.filter((h) => !h.done).length;
-  }
-  /** Lite: board points the party needs to win. */
-  target() {
-    const total = this.rooms.reduce((a, r) => a + this.points(r), 0) + this.pieceGroups().reduce((a, g) => a + this.bonus(g), 0);
-    // small parties have only 3 or 4 honest players, so their goal is a little lower
-    const share = this.players.length < 6 ? LITE_TARGET_SHARE - 0.1 : LITE_TARGET_SHARE;
-    return Math.max(1, Math.ceil(total * share));
-  }
-  /** Lite: points waiting behind half-turned locks, weighted by how far along they are. */
-  potential() {
-    return this.rooms
-      .filter((r) => r.status === 'locked' && r.holes.length)
-      .reduce((a, r) => a + (FLOOR_POINTS[r.floor - 1] * r.holes.filter((h) => h.done).length) / r.holes.length, 0); // empty doors count too, so the bar gives nothing away
   }
   liteLock(floor: number) {
     const picky = floor === 6 ? 3 : floor >= 4 ? 3 : 2;
@@ -271,10 +280,10 @@ export class Game {
     return `${done} of ${r.holes.length} keyholes turned.`;
   }
   /** Lite: fill the best open keyhole for this key. Returns false if no keyhole takes it. */
-  fillHole(r: Room, shape: Shape | 'Gold' | 'pick') {
+  fillHole(r: Room, shape: Shape | 'any' | 'pick') {
     const open = r.holes.filter((h) => !h.done);
     const h =
-      shape === 'Gold' || shape === 'pick'
+      shape === 'any' || shape === 'pick'
         ? open.find((x) => x.shape) ?? open[0]
         : open.find((x) => x.shape === shape) ?? open.find((x) => !x.shape);
     if (!h) return null;
@@ -307,16 +316,14 @@ export class Game {
     this.justCompleted = g[0].photos[0].id;
     return true;
   }
-  /** Lite: every night everyone gets a little prize. Rarer prizes are flashier; a streak makes them likelier. */
+  /** Lite: every night everyone gets a little prize. Rarer prizes are flashier. */
   giveReward(p: Player): MorningItem | null {
     const locked = this.rooms.filter((r) => r.status === 'locked' && r.holes.length && !this.sealedFor(r));
-    const s = Math.min(this.streak, 4);
     const table: [Reward['kind'], number][] = [
-      ['key', 42 - 3 * s],
-      ['hint', 22],
-      ['keys', 16 + 2 * s],
-      ['lucky', 13 + 2 * s],
-      ['golden', 4 + 3 * s],
+      ['key', 45],
+      ['hint', 24],
+      ['keys', 18],
+      ['lucky', 13],
     ];
     let roll = Math.random() * table.reduce((a, [, w]) => a + w, 0);
     let kind: Reward['kind'] = 'key';
@@ -325,17 +332,14 @@ export class Game {
       break;
     }
     if ((kind === 'key' || kind === 'keys') && p.hand.length >= HAND_MAX) kind = 'hint';
-    if (kind === 'golden' && p.golden >= GOLDEN_MAX) kind = 'keys';
     const luckyRooms = locked.filter((r) => this.holesLeft(r) >= 2);
     if (kind === 'lucky' && !luckyRooms.length) kind = 'hint';
     const hintRooms = locked.filter((r) => r.holes.some((h, i) => h.shape && !h.done && !h.seen && !this.knowsHole(p, r, i)));
     if (kind === 'hint' && !hintRooms.length) kind = p.hand.length < HAND_MAX ? 'key' : 'lucky';
-    if (kind === 'lucky' && !luckyRooms.length) kind = 'golden';
-    if (kind === 'golden' && p.golden >= GOLDEN_MAX) kind = 'lucky';
     if (kind === 'lucky' && !luckyRooms.length) return null;
     let text = '';
     let item: MorningItem | null = null;
-    const rarity: Reward['rarity'] = kind === 'golden' ? 'legendary' : kind === 'lucky' ? 'epic' : kind === 'keys' ? 'rare' : 'common';
+    const rarity: Reward['rarity'] = kind === 'lucky' ? 'epic' : kind === 'keys' ? 'rare' : 'common';
     if (kind === 'key' || kind === 'keys') {
       const got: Shape[] = [];
       for (let i = 0; i < (kind === 'keys' ? 2 : 1); i++) {
@@ -349,13 +353,9 @@ export class Game {
       text = i === null ? `A whisper about the ${r.name}, but you knew it already.` : `A whisper: one picky keyhole of the ${r.name} takes a ${r.holes[i].shape}.`;
     } else if (kind === 'lucky') {
       const r = rand(luckyRooms);
-      this.fillHole(r, 'Gold');
+      this.fillHole(r, 'any');
       text = `Lucky click! A keyhole of the ${r.name} lock turned for you.`;
       item = { kind: 'info', roomId: r.id, text: `Lucky click! A keyhole of the ${r.name} lock turned by itself, thanks to ${p.name}. ${this.lockStatus(r)}` };
-    } else {
-      p.golden++;
-      text = 'A GOLDEN KEY! It fits any keyhole, picky ones too.';
-      item = { kind: 'info', text: `${p.name} found a golden key!` };
     }
     p.reward = { round: this.round, kind, rarity, text };
     this.note(p, `Tonight's prize: ${text}`, 'good');
@@ -568,10 +568,19 @@ export class Game {
   changed() {
     this.onChange();
   }
+  /** Stop every timer, so a forgotten party leaves nothing running. */
+  dispose() {
+    if (this.timer) clearTimeout(this.timer);
+    if (this.autoTimer) clearTimeout(this.autoTimer);
+    this.timer = this.autoTimer = null;
+    this.onChange = () => {};
+    this.onPhase = () => {};
+  }
 
   // ---------- lobby ----------
-  addPlayer(name: string, avatar: Avatar | null, isBot = false): Player | string {
+  addPlayer(name: string, avatar: Avatar | null, isBot = false, who: { device?: string | null; ip?: string | null } = {}): Player | string {
     if (this.phase !== 'lobby') return 'The party has already started.';
+    if ((who.device && this.bannedIds.has(`d:${who.device}`)) || (who.ip && this.bannedIds.has(`i:${who.ip}`))) return 'The host removed you from this party.';
     if (this.players.length >= 13) return 'The house is full (13 guests).';
     const clean = name.trim().slice(0, 18) || 'Guest';
     let finalName = clean;
@@ -606,10 +615,12 @@ export class Game {
       gact: null,
       picks: 0,
       lastJailed: null,
-      golden: 0,
       reward: null,
       turnedToday: null,
       banned: false,
+      imgKey: uid('k'),
+      device: who.device ?? null,
+      ip: who.ip ?? null,
       botIndex: this.players.filter((x) => x.isBot).length,
     };
     this.players.push(p);
@@ -651,15 +662,19 @@ export class Game {
 
   start(): string | null {
     if (this.phase !== 'lobby') return 'Already started.';
-    if (this.players.length < 3) return 'You need at least 3 guests (add bots to fill seats).';
+    if (this.players.length < 4) return 'You need at least 4 guests (add bots to fill seats).';
     const err = validateRooms(this.settings.rooms, this.settings.mode);
     if (err) return err;
     const gags = Object.keys(GAGS) as GagId[];
     this.sizeLocks();
-    const groups = new Map<string, { id: string; hue: number }>();
+    const groups = new Map<string, { id: string; hue: number; src: PhotoSource }>();
+    // placeholder photos: each tier gets its own run of fake snapshots; empty doors borrow a decoy from the same tier
+    const used = [0, 0, 0, 0, 0, 0, 0];
+    const fake = (floor: number): PhotoSource => ({ kind: 'fake', tier: floor, variant: used[floor]++ });
+    const one = (floor: number) => ({ id: uid('ph'), hue: Math.floor(Math.random() * 360), src: fake(floor) });
     const photoFor = (r: RoomSetup) => {
-      if (!r.piece || !this.lite()) return Array.from({ length: r.photos }, () => ({ id: uid('ph'), hue: Math.floor(Math.random() * 360) }));
-      if (!groups.has(r.piece.group)) groups.set(r.piece.group, { id: uid('ph'), hue: Math.floor(Math.random() * 360) });
+      if (!r.piece || !this.lite()) return Array.from({ length: r.photos }, () => one(r.floor));
+      if (!groups.has(r.piece.group)) groups.set(r.piece.group, one(r.floor));
       return [groups.get(r.piece.group)!];
     };
     this.rooms = this.settings.rooms.map((r) => ({
@@ -670,6 +685,8 @@ export class Game {
       photos: photoFor(r),
       piece: this.lite() && r.piece ? { idx: r.piece.idx, of: r.piece.of } : null,
       decoyHue: Math.floor(Math.random() * 360),
+      decoy: { kind: 'fake', tier: r.floor, variant: 20 + Math.floor(Math.random() * 6) },
+      teaserX: r.piece ? (r.piece.idx + 0.5) / r.piece.of : 0.25 + Math.random() * 0.5,
       gag: r.gag === 'random' ? rand(gags) : r.gag,
       lock: randomLock(r.floor, this.lockSizes[r.floor - 1]),
       status: 'locked',
@@ -703,8 +720,7 @@ export class Game {
       p.hand = [];
       p.picks = 0;
       for (let i = 0; i < 2; i++) this.giveKey(p, rand(SHAPES), HAND_MAX, 'dealt at the door');
-      p.golden = 0;
-      if (p.role === 'lockpicker') this.givePick(p, this.lite() ? 1 : 3, 'dealt at the door');
+      if (p.role === 'lockpicker') this.givePick(p, this.lite() ? this.startPicks() : 3, 'dealt at the door');
       this.note(p, `You are the ${ROLES[p.role!].name}. ${(this.lite() && LITE_BLURBS[p.role!]) || ROLES[p.role!].blurb}`, 'info');
       if (isGreedy(p.role)) {
         const mates = this.players.filter((q) => isGreedy(q.role) && q !== p).map((q) => `${q.name} (${ROLES[q.role!].name})`);
@@ -728,7 +744,8 @@ export class Game {
     if (this.autoTimer) clearTimeout(this.autoTimer);
     this.timer = null;
     for (const p of this.players) p.ready = false;
-    const base = this.lite() ? ({ night: 75, morning: 180, pick: 60, plan: 60 } as Partial<Record<Phase, number>>)[phase] ?? PHASE_INFO[phase].seconds : PHASE_INFO[phase].seconds;
+    // lite has no clock: each phase runs until everyone is done (stragglers get a short countdown, see checkAllReady)
+    const base = this.lite() && phase !== 'volunteer' ? 0 : PHASE_INFO[phase].seconds;
     const secs = base * SPEED_FACTOR[this.settings.speed];
     if (phase === 'ended' || phase === 'lobby' || secs <= 0) this.endsAt = null;
     else {
@@ -744,7 +761,7 @@ export class Game {
         p.power = null;
         p.gact = null;
       }
-      this.sys(this.round >= this.maxRounds() ? 'The last night falls. The main chat goes quiet.' : `Night ${this.round} falls. The main chat goes quiet.`);
+      this.sys(!this.lite() && this.round >= this.maxRounds() ? 'The last night falls. The main chat goes quiet.' : `Night ${this.round} falls. The main chat goes quiet.`);
     }
     if (phase === 'talk') {
       for (const p of this.players) p.partingLeft = PARTING_LINES_PER_DAY;
@@ -753,7 +770,6 @@ export class Game {
     if (phase === 'pick' && this.lite()) {
       for (const p of this.players) p.turnedToday = null;
       this.openedToday = false;
-
     }
     if (phase === 'plan') for (const p of this.players) p.doorVote = null;
     if (phase === 'bowl') this.botBowl = null;
@@ -800,8 +816,6 @@ export class Game {
       case 'pick':
         if (this.lite()) {
           this.revealDoorOfDay();
-          this.streak = this.openedToday ? this.streak + 1 : 0;
-          if (this.streak >= 2) this.sys(`Streak: ${this.streak} days in a row with a door opened! Tonight's prizes are better.`);
           if (this.masterOpen()) {
             this.sys('The master bedroom is open! The party is over: time to count the photos.');
             this.finish();
@@ -845,16 +859,28 @@ export class Game {
     this.changed();
   }
 
-  /** Move on early once everyone still at the party has acted. */
+  /** Move on once everyone still at the party (and still connected) has acted. */
   checkAllReady() {
     if (this.autoTimer) clearTimeout(this.autoTimer);
     const ph = this.phase;
     if (!['volunteer', 'night', 'morning', 'talk', 'pick', 'bowl', 'plan'].includes(ph)) return;
-    const who = ph === 'volunteer' ? this.players : this.party;
-    if (who.length && who.every((p) => p.ready)) {
+    const who = (ph === 'volunteer' ? this.players : this.party).filter((p) => p.isBot || p.connected);
+    if (!who.length) return; // nobody here: wait for them to come back
+    if (who.every((p) => p.ready)) {
       this.autoTimer = setTimeout(() => {
         if (this.phase === ph && !this.paused) this.advance();
       }, 1200);
+      return;
+    }
+    // lite has no clock, so once nearly everyone is done the last ones get a short countdown
+    const waiting = who.filter((p) => !p.ready).length;
+    const factor = SPEED_FACTOR[this.settings.speed];
+    if (this.lite() && ph !== 'volunteer' && !this.timer && !this.paused && factor > 0 && waiting <= Math.max(1, Math.floor(who.length / 4)) && who.length - waiting >= 2) {
+      const ms = Math.max(20, STRAGGLER_SECONDS * Math.max(factor, 0.5)) * 1000;
+      this.endsAt = Date.now() + ms;
+      this.timer = setTimeout(() => {
+        if (this.phase === ph && !this.paused) this.advance();
+      }, ms);
     }
   }
 
@@ -1130,6 +1156,7 @@ export class Game {
       }
     }
     for (const p of party) {
+      if (p.turnedToday === 'hold' && this.giveKey(p, rand(SHAPES), HAND_MAX, 'held your keys yesterday')) this.note(p, 'You held your keys yesterday, so you found an extra one tonight.', 'good');
       if (p.role !== 'lockpicker' || !p.gact) {
         if (!p.night) p.night = { kind: 'linger' };
         const c = p.night;
@@ -1143,7 +1170,7 @@ export class Game {
             p.peeks.push({ round: this.round, roomId: r.id, full });
             this.note(p, `You peeked through the ${r.name} keyhole: ${full ? (r.piece ? `there's a piece of a photo inside (1 of ${r.piece.of}).` : 'there are photos inside!') : 'the room looks empty.'} ${this.peekText(r, i)}`, full ? 'good' : 'bad', r.id);
             if (p.role === 'locksmith' && this.holesLeft(r) > 1 && !this.sealedFor(r)) {
-              this.fillHole(r, 'Gold');
+              this.fillHole(r, 'any');
               this.note(p, `Your light touch turned a keyhole of the ${r.name} lock.`, 'good', r.id);
               items.push({ kind: 'info', roomId: r.id, text: `Click! A keyhole of the ${r.name} lock turned in the night. Someone has a light touch. ${this.lockStatus(r)}` });
             }
@@ -1157,26 +1184,35 @@ export class Game {
       const where = k === 'wall' ? 'the photo board' : `the ${this.room(k)?.name} door`;
       this.note(b, stopped.has(k) ? `You stood guard at ${where}. A Lockpicker came, and you scared them off.` : `You stood guard at ${where}. A quiet night.`, stopped.has(k) ? 'good' : 'info');
     }
-    if (this.streak >= 2) items.unshift({ kind: 'info', text: `Streak ${this.streak}! The party has opened a door ${this.streak} days running, so tonight's prizes were better.` });
     this.morning = items;
     this.morningRound = this.round;
     for (const it of items) this.sys(it.text, 'main', 'event');
   }
 
   /** Lite: turn one key in a lock, by day. It stays turned. A key with no keyhole to fit comes back. */
-  private turnKey(p: Player, roomId: string, shape: Shape | 'Gold'): string | null {
+  private turnKey(p: Player, roomId: string, shape: Shape): string | null {
     if (!this.lite()) return 'Not in this game.';
     if (this.phase !== 'pick' || p.out) return 'Keys are turned during the day, at the door of the day.';
-    if (p.turnedToday) return 'You already turned your key today.';
+    if (p.turnedToday) return p.turnedToday === 'hold' ? 'You chose to hold your keys today.' : 'You already turned your key today.';
     if (roomId !== this.bowl.roomId) return 'Today everyone turns their key at the door of the day.';
     const r = this.room(roomId);
     if (!r || r.status !== 'locked') return 'That door is already open.';
-    if (shape === 'Gold' ? p.golden < 1 : !p.hand.includes(shape)) return "You don't hold that key.";
-    // the key goes into the lock in secret; the reveal comes when everyone is done
-    if (shape === 'Gold') p.golden--;
-    else this.takeKeys(p.hand, [shape]);
-    this.bowl.contributions.set(p.id, [shape as Shape]);
+    if (!SHAPES.includes(shape) || !p.hand.includes(shape)) return "You don't hold that key.";
+    // the key goes into the lock out of sight; the reveal shows who turned what
+    this.takeKeys(p.hand, [shape]);
+    this.bowl.contributions.set(p.id, [shape]);
     p.turnedToday = r.id;
+    p.ready = true;
+    this.checkAllReady();
+    this.changed();
+    return null;
+  }
+
+  /** Lite: keep your keys today. Everyone sees you held, and you find an extra key tonight. */
+  private holdKey(p: Player): string | null {
+    if (!this.lite() || this.phase !== 'pick' || p.out) return 'You can only hold your keys at the door of the day.';
+    if (p.turnedToday) return 'You already made your choice today.';
+    p.turnedToday = 'hold';
     p.ready = true;
     this.checkAllReady();
     this.changed();
@@ -1202,7 +1238,7 @@ export class Game {
     if (pick) this.sys(`The door of the day: the ${this.room(pick)!.name}${top ? ` (${plural(top, 'vote')})` : ''}. Everyone turns one key in it, in secret.`);
   }
 
-  /** Lite: reveal the keys one at a time. Keys that fit a picky keyhole go first, then plain keys, then golden ones. */
+  /** Lite: reveal the keys one at a time, with who turned each. Keys that fit a picky keyhole go first. */
   private revealDoorOfDay() {
     const rid = this.bowl.roomId;
     const r = rid ? this.room(rid) : null;
@@ -1211,33 +1247,35 @@ export class Game {
       return;
     }
     const startDone = r.holes.filter((h) => h.done).length;
-    const keys = [...this.bowl.contributions.entries()].map(([pid, ks]) => ({ pid, k: ks[0] as Shape | 'Gold' }));
-    const pickyFor = (k: Shape | 'Gold') => k !== 'Gold' && r.holes.some((h) => !h.done && h.shape === k);
-    keys.sort((a, b) => Number(pickyFor(b.k)) - Number(pickyFor(a.k)) || Number(a.k === 'Gold') - Number(b.k === 'Gold') || Math.random() - 0.5);
+    const keys = [...this.bowl.contributions.entries()].map(([pid, ks]) => ({ pid, k: ks[0] }));
+    const pickyFor = (k: Shape) => r.holes.some((h) => !h.done && h.shape === k);
+    keys.sort((a, b) => Number(pickyFor(b.k)) - Number(pickyFor(a.k)) || Math.random() - 0.5);
     const steps: RevealView['steps'] = [];
     for (const { pid, k } of keys) {
       const hole = this.holesLeft(r) > 0 ? this.fillHole(r, k) : null;
       const ok = !!hole;
       const done = r.holes.filter((h) => h.done).length;
-      steps.push({ shape: k, ok, done, picky: !!hole?.shape });
       const p = this.player(pid);
+      steps.push({ shape: k, by: p?.name ?? '?', ok, done, picky: !!hole?.shape });
       if (p && !ok) {
-        if (k === 'Gold') p.golden++;
-        else p.hand.push(k);
-        this.note(p, `Your ${k === 'Gold' ? 'golden' : k} key didn't turn in the ${r.name}. It came back to you.`, 'bad', r.id);
-      } else if (p) this.logKeys(p, [k === 'Gold' ? 'Lockpick' : k], false, `turned in the ${r.name} lock`);
+        p.hand.push(k);
+        this.note(p, `Your ${k} key didn't turn in the ${r.name}. It came back to you.`, 'bad', r.id);
+      } else if (p) this.logKeys(p, [k], false, `turned in the ${r.name} lock`);
     }
     const opened = !this.holesLeft(r);
-    const nobody = this.party.filter((p) => !this.bowl.contributions.has(p.id)).map((p) => p.name);
+    const held = this.party.filter((p) => p.turnedToday === 'hold').map((p) => p.name);
+    const nobody = this.party.filter((p) => !this.bowl.contributions.has(p.id) && p.turnedToday !== 'hold').map((p) => p.name);
     this.justCompleted = null;
     if (opened) this.liteOpen(r, `${plural(keys.length, 'key')} turned!`);
-    this.reveal = { id: uid('rv'), round: this.round, roomId: r.id, total: r.holes.length, startDone, steps, opened, nobody, empty: opened && !r.photos.length, completed: !!this.justCompleted && r.photos[0]?.id === this.justCompleted };
+    this.reveal = { id: uid('rv'), round: this.round, roomId: r.id, total: r.holes.length, startDone, steps, opened, nobody, held, empty: opened && !r.photos.length, completed: !!this.justCompleted && r.photos[0]?.id === this.justCompleted };
     if (!opened) {
       const left = this.holesLeft(r);
       const pickyLeft = r.holes.filter((h) => !h.done && h.shape).length;
       this.sys(`The ${r.name} didn't open today. ${this.lockStatus(r)}${pickyLeft ? ` ${plural(pickyLeft, 'picky keyhole')} still need${pickyLeft === 1 ? 's' : ''} the right shape.` : left ? ' Any keys will do now.' : ''}`, 'main', 'event');
     }
-    if (nobody.length) this.sys(`Turned no key today: ${nobody.join(', ')}.`, 'main', 'event');
+    if (steps.length) this.sys(`At the ${r.name}: ${steps.map((st) => `${st.by} turned a ${st.shape}${st.ok ? '' : ' (it bounced)'}`).join(', ')}.`, 'main', 'event');
+    if (held.length) this.sys(`Held their keys today: ${held.join(', ')}.`, 'main', 'event');
+    if (nobody.length) this.sys(`Did nothing at the door today: ${nobody.join(', ')}.`, 'main', 'event');
     this.bowl = { roomId: r.id, contributions: new Map() };
   }
 
@@ -1382,11 +1420,34 @@ export class Game {
     const need = Math.floor(this.party.length / 2) + 1;
     const top = tally.sort((a, b) => b.votes - a.votes)[0];
     if (top && top.votes >= need) this.showOut(this.player(top.id)!);
-    if (this.players.filter((p) => isGreedy(p.role)).every((p) => p.out) && this.round >= 1) {
-      // every Greedy shown out: the Guests win at once
-      this.sys('Every Greedy has been shown out!');
-      this.finish();
+    this.checkGreediesGone();
+  }
+
+  /** Every Greedy shown out (by a vote or by the host): the Guests win, and the party takes a victory lap. */
+  checkGreediesGone() {
+    if (this.phase === 'lobby' || this.phase === 'ended' || this.round < 1) return;
+    const greedies = this.players.filter((p) => isGreedy(p.role));
+    if (!greedies.length || !greedies.every((p) => p.out)) return;
+    this.sys(this.lite() ? 'Every Lockpicker has been shown out!' : 'Every Greedy has been shown out!');
+    if (this.lite()) this.victoryLap();
+    this.finish();
+  }
+
+  /** Lite: with the thieves gone, every door still locked swings open so the room sees every photo. */
+  victoryLap() {
+    const opened: string[] = [];
+    for (const r of this.rooms.filter((x) => x.status === 'locked')) {
+      r.lockRevealed = true;
+      for (const h of r.holes) h.done = true;
+      if (!r.photos.length) {
+        r.status = 'emptyOpened';
+        continue;
+      }
+      r.status = 'opened';
+      if (r.holder !== 'pulled') this.hangOnWall(r);
+      opened.push(r.name);
     }
+    if (opened.length) this.sys(`Victory lap! With the Lockpickers gone, the last doors swing open: ${opened.join(', ')}. Every photo is on the board.`, 'main', 'event');
   }
 
   showOut(p: Player) {
@@ -1437,17 +1498,17 @@ export class Game {
     const winners: string[] = [];
     const lines: string[] = [];
     const pps = this.players.filter((p) => isGreedy(p.role));
-    const target = this.target();
     if (this.lite()) {
+      const m = this.masterRoom();
       if (pps.length && pps.every((p) => p.out)) {
         winners.push('Guests');
         lines.push('Every Lockpicker was shown out, so the Guests win.');
-      } else if (wall >= target && wall > stash) {
+      } else if (wall >= LITE_GUEST_FACTOR * stash && wall > 0) {
         winners.push('Guests');
-        lines.push(`The board reached ${wall} of the ${target} points the party needed. The Guests win!`);
+        lines.push(`${m && m.status === 'stolen' ? 'The Lockpickers picked the master bedroom, but the' : 'The'} guest board (${wall} points) is at least ${LITE_GUEST_FACTOR === 2 ? 'twice' : `${LITE_GUEST_FACTOR} times`} the Greedy board (${stash}). The Guests win!`);
       } else {
         winners.push('Greedies');
-        lines.push(wall < target ? `The board stopped at ${wall} of ${target} points. The Lockpickers win.` : `The Lockpickers' stash (${stash}) beat the board (${wall}). The Lockpickers win.`);
+        lines.push(`The guest board (${wall} points) needed ${LITE_GUEST_FACTOR === 2 ? 'twice' : `${LITE_GUEST_FACTOR} times`} the Greedy board (${stash}). The Lockpickers win.`);
       }
     } else if (pps.length && pps.every((p) => p.out)) {
       winners.push('Guests');
@@ -1496,6 +1557,27 @@ export class Game {
         break;
       case 'turnKey':
         return this.turnKey(p, m.roomId, m.shape);
+      case 'holdKey':
+        return this.holdKey(p);
+      case 'claim': {
+        // tell the table what you saw at a door (true or not). It goes in the chat and on the door's card.
+        if (!this.lite() || !this.isDay() || !inParty) return 'You can tell the table what you saw during the day.';
+        const r = this.room(m.roomId);
+        if (!r || r.status !== 'locked') return 'Pick a locked door.';
+        if (m.shape !== null && !SHAPES.includes(m.shape)) return 'No such key.';
+        this.claims = this.claims.filter((c) => !(c.by === p.id && c.roomId === r.id && c.round === this.round));
+        this.claims.push({ round: this.round, by: p.id, roomId: r.id, full: !!m.full });
+        if (m.full && m.shape) this.claims.push({ round: this.round, by: p.id, roomId: r.id, shape: m.shape, fits: true });
+        this.pushChat({
+          id: uid('m'),
+          channel: 'main',
+          from: p.id,
+          fromName: p.name,
+          text: m.full ? `I peeked into the ${r.name}: there's something inside.${m.shape ? ` One picky keyhole takes a ${m.shape}.` : ''}` : `I peeked into the ${r.name}: it looks empty.`,
+          ts: Date.now(),
+        });
+        break;
+      }
       case 'night': {
         if (ph !== 'night' || !inParty) return 'You can only do that at night.';
         const c = m.choice;
@@ -1517,7 +1599,9 @@ export class Game {
         if (p.role === 'butler') {
           const t = m.target as Place | null;
           if (t && typeof t !== 'string') {
-            if (placeKey(t) === p.lastGuard) return 'You cannot guard the same place two nights running.';
+            const k = placeKey(t);
+            const master = this.lite() && k === this.masterRoom()?.id; // the master bedroom may be guarded every night
+            if (k === p.lastGuard && !master) return 'You cannot guard the same place two nights running.';
             p.power = t;
           } else p.power = null;
         } else if (p.role === 'nightowl') p.power = (m.target as Place) ?? null;
@@ -1720,12 +1804,17 @@ export class Game {
       case 'kick': {
         const p = this.player(m.playerId);
         if (!p) return null;
+        // a real ban: the seat is closed, and this browser (and, off this computer, this address) can't join again
+        p.banned = true;
+        if (p.device) this.bannedIds.add(`d:${p.device}`);
+        if (p.ip && !/^(::1|127\.|::ffff:127\.)/.test(p.ip)) this.bannedIds.add(`i:${p.ip}`);
         if (this.phase === 'lobby') this.players = this.players.filter((x) => x !== p);
         else {
           if (!p.out) this.showOut(p);
-          p.banned = true; // a real ban: no photos, no chat, the seat is closed
           for (const [k, row] of this.viewLog) if (row.playerId === p.id && row.openedAt !== null) this.viewLog.set(k, { ...row, openedAt: null });
           this.sys(`${p.name} was removed by the host.`);
+          this.checkGreediesGone();
+          if (this.phase !== 'ended') this.checkAllReady();
         }
         this.changed();
         return null;
@@ -1817,10 +1906,42 @@ export class Game {
     return false;
   }
 
+  // ---------- images ----------
+  /** Which pieces of a cut photo this viewer can see (the host sees them all). */
+  piecesFor(photoId: string, me: Player | null) {
+    const g = this.pieceRooms(photoId);
+    if (!g.length || !me) return undefined;
+    return { of: g[0].piece!.of, shown: g.filter((x) => x.status !== 'locked' && this.roomVisibleTo(x, me)).map((x) => x.piece!.idx) };
+  }
+  /**
+   * An image for the browser holding this key, or null if they may not have it. 'p' is a photo (watermarked with the
+   * viewer's name, unfound pieces fogged); 't' is the blurred teaser behind a locked door.
+   */
+  image(key: string, kind: string, id: string, clean: boolean): Promise<Buffer> | null {
+    const isHost = key === this.hostImgKey;
+    const me = isHost ? null : this.players.find((x) => x.imgKey === key);
+    if (!isHost && (!me || me.banned)) return null;
+    if (kind === 'p') {
+      const room = this.rooms.find((r) => r.photos.some((ph) => ph.id === id));
+      const ph = room?.photos.find((x) => x.id === id);
+      if (!room || !ph) return null;
+      if (me && !this.canSeePhoto(me, id)) return null;
+      const approved = !!me && clean && this.downloads.some((d) => d.playerId === me.id && d.photoId === id && d.status === 'approved');
+      return viewImage(ph.src, { pieces: this.piecesFor(id, me ?? null), watermark: isHost || approved ? null : `${me!.name} · ${this.code}` });
+    }
+    if (kind === 't') {
+      const r = this.room(id);
+      if (!r || r.status !== 'locked' || !this.lite()) return null;
+      return teaserImage(r.photos[0]?.src ?? r.decoy, r.teaserX, teaserLevel(r.holes.filter((h) => h.done).length, r.holes.length));
+    }
+    return null;
+  }
+
   // ---------- views ----------
   view(viewer: { kind: 'host' } | { kind: 'player'; p: Player }): GameView {
     const isHost = viewer.kind === 'host';
     const me = viewer.kind === 'player' ? viewer.p : null;
+    const imgBase = `/img/${this.code}/${isHost ? this.hostImgKey : me!.imgKey}`;
     const ended = this.phase === 'ended';
     const openF = this.openFloor();
     const rooms: RoomView[] = this.rooms.map((r) => {
@@ -1846,18 +1967,20 @@ export class Game {
         where,
         frame: r.frame ?? undefined,
         photos: see
-          ? r.photos.map((ph, i) => ({
-              id: ph.id,
-              roomId: r.id,
-              label: r.piece ? `Cut photo · piece in the ${r.name}` : `${r.name} · photo ${i + 1} of ${r.photos.length}`,
-              floor: r.floor,
-              tierName: this.tierLabel(r.floor, isHost),
-              hue: ph.hue,
-              pieces:
-                r.piece && !isHost
-                  ? { of: r.piece.of, shown: this.pieceRooms(ph.id).filter((x) => x.status !== 'locked' && this.roomVisibleTo(x, me)).map((x) => x.piece!.idx) }
-                  : undefined,
-            }))
+          ? r.photos.map((ph, i) => {
+              const pieces = r.piece && !isHost ? this.piecesFor(ph.id, me) : undefined;
+              return {
+                id: ph.id,
+                roomId: r.id,
+                label: r.piece ? `Half photo · piece in the ${r.name}` : `${r.name} · photo ${i + 1} of ${r.photos.length}`,
+                floor: r.floor,
+                tierName: this.tierLabel(r.floor, isHost),
+                hue: ph.hue,
+                // the version changes when a new piece turns up, so the browser fetches the fuller picture
+                src: isHost || r.status !== 'locked' ? `${imgBase}/p/${ph.id}.webp?v=${pieces ? pieces.shown.join('') : 'all'}` : undefined,
+                pieces,
+              };
+            })
           : undefined,
         points: FLOOR_POINTS[r.floor - 1], // per photo; the photo count stays hidden until it opens
         takenBy: ended || isHost ? r.takenBy.map((id) => this.player(id)?.name ?? '?') : undefined,
@@ -1868,9 +1991,13 @@ export class Game {
               shape: !h.shape ? 'any' : h.done || h.seen || isHost || ended || (me && this.knowsHole(me, r, i)) ? h.shape : '?',
             }))
           : undefined,
-        sealed: this.sealedFor(r) || undefined,
-        teaserHue: this.lite() && r.status === 'locked' ? (r.photos[0]?.hue ?? r.decoyHue) : undefined,
-        teaserPiece: this.lite() && r.status === 'locked' ? (r.piece ?? (r.photos.length ? undefined : { idx: r.decoyHue % 2, of: 2 })) ?? undefined : undefined,
+        sealed: this.sealedFor(r) ? this.missingTiers() : undefined,
+        teaser: this.lite() && r.status === 'locked' ? `${imgBase}/t/${r.id}.webp?v=${teaserLevel(r.holes.filter((h) => h.done).length, r.holes.length)}` : undefined,
+        said: this.lite()
+          ? this.claims
+              .filter((c) => c.roomId === r.id && c.by !== 'house' && (c.full !== undefined || c.shape))
+              .map((c) => ({ by: this.player(c.by)?.name ?? '?', round: c.round, full: c.full, shape: c.shape }))
+          : undefined,
       };
     });
     const players: PlayerView[] = this.players.map((p) => ({
@@ -1906,7 +2033,8 @@ export class Game {
         openForResearch: this.phase !== 'lobby' && f <= this.researchFloor(),
         found: this.floorFound(f),
         extraKeys: this.lite() ? 0 : [1, 2, 3, 4, 5].filter((g) => g < f && !this.floorFound(g)).length * EXTRA_KEY_PER_HIDDEN_FLOOR,
-        photoRoomsLeft: this.rooms.filter((r) => r.floor === f && r.photos.length && r.status === 'locked' && r.holder !== 'pulled').length,
+        // lite players don't get this count: it would tell them which doors are empty without peeking
+        photoRoomsLeft: this.lite() && !isHost ? -1 : this.rooms.filter((r) => r.floor === f && r.photos.length && r.status === 'locked' && r.holder !== 'pulled').length,
       })),
       rooms,
       players,
@@ -1923,9 +2051,8 @@ export class Game {
       mode: this.settings.mode,
       feed: this.feed.slice(-8),
       reveal: this.reveal,
-      streak: this.streak,
-      target: this.lite() ? this.target() : 0,
-      potential: this.lite() ? Math.round(this.potential() * 10) / 10 : 0,
+      greedyPoints: this.lite() ? this.stashPoints() : 0,
+      tiersFound: this.lite() ? [1, 2, 3, 4, 5, 6].filter((f) => this.rooms.some((r) => r.floor === f && r.photos.length) && this.tierFound(f)) : [],
       turned: Object.fromEntries(this.players.filter((p) => p.turnedToday).map((p) => [p.id, p.turnedToday!])),
       comments: this.comments.filter((c) => {
         const r = this.rooms.find((x) => x.photos.some((ph) => ph.id === c.photoId));
@@ -1962,7 +2089,6 @@ export class Game {
             doorVote: me.doorVote,
             partingLeft: me.partingLeft,
             out: me.out,
-            golden: me.golden,
             reward: me.reward,
           }
         : null,

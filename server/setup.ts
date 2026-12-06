@@ -42,8 +42,8 @@ function shuffle<T>(a: T[]): T[] {
 }
 
 export const DEFAULT_TIER_PHOTOS = [3, 3, 2, 2, 1, 1];
-/** Lite default: one cut photo per floor keeps the house to about 14 doors. */
-export const LITE_TIER_PHOTOS = [1, 1, 1, 1, 1, 1];
+/** Lite default: one photo per floor and two in the master bedroom keeps the house to 13 doors. */
+export const LITE_TIER_PHOTOS = [1, 1, 1, 1, 1, 2];
 /** Doors on each floor, ground floor first: more doors the higher you climb. */
 export const DOORS_PER_FLOOR = [3, 3, 4, 4, 5, 5];
 
@@ -74,9 +74,9 @@ export function buildHouseFromTiers(tierPhotos: number[]): RoomSetup[] {
 }
 
 /**
- * Lite house. On floors 1-5 the first photo of each tier is cut into pieces (halves low down, halves or thirds higher up),
- * each piece behind its own door on that floor; further photos sit whole, up to 2 a room. Every floor with photos also has
- * one empty door, so peeking matters. The master bedroom sits alone on top with the whole top tier.
+ * Lite house. Each photo sits whole behind its own door, except on floors 4 and 5, where the first photo is cut in half and
+ * the halves hide behind two doors on that floor. Every floor with photos also has one empty door, so peeking matters.
+ * The master bedroom sits alone on top with the whole top tier.
  */
 export function buildLiteHouse(tierPhotos: number[]): RoomSetup[] {
   const rooms: RoomSetup[] = [];
@@ -89,11 +89,14 @@ export function buildLiteHouse(tierPhotos: number[]): RoomSetup[] {
       rooms.push({ id: rid(), floor: 6, name: names[0], plate: plates[0], photos: k, gag: 'random' });
       continue;
     }
-    const of = f >= 4 && Math.random() < 0.5 ? 3 : 2;
-    const group = rid();
     const floorRooms: RoomSetup[] = [];
-    for (let i = 0; i < of; i++) floorRooms.push({ id: rid(), floor: f, name: '', plate: '', photos: 1, gag: 'random', piece: { group, idx: i, of } });
-    for (let left = k - 1; left > 0; left -= 2) floorRooms.push({ id: rid(), floor: f, name: '', plate: '', photos: Math.min(2, left), gag: 'random' });
+    let left = k;
+    if (f >= 4) {
+      const group = rid();
+      for (let i = 0; i < 2; i++) floorRooms.push({ id: rid(), floor: f, name: '', plate: '', photos: 1, gag: 'random', piece: { group, idx: i, of: 2 } });
+      left--;
+    }
+    for (; left > 0; left--) floorRooms.push({ id: rid(), floor: f, name: '', plate: '', photos: 1, gag: 'random' });
     floorRooms.push({ id: rid(), floor: f, name: '', plate: '', photos: 0, gag: 'random' });
     shuffle(floorRooms).forEach((r, i) => rooms.push({ ...r, name: names[i % names.length], plate: plates[i % plates.length] }));
   }
@@ -146,7 +149,7 @@ export function defaultSettings(): Settings {
     tiers: [...DEFAULT_TIERS],
     rooms: buildLiteHouse(LITE_TIER_PHOTOS),
     speed: 'fast',
-    rating: 'Implied nudity only (prototype placeholders)',
+    rating: 'Placeholder photos only (prototype)',
     events: false,
     mode: 'lite',
   };

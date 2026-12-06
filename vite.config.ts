@@ -12,6 +12,7 @@ export default defineConfig({
     host: true, // reachable from other devices on your home network
     proxy: {
       '/socket.io': { target: `http://localhost:${SERVER_PORT}`, ws: true },
+      '/img': { target: `http://localhost:${SERVER_PORT}` },
     },
   },
   build: {

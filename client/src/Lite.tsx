@@ -1,6 +1,6 @@
 // Lite mode pieces: lock meters, blurred teasers, door toasts, the nightly prize and the party goal.
 import { useEffect, useRef, useState } from 'react';
-import { LITE_BLURBS, LITE_ROUNDS, type FeedItem, type GameView, type RoomView, type Shape } from '../../shared/types.ts';
+import { LITE_BLURBS, LITE_GUEST_FACTOR, SHAPES, type FeedItem, type GameView, type RoomView, type Shape } from '../../shared/types.ts';
 import { ReadyButton } from './PlayerSide.tsx';
 import { send } from './net.ts';
 import { KeyIcon, Modal, PhotoCard, art, boing, roomPlaceName, sfx } from './ui.tsx';
@@ -9,11 +9,11 @@ export const isLite = (view: GameView) => view.mode === 'lite';
 
 export const LITE_HOWTO: Record<string, string[]> = {
   guest: [
-    'Night: tap a door and peek through the keyhole. You learn whether anything is inside (some doors are empty) and see one of its picky keyholes; others may see a different one. Or stay by the photo board for a key. Everyone also wins a little prize.',
-    'Photos are cut into 2 or 3 pieces behind different doors on the same floor. Find every piece to complete the photo for bonus points.',
-    'Morning: share what you saw in the chat, pool the clues, and vote for the door of the day.',
-    'Day: everyone turns one key in that door, in secret. Then the keys are revealed one by one. Plain keyholes take any key; picky ones need the right shape, so bring what the party said it needs.',
-    'Keyholes stay turned. The party wins by filling the goal bar with photos on the board. Someone may be lying about what they saw.',
+    'Night: tap a door and peek through the keyhole. You learn whether anything is inside (each floor has one empty door) and see one of its picky keyholes; others may see a different one. Or stay by the photo board for a key. Everyone also wins a little prize.',
+    'Morning: tap the door you peeked at and tell the table what you saw (true or not). Every door card lists who said what. Then vote for the door of the day.',
+    'Day: turn one key in that door, or hold your keys (you find an extra one tonight). Everyone sees who turned which key, and who held.',
+    'Keyholes stay turned. On floors 4 and 5 the photo is cut in half behind two doors: find both halves for double points.',
+    `The master bedroom stays sealed until a photo from every tier is found. When it opens the party ends: the Guests win if their board holds at least ${LITE_GUEST_FACTOR === 2 ? 'twice' : `${LITE_GUEST_FACTOR} times`} the Greedy board's points. Show the Lockpicker out and you win at once, with a victory lap through every door.`,
   ],
   locksmith: [
     'Like everyone: turn one key a day, peek or rest at night.',
@@ -22,14 +22,14 @@ export const LITE_HOWTO: Record<string, string[]> = {
   butler: [
     'Like everyone: turn one key a day, peek or rest at night.',
     'Each night, guard one door or the photo board: tap a door and press "Guard this door". No Lockpicker can pick or lift there tonight. Guard the lock that is closest to opening!',
-    'Not the same place two nights running.',
+    'Not the same place two nights running, except the master bedroom: once it is unsealed you may guard it every night.',
   ],
   lockpicker: [
-    'You win if the party misses its goal or your stash beats the board.',
+    `You win if, when the master bedroom opens, the guest board holds less than ${LITE_GUEST_FACTOR === 2 ? 'twice' : `${LITE_GUEST_FACTOR} times`} the points on the Greedy board. Picking the master bedroom yourself is the big prize.`,
     'At night, tap a locked door and pick it. Each lockpick turns several keyholes, and you keep going until it opens or you run out. If you turn the last keyhole, the photos go into your pocket and onto the shared Greedy board. If you are shown out, your pocket goes back to the guest board.',
     'Best trick: wait until the party has nearly opened a door, then snatch it. A Butler on guard stops you.',
     'You get 1 lockpick at the start and 1 more each night. Lifting a photo off the board takes 3.',
-    "Turn a key each day like everyone else, or people will notice you holding back.",
+    'Everyone sees who turned which key by day. A key that bounces, or holding too often, looks suspicious. Lie about what you peeked at, but carefully.',
   ],
 };
 
@@ -38,9 +38,9 @@ export function LockMeter({ r, mini = false }: { r: RoomView; mini?: boolean }) 
   if (!r.holes) return null;
   const done = r.holes.filter((h) => h.done).length;
   return (
-    <span className={`lock-meter ${mini ? 'mini' : ''} ${r.sealed ? 'sealed' : ''}`} title={r.sealed ? `Sealed until ${r.sealed} more door${r.sealed === 1 ? '' : 's'} open` : `${done} of ${r.holes.length} keyholes turned`}>
+    <span className={`lock-meter ${mini ? 'mini' : ''} ${r.sealed ? 'sealed' : ''}`} title={r.sealed ? `Sealed until a photo from every tier is found. Still missing: ${r.sealed.map((f) => '★'.repeat(f)).join(', ')}` : `${done} of ${r.holes.length} keyholes turned`}>
       {r.sealed ? (
-        <span className="sealed-tag">🔒 {r.sealed} more door{r.sealed === 1 ? '' : 's'}</span>
+        <span className="sealed-tag">🔒 Find {r.sealed.map((f) => '★'.repeat(f)).join(' · ')}</span>
       ) : (
         r.holes.map((h, i) => (
           <span key={i} className={`hole ${h.done ? 'done' : ''} ${h.shape === 'any' ? 'any' : h.shape === '?' ? 'unknown' : 'picky'}`}>
@@ -59,14 +59,11 @@ export function LockMeter({ r, mini = false }: { r: RoomView; mini?: boolean }) 
 
 /** A glimpse of the photo behind a locked door: it clears as keyholes turn. */
 export function Teaser({ r }: { r: RoomView }) {
-  if (r.teaserHue === undefined || !r.holes) return null;
+  if (!r.teaser || !r.holes) return null;
   const frac = r.holes.filter((h) => h.done).length / r.holes.length;
-  const blur = Math.round(26 * (1 - frac) + 4);
   return (
-    <div className="teaser" title="It gets clearer with every keyhole turned">
-      <div style={{ filter: `blur(${blur}px) saturate(${0.6 + frac * 0.6})` }}>
-        <PhotoCard photo={{ id: `t-${r.id}`, roomId: r.id, label: '', floor: r.floor, tierName: '', hue: r.teaserHue, pieces: r.teaserPiece ? { of: r.teaserPiece.of, shown: [r.teaserPiece.idx] } : undefined }} />
-      </div>
+    <div className="teaser" title="It gets clearer as keyholes turn. Empty doors show a decoy.">
+      <img src={r.teaser} alt="A blurred glimpse behind the door" draggable={false} onContextMenu={(e) => e.preventDefault()} />
       <span className="teaser-cap">{frac >= 0.6 ? 'Almost there…' : frac > 0 ? 'Getting clearer…' : 'Turn keyholes to see more'}</span>
     </div>
   );
@@ -77,6 +74,7 @@ export function TurnKey({ view, r }: { view: GameView; r: RoomView }) {
   const me = view.me;
   if (!me || me.out || view.phase !== 'pick' || r.status !== 'locked' || !r.holes) return null;
   if (view.bowl.roomId !== r.id) return <p className="muted small">Today everyone turns their key at the {roomPlaceName(view, view.bowl.roomId ?? '')}.</p>;
+  if (view.turned[me.id] === 'hold') return <p className="small">You're holding your keys today. You'll find an extra one tonight.</p>;
   if (view.turned[me.id]) return <p className="good small">Your key is in the lock. The keys are revealed when everyone is done.</p>;
   const shapes = [...new Set(me.hand)] as Shape[];
   return (
@@ -88,14 +86,12 @@ export function TurnKey({ view, r }: { view: GameView; r: RoomView }) {
             <KeyIcon shape={s} size={30} /> {s}
           </button>
         ))}
-        {me.golden > 0 && (
-          <button className="btn key-btn golden" onClick={() => send({ t: 'turnKey', roomId: r.id, shape: 'Gold' })}>
-            ✨ Golden key
-          </button>
-        )}
-        {!shapes.length && !me.golden && <span className="muted">Your pockets are empty. Rest by the photo board tonight.</span>}
+        <button className="btn key-btn hold" onClick={() => send({ t: 'holdKey' })} title="Keep your keys today. You find an extra key tonight.">
+          ✋ Hold my keys
+        </button>
+        {!shapes.length && <span className="muted">Your pockets are empty, so holding is all you can do.</span>}
       </div>
-      <p className="muted small">In secret. When everyone is done, the keys are revealed one by one. Keys that turn stay in the lock for good; a key that fits nowhere comes back to you.</p>
+      <p className="muted small">When everyone has chosen, the keys are revealed one by one, with who turned each. Keys that turn stay in the lock for good; a key that fits nowhere comes back to you. Holding saves your keys and finds you an extra one tonight, but everyone sees you held.</p>
     </div>
   );
 }
@@ -134,23 +130,27 @@ export function FeedToasts({ view, muted }: { view: GameView; muted: boolean }) 
   );
 }
 
-/** The party's goal bar: board points toward the target, plus a lighter band for half-turned locks. */
+/** The score line: the guest board against the Greedy board, and which tiers have been found (the master bedroom's seal). */
 export function GoalBar({ view }: { view: GameView }) {
   if (!isLite(view) || ['lobby', 'volunteer'].includes(view.phase)) return null;
-  const t = Math.max(1, view.target);
-  const pct = Math.min(100, (view.wallPoints / t) * 100);
-  const pot = Math.min(100 - pct, (view.potential / t) * 100);
+  const need = LITE_GUEST_FACTOR * view.greedyPoints;
+  const ahead = view.wallPoints >= need && view.wallPoints > 0;
+  const master = view.rooms.find((r) => r.floor === 6 && r.holes);
   return (
-    <div className="goal-bar" title="Board points toward the party's goal. The lighter band is locks that are part-way turned.">
+    <div className="goal-bar" title={`When the master bedroom opens, the Guests win if their board holds at least ${LITE_GUEST_FACTOR}× the Greedy board.`}>
       <span className="goal-label">
-        Party goal <b>{view.wallPoints}</b>/{t}
+        Guest board <b>{view.wallPoints}</b> · Greedy board <b>{view.greedyPoints}</b>
+        {view.wallPoints + view.greedyPoints > 0 && <span className={`small ${ahead ? 'good' : 'bad'}`}> {ahead ? ' (on track)' : ` (guests need ${need})`}</span>}
       </span>
-      <span className="goal-track">
-        <span className="goal-fill" style={{ width: `${pct}%` }} />
-        <span className="goal-pot" style={{ left: `${pct}%`, width: `${pot}%` }} />
+      <span className="tier-track" title="Tiers with a photo found. The master bedroom opens for keys once every tier below it is found.">
+        {[1, 2, 3, 4, 5].map((f) => (
+          <span key={f} className={`tier-pip ${view.tiersFound.includes(f) ? 'found' : ''}`}>
+            {'★'.repeat(f)}
+          </span>
+        ))}
+        <span className={`tier-pip master ${master?.sealed ? '' : 'found'}`}>{master?.sealed ? '🔒 Master' : master?.status === 'locked' ? '🗝️ Master' : 'Master'}</span>
       </span>
-      {view.streak >= 1 && <span className={`streak ${view.streak >= 2 ? 'hot' : ''}`}>🔥 {view.streak}</span>}
-      <span className="muted small">Day {Math.max(1, view.round)} of {LITE_ROUNDS}</span>
+      <span className="muted small">Day {Math.max(1, view.round)}</span>
     </div>
   );
 }
@@ -223,6 +223,9 @@ export function LiteRoomModal({ view, r, onClose, onPhoto }: { view: GameView; r
         </div>
       </div>
       {r.status === 'locked' && <Teaser r={r} />}
+      {r.sealed && <p className="small">Sealed until a photo from every tier is found. Still missing: {r.sealed.map((f) => '★'.repeat(f)).join(', ')}.</p>}
+      <Said view={view} r={r} />
+      {['morning', 'pick', 'plan'].includes(view.phase) && me && !me.out && r.status === 'locked' && !r.sealed && <TellTable view={view} r={r} />}
       {view.phase === 'morning' && me && !me.out && r.status === 'locked' && !r.sealed && (
         <div className="room-actions">
           <button className={`btn primary ${me.pickVote === r.id ? 'on' : ''}`} onClick={() => send({ t: 'pickVote', roomId: r.id })}>
@@ -251,10 +254,10 @@ export function LiteRoomModal({ view, r, onClose, onPhoto }: { view: GameView; r
       {night && me!.role === 'butler' && r.status === 'locked' && (
         <button
           className={`btn ${typeof me!.power === 'object' && me!.power?.kind === 'room' && me!.power.roomId === r.id ? 'on' : ''}`}
-          disabled={me!.lastGuard === r.id}
+          disabled={me!.lastGuard === r.id && r.floor !== 6}
           onClick={() => send({ t: 'power', target: { kind: 'room', roomId: r.id } })}
         >
-          {me!.lastGuard === r.id ? 'You guarded this door last night' : 'Butler: guard this door tonight'}
+          {me!.lastGuard === r.id && r.floor !== 6 ? 'You guarded this door last night' : 'Butler: guard this door tonight'}
         </button>
       )}
       {night && me!.role === 'lockpicker' && r.status === 'locked' && !r.sealed && (() => {
@@ -289,6 +292,64 @@ export function LiteRoomModal({ view, r, onClose, onPhoto }: { view: GameView; r
   );
 }
 
+/** Who told the table what about this door. */
+function Said({ view, r }: { view: GameView; r: RoomView }) {
+  const said = r.said ?? [];
+  if (!said.length || r.status !== 'locked') return null;
+  // one line per person per day: "full, needs a Star"
+  const rows = new Map<string, { by: string; round: number; full?: boolean; shapes: Shape[] }>();
+  for (const c of said) {
+    const k = `${c.by}|${c.round}`;
+    const row = rows.get(k) ?? { by: c.by, round: c.round, shapes: [] };
+    if (c.full !== undefined) row.full = c.full;
+    if (c.shape && !row.shapes.includes(c.shape)) row.shapes.push(c.shape);
+    rows.set(k, row);
+  }
+  return (
+    <div className="said">
+      <h4>What people said about this door</h4>
+      {[...rows.values()].reverse().map((x, i) => (
+        <div key={i} className="said-row small">
+          <span className="muted">Day {x.round}</span> <b>{x.by}</b>: {x.full === false ? 'empty' : x.full ? 'something inside' : 'a picky keyhole'}
+          {x.shapes.map((s) => (
+            <span key={s} className="said-key">
+              {' '}
+              <KeyIcon shape={s} size={16} /> {s}
+            </span>
+          ))}
+        </div>
+      ))}
+      {view.you === 'player' && <p className="muted small">Anyone can lie. Check who said what once the door opens.</p>}
+    </div>
+  );
+}
+
+/** Tell the table what you saw at a door. It goes in the chat and on the door's card, so it can be checked later. */
+function TellTable({ view, r }: { view: GameView; r: RoomView }) {
+  const [shape, setShape] = useState<Shape | null>(null);
+  const mine = view.me?.notebook.some((n) => n.roomId === r.id && n.text.startsWith('You peeked'));
+  return (
+    <div className="room-actions tell">
+      <h4>Tell the table{mine ? '' : ' (you have not peeked here)'}</h4>
+      <div className="row wrap">
+        {SHAPES.map((s) => (
+          <button key={s} className={`btn tiny ${shape === s ? 'on' : ''}`} onClick={() => setShape(shape === s ? null : s)} title={`A picky keyhole takes a ${s}`}>
+            <KeyIcon shape={s} size={18} />
+          </button>
+        ))}
+      </div>
+      <div className="row wrap">
+        <button className="btn tiny primary" onClick={() => send({ t: 'claim', roomId: r.id, full: true, shape })}>
+          Something inside{shape ? `, needs a ${shape}` : ''}
+        </button>
+        <button className="btn tiny" onClick={() => send({ t: 'claim', roomId: r.id, full: false, shape: null })}>
+          Looks empty
+        </button>
+      </div>
+    </div>
+  );
+}
+
 /** Morning: vote for the door of the day. */
 export function DoorOfDayVote({ view }: { view: GameView }) {
   const me = view.me!;
@@ -297,7 +358,7 @@ export function DoorOfDayVote({ view }: { view: GameView }) {
   return (
     <div className="panel vote-board">
       <h3 className="panel-title">Door of the day</h3>
-      <p className="small muted">Pool what everyone saw in the chat, then vote. Everyone turns one key in this door later.</p>
+      <p className="small muted">Tell the table what you saw (tap a door), pool the clues, then vote. Everyone turns a key in this door, or holds.</p>
       {options.map((r) => {
         const t = view.pickTally.find((x) => x.id === r.id);
         const pct = Math.round(((t?.votes ?? 0) * 100) / total);
@@ -327,16 +388,15 @@ export function DoorOfDayVote({ view }: { view: GameView }) {
 export function DoorOfDayPanel({ view }: { view: GameView }) {
   const me = view.me!;
   const r = view.rooms.find((x) => x.id === view.bowl.roomId);
-  const waiting = view.players.filter((p) => !p.out && !view.turned[p.id] && !p.ready).map((p) => p.name);
+  const waiting = view.players.filter((p) => !p.out && !view.turned[p.id] && !p.ready).map((p) => (p.connected ? p.name : `${p.name} (away)`));
   if (!r) return null;
   return (
     <div className="panel">
       <h3 className="panel-title">At the {r.name}</h3>
       <LockMeter r={r} />
       <TurnKey view={view} r={r} />
-      <p className="muted small">Keys in the lock: {view.players.filter((p) => view.turned[p.id]).map((p) => p.name).join(', ') || 'none yet'}</p>
+      <p className="muted small">Chosen: {view.players.filter((p) => view.turned[p.id]).map((p) => p.name).join(', ') || 'nobody yet'}</p>
       <p className="muted small">Waiting for: {waiting.join(', ') || 'nobody'}</p>
-      {!view.turned[me.id] && <ReadyButton view={view} label="Turn no key today" />}
     </div>
   );
 }
@@ -384,7 +444,8 @@ export function RevealOverlay({ view, muted, onClose }: { view: GameView; muted:
       <div className="reveal-keys">
         {rv.steps.slice(0, step).map((s, i) => (
           <span key={i} className={`reveal-key ${s.ok ? 'ok' : 'bounce'} ${s.picky ? 'picky' : ''}`} title={s.ok ? (s.picky ? 'Turned a picky keyhole!' : 'Turned a keyhole') : 'Bounced'}>
-            {s.shape === 'Gold' ? '✨' : <KeyIcon shape={s.shape} size={34} />}
+            <KeyIcon shape={s.shape} size={34} />
+            <b className="reveal-by">{s.by}</b>
             <i>{s.ok ? (s.picky ? 'picky!' : 'click') : 'bounce'}</i>
           </span>
         ))}
@@ -395,21 +456,22 @@ export function RevealOverlay({ view, muted, onClose }: { view: GameView; muted:
           ? last
             ? last.ok
               ? last.picky
-                ? `A ${last.shape} turns a picky keyhole!`
-                : 'Click!'
-              : `A ${last.shape === 'Gold' ? 'golden key' : last.shape} won't turn…`
+                ? `${last.by}'s ${last.shape} turns a picky keyhole!`
+                : `${last.by}: click!`
+              : `${last.by}'s ${last.shape} won't turn…`
             : 'The keys go in one by one…'
           : rv.opened
             ? rv.empty
               ? 'It opens... on an empty room!'
               : rv.completed
-                ? 'It opens, and the photo is COMPLETE! Bonus points!'
-                : 'It opens! A new piece goes on the board.'
+                ? 'It opens, and the photo is COMPLETE! Double points!'
+                : 'It opens! A new photo goes on the board.'
             : rv.total - done === 1
               ? 'So close! One keyhole left.'
               : `Not today. ${rv.total - done} keyholes left, and they stay as they are.`}
       </p>
-      {finished && rv.nobody.length > 0 && <p className="center muted small">Turned no key: {rv.nobody.join(', ')}</p>}
+      {finished && rv.held.length > 0 && <p className="center muted small">Held their keys: {rv.held.join(', ')}</p>}
+      {finished && rv.nobody.length > 0 && <p className="center muted small">Did nothing: {rv.nobody.join(', ')}</p>}
       <div className="center">
         <button className="btn primary" disabled={!finished} onClick={onClose}>
           {finished ? 'Continue' : '…'}

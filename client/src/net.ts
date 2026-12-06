@@ -69,7 +69,19 @@ function connect() {
   return socket;
 }
 
+/** This browser's own id. A host who removes someone blocks it, so they can't just rejoin. */
+function deviceId() {
+  try {
+    let d = localStorage.getItem('bcd-device');
+    if (!d) localStorage.setItem('bcd-device', (d = Math.random().toString(36).slice(2) + Date.now().toString(36)));
+    return d;
+  } catch {
+    return undefined;
+  }
+}
+
 export function send(m: ClientMsg) {
+  if (m.t === 'joinGame' || m.t === 'soloGame') m = { ...m, device: deviceId() };
   connect().emit('msg', m);
 }
 

@@ -555,3 +555,26 @@ details.fold:not([open]) { gap: 0; }
 
 .pocket-thumb { position: relative; }
 .pocket-tag { position: absolute; left: 4px; bottom: 4px; font-size: 11px; padding: 1px 6px; border-radius: 8px; background: rgba(20, 10, 30, 0.8); color: #f3dcff; pointer-events: none; }
+
+/* server-made photos and teasers */
+.photo-card.has-img { aspect-ratio: 4 / 3; background: #1d1a26; }
+.photo-card.has-img img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; -webkit-touch-callout: none; }
+.photo-card.has-img.big { width: min(92vw, 760px); }
+.thumb .photo-card.has-img { border-radius: 3px; }
+.teaser img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; transition: opacity .6s; }
+/* score line: guest board vs Greedy board, and the tiers found */
+.tier-track { display: flex; gap: 4px; flex: 1; flex-wrap: wrap; }
+.tier-pip { font-size: 11px; padding: 1px 6px; border-radius: 8px; background: rgba(255,255,255,.1); color: rgba(255,255,255,.45); white-space: nowrap; }
+.tier-pip.found { background: #f2b632; color: #3b2500; font-weight: 700; }
+.tier-pip.master { background: rgba(180,120,255,.25); color: #e9dcff; }
+.tier-pip.master.found { background: #b98cff; color: #20103a; }
+.goal-bar .good { color: #9be39b; }
+.goal-bar .bad { color: #ffb3a8; }
+/* who said what about a door */
+.said { margin: 8px 0; padding: 8px 10px; background: rgba(0,0,0,.05); border-radius: 8px; }
+.said h4 { margin: 0 0 4px; font-size: 13px; }
+.said-row { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.said-key { display: inline-flex; align-items: center; gap: 2px; }
+.room-actions.tell h4 { margin: 4px 0; font-size: 13px; }
+.reveal-by { font-size: 11px; max-width: 70px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.key-btn.hold { background: #efe6d6; }

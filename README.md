@@ -162,3 +162,17 @@ Players found the first quick party too fast and too chaotic, with no puzzle or 
 - Peeking is back: a peek says whether a door holds something (and if it's a piece, of how many) plus one picky keyhole. Empty doors show a decoy teaser so the blur gives nothing away. Bots share what they saw, and Lockpickers sometimes lie about a door being empty.
 - The master bedroom unseals after half of the photo doors (at most 6) are open. The party's goal is 40% of all points, bonuses included.
 - Balance (300 bot games each): Lockpickers win 53% at 4 players, 52% at 6, 50% at 9 and 45% at 13. Games run about 6 to 7 days.
+
+## Pre-playtest pass: photos, no clock, a real choice (2026-12-06)
+- **Placeholder photos.** `server/photos.ts` builds safe party snapshots per tier from the game's own art (one more character per tier). Preview them with `npx tsx tools/preview-photos.ts <folder>`. A host upload would plug in as a new `PhotoSource`.
+- **Images come from the server.** `/img/<party>/<viewer key>/p/<photo>.webp` is the photo with the viewer's name burned in and unfound halves fogged; it is refused until that viewer may see it. `/t/<room>.webp` is the teaser: a heavy blur of a same-size square, clearing in 4 steps as keyholes turn. Empty doors show a decoy from the same tier, so the teaser gives nothing away. An approved download (`&dl=1`) skips the watermark. Uses `sharp` (installed in the project).
+- **No clock, no day limit.** Quick party phases move on when everyone (still connected) is done. Once nearly everyone is done, the last ones get 3 minutes, shown only for the final minute. The party ends when the master bedroom opens.
+- **Master bedroom seal.** It can't be voted, turned or picked until a photo from every tier 1 to 5 has been found (on either board). The score line shows the tiers found.
+- **Goal.** When the master bedroom opens, the Guests win if their board holds at least twice the Greedy board's points (`LITE_GUEST_FACTOR`). Showing out every Lockpicker still wins at once, now with a victory lap that opens every door left.
+- **House.** 13 doors: one whole photo per floor plus one empty door; on floors 4 and 5 the photo is cut in half behind two doors. Two photos in the master bedroom.
+- **Daily choice.** At the door of the day, turn a key or hold your keys (you find an extra one that night). The reveal shows who turned which key, and who held.
+- **Tell the table.** On any locked door by day, say "something inside" (optionally "needs a Star") or "looks empty". Each door card lists who said what; bot claims show there too.
+- **Cut:** golden keys, streaks and the goal bar's extra band.
+- **Fixes:** floor signs and teasers no longer reveal empty doors; kicking the last Lockpicker ends the game; disconnected players no longer stall a phase; idle parties are forgotten after 45 minutes (10 once over); 4 players minimum; the Butler may guard the master bedroom every night; a kicked player's browser (and address, off this computer) can't rejoin; messages, joins and image fetches are rate limited.
+- **Balance (bots, 300 games):** Lockpickers win 49% at 4 players, 49% at 6, 58% at 9, 41% at 13. Games run about 6 to 8 days. A Lockpicker starts with 2 lockpicks (3 when alone in a party of 6 or 7).
+- **Still to do before real photos:** real age verification and accounts.

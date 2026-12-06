@@ -61,11 +61,11 @@ function GuestWait({ view }: { view: GameView }) {
         <Panel title="How a day goes">
           <ol className="how">
             <li><b>Night.</b> Peek through a keyhole (is anything inside?) or stay by the photo board for a key. Everyone wins a little prize.</li>
-            <li><b>Morning.</b> Pool what everyone saw and vote for the door of the day.</li>
-            <li><b>The door of the day.</b> Everyone turns one key in secret, then the keys are revealed one by one.</li>
-            <li><b>The front door.</b> Suspect a Lockpicker? Vote them out.</li>
+            <li><b>Morning.</b> Tell the table what you saw (every door lists who said what) and vote for the door of the day.</li>
+            <li><b>The door of the day.</b> Turn one key in it, or hold your keys. The keys are revealed one by one, with who turned each.</li>
+            <li><b>The front door.</b> Suspect a Lockpicker? Vote them out. Catch every one and the party takes a victory lap through every door.</li>
           </ol>
-          <p className="muted small">Photos are cut into 2 or 3 pieces behind doors on the same floor; some doors are empty. Eight days at most. Opening the master bedroom ends the party.</p>
+          <p className="muted small">One photo behind each door; on floors 4 and 5 a photo is cut in half behind two doors. Each floor has one empty door. No timers and no day limit: the master bedroom unseals once a photo from every tier is found, and opening it ends the party.</p>
         </Panel>
       ) : (
       <Panel title="How a round goes">
@@ -237,7 +237,7 @@ function HostSetup({ view }: { view: GameView }) {
       <button className="btn primary big" onClick={() => send({ t: 'start' })} disabled={view.players.length < 3}>
         Lock the set and start the party
       </button>
-      {view.players.length < 3 && <p className="muted small center">You need at least 3 guests. Add bots to test alone.</p>}
+      {view.players.length < 4 && <p className="muted small center">You need at least 4 guests. Add bots to test alone.</p>}
     </aside>
   );
 }

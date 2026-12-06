@@ -15,18 +15,20 @@ export const MASTER_MIN_PLAYERS = 4; // master bedroom bowl needs keys from 4+ p
 export const DEFAULT_TIERS = ['Dressed', 'No shirt', 'No pants', 'No bra', 'No panties', 'Fully nude'];
 export const PARTING_LINES_PER_DAY = 1;
 
-/** Lite mode (the default): fewer roles, keyholes that stay turned, nightly rewards, 6 rounds. */
+/** Lite mode (the default): fewer roles, keyholes that stay turned, nightly rewards, no day limit. */
 export type GameMode = 'lite' | 'advanced';
-export const LITE_ROUNDS = 8;
-export const GOLDEN_MAX = 2;
-/** Lite: the share of all photo points the party must get on the board to win. */
-export const LITE_TARGET_SHARE = 0.4;
+/** Lite has no day limit: the party ends when the master bedroom opens. This is only a safety cap. */
+export const LITE_ROUNDS = 40;
+/** Lite: once nearly everyone is done, the last players still deciding get this long (seconds). The clock only shows for the last minute. */
+export const STRAGGLER_SECONDS = 180;
+/** Lite: the Guests win when the master bedroom opens if their board holds at least this many times the Greedy board's points. */
+export const LITE_GUEST_FACTOR = 2;
 /** Lite role text, where it differs from the advanced game. */
 export const LITE_BLURBS: Partial<Record<RoleId, string>> = {
-  guest: 'Peek at locks at night (you see one picky keyhole), pool clues in the morning, vote for the door of the day, then everyone turns one key in it. Keyholes stay turned. A little prize every night.',
+  guest: 'Peek at locks at night (you see one picky keyhole), pool clues in the morning, vote for the door of the day, then turn a key in it or hold yours. Keyholes stay turned. A little prize every night.',
   locksmith: 'When you peek at a lock at night, your light touch also turns one of its keyholes for free. Nobody learns it was you.',
-  butler: 'Each night, stand guard at one door or the photo board. No Lockpicker can pick or lift there tonight. Not the same place two nights running.',
-  lockpicker: 'You hold keys like everyone else, plus lockpicks: 1 to start and 1 more each night. One lockpick turns 2 keyholes of any lock at night. If you turn the last keyhole, the photos go into your stash instead of onto the board. Lifting a photo off the board takes 3 lockpicks. Turn your own key each day too, or people will notice.',
+  butler: 'Each night, stand guard at one door or the photo board. No Lockpicker can pick or lift there tonight. Not the same place two nights running, except the master bedroom.',
+  lockpicker: 'You hold keys like everyone else, plus lockpicks: 1 to start and 1 more each night. Lockpicks turn keyholes of any lock at night. If you turn the last keyhole, the photos go into your pocket and onto the Greedy board. Lifting a photo off the board takes 3 lockpicks. Everyone sees who turned which key by day, so blend in.',
 };
 
 export type RoleId =
@@ -183,7 +185,8 @@ export interface PhotoView {
   label: string; // "Study · photo 1 of 2"
   floor: number;
   tierName: string;
-  hue: number; // placeholder colour
+  hue: number; // fallback colour
+  src?: string; // the image, made for this viewer on the server (watermarked, unfound pieces fogged)
   pieces?: { of: number; shown: number[] }; // lite: a cut photo, and which pieces this viewer can see
 }
 
@@ -221,9 +224,10 @@ export interface RevealView {
   roomId: string;
   total: number;
   startDone: number;
-  steps: { shape: Shape | 'Gold'; ok: boolean; done: number; picky: boolean }[];
+  steps: { shape: Shape; by: string; ok: boolean; done: number; picky: boolean }[];
   opened: boolean;
   nobody: string[];
+  held: string[]; // chose to hold their keys today
   empty: boolean; // the door opened on an empty room
   completed: boolean; // the last piece of a photo
 }
@@ -231,7 +235,7 @@ export interface RevealView {
 /** Lite: the little prize each player gets every night. */
 export interface Reward {
   round: number;
-  kind: 'key' | 'keys' | 'hint' | 'lucky' | 'golden';
+  kind: 'key' | 'keys' | 'hint' | 'lucky';
   rarity: 'common' | 'rare' | 'epic' | 'legendary';
   text: string;
 }
@@ -255,9 +259,9 @@ export interface RoomView {
   takenBy?: string[]; // names, end reveal / host only
   pickedTonight?: boolean;
   holes?: HoleView[]; // lite only
-  sealed?: number; // lite: more doors to open before the master bedroom lock turns
-  teaserHue?: number; // lite: the blurred glimpse behind a locked door (empty rooms show a decoy)
-  teaserPiece?: { idx: number; of: number }; // lite: which slice the glimpse shows
+  sealed?: number[]; // lite: the master bedroom is sealed until a photo from each of these tiers is found
+  teaser?: string; // lite: a blurred glimpse behind a locked door, made on the server (empty doors show a decoy)
+  said?: { by: string; round: number; full?: boolean; shape?: Shape }[]; // lite: what players told the table about this door
 }
 
 export interface FloorView {
@@ -368,7 +372,6 @@ export interface MeView {
   doorVote: string | null;
   partingLeft: number;
   out: boolean;
-  golden: number; // lite: golden keys fit any keyhole
   reward: Reward | null; // lite: last night's prize
 }
 
@@ -437,10 +440,9 @@ export interface GameView {
   mode: GameMode;
   feed: FeedItem[]; // lite
   reveal: RevealView | null; // lite
-  streak: number; // lite: days in a row the party opened a door
-  target: number; // lite: board points the party needs
-  potential: number; // lite: points behind half-turned locks, weighted by progress
-  turned: Record<string, string>; // lite: who turned a key where today (public)
+  greedyPoints: number; // lite: points on the Greedy board (public: everyone sees which doors were stolen)
+  tiersFound: number[]; // lite: tiers with a photo found (on either board)
+  turned: Record<string, string>; // lite: who turned a key (room id) or held ('hold') today. Public.
   rolesInPlay: RoleId[];
   me: MeView | null;
   host: HostExtra | null;
@@ -452,8 +454,8 @@ export interface GameView {
 
 export type ClientMsg =
   | { t: 'createGame'; name: string }
-  | { t: 'soloGame'; name: string; avatar: Avatar }
-  | { t: 'joinGame'; code: string; name: string; avatar: Avatar }
+  | { t: 'soloGame'; name: string; avatar: Avatar; device?: string }
+  | { t: 'joinGame'; code: string; name: string; avatar: Avatar; device?: string }
   | { t: 'resume'; code: string; token: string }
   | { t: 'settings'; settings: Partial<Settings> }
   | { t: 'regenHouse'; tierPhotos: number[] }
@@ -484,7 +486,9 @@ export type ClientMsg =
   | { t: 'saveAttempt'; photoId: string; kind: string }
   | { t: 'comment'; photoId: string; text: string }
   | { t: 'favComment'; id: string }
-  | { t: 'turnKey'; roomId: string; shape: Shape | 'Gold' };
+  | { t: 'turnKey'; roomId: string; shape: Shape }
+  | { t: 'holdKey' }
+  | { t: 'claim'; roomId: string; full: boolean; shape: Shape | null };
 
 export function emptyKeys(): KeyCount {
   return { Heart: 0, Star: 0, Moon: 0, Flame: 0 };

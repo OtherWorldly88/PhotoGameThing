@@ -56,6 +56,8 @@ export function Countdown({ view }: { view: GameView }) {
   if (view.paused) return <span className="pill">Paused</span>;
   if (!view.endsAt) return null;
   const left = Math.max(0, Math.ceil((view.endsAt - now) / 1000));
+  // quick party mode has no clock; only the last players still deciding see their final minute
+  if (view.mode === 'lite' && view.phase !== 'volunteer' && left > 60) return null;
   const m = Math.floor(left / 60);
   const s = String(left % 60).padStart(2, '0');
   return <span className={`pill timer ${left <= 10 ? 'urgent' : ''}`}>{m}:{s} left</span>;
@@ -81,7 +83,7 @@ export function Modal({ children, onClose, wide = false, className = '' }: { chi
   );
 }
 
-/** Placeholder for a prize photo. The real thing would be a short-lived, watermarked image link. */
+/** A prize photo. The server makes the image for this viewer: their name is burned in and unfound pieces are fogged. */
 export function PhotoCard({
   photo,
   watermark,
@@ -94,6 +96,27 @@ export function PhotoCard({
   onSave?: (kind: string) => void;
 }) {
   const h = photo.hue;
+  if (photo.src)
+    return (
+      <div
+        className={`photo-card has-img ${big ? 'big' : ''}`}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          onSave?.('right-click');
+        }}
+        onDragStart={(e) => {
+          e.preventDefault();
+          onSave?.('drag');
+        }}
+      >
+        <img src={photo.src} alt={`${photo.tierName} ${photo.label}`} draggable={false} loading="lazy" />
+        {photo.pieces && photo.pieces.shown.length < photo.pieces.of && photo.label && (
+          <span className="piece-tag">
+            {photo.pieces.shown.length} of {photo.pieces.of} pieces
+          </span>
+        )}
+      </div>
+    );
   return (
     <div
       className={`photo-card ${big ? 'big' : ''}`}

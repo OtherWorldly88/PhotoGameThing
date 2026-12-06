@@ -152,7 +152,7 @@ export function PhotoViewer({
           </span>
         </div>
         <PhotoComments view={view} photoId={photo.id} />
-        <p className="muted small center">Click to zoom. Your name is watermarked on every copy. The host can see what you have open.</p>
+        <p className="muted small center">Click to zoom. Your name is burned into every copy you see. The host can see what you have open.</p>
       </div>
     </div>
   );
@@ -225,8 +225,15 @@ function DownloadButton({ view, photo }: { view: GameView; photo: PhotoView }) {
   );
 }
 
-/** The prototype's photos are painted placeholders, so the clean copy is drawn here. Real photos will come from hosting. */
+/** The clean copy comes from the server, which checks the host said yes. */
 function downloadClean(photo: PhotoView) {
+  if (photo.src) {
+    const a = document.createElement('a');
+    a.href = `${photo.src}&dl=1`;
+    a.download = `${photo.label.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}.webp`;
+    a.click();
+    return;
+  }
   const c = document.createElement('canvas');
   c.width = 900;
   c.height = 1200;

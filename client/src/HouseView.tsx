@@ -77,7 +77,11 @@ export function HouseView({ view, onOpen, myNotes }: { view: GameView; onOpen: (
                   {f.tierName}
                 </b>
                 <span>
-                  {`${f.photoRoomsLeft} room${f.photoRoomsLeft === 1 ? '' : 's'} hold photos`}
+                  {f.photoRoomsLeft < 0
+                    ? view.tiersFound.includes(f.floor)
+                      ? 'Photo found ✓'
+                      : 'Photo still hidden'
+                    : `${f.photoRoomsLeft} room${f.photoRoomsLeft === 1 ? '' : 's'} hold photos`}
                   {f.extraKeys > 0 && <em className="extra-keys"> · +{f.extraKeys} key{f.extraKeys === 1 ? '' : 's'}</em>}
                 </span>
               </div>

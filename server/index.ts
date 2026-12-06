@@ -25,6 +25,29 @@ const MIME: Record<string, string> = {
 const http = createServer(async (req, res) => {
   try {
     const url = new URL(req.url ?? '/', 'http://x');
+    // photos and teasers, made per viewer: /img/<party>/<viewer key>/<p|t>/<id>.webp
+    const img = url.pathname.match(/^\/img\/([A-Z]{4})\/(k[a-z0-9]+)\/([pt])\/([a-z0-9]+)\.webp$/);
+    if (img) {
+      const [, code, key, kind, id] = img;
+      if (!allow(`img|${req.socket.remoteAddress}`, 120, 10_000)) {
+        res.writeHead(429).end();
+        return;
+      }
+      const out = games.get(code)?.image(key, kind, id, url.searchParams.get('dl') === '1');
+      if (!out) {
+        res.writeHead(404, { 'Content-Type': 'text/plain' }).end('Not yours to see.');
+        return;
+      }
+      const body = await out;
+      res.writeHead(200, {
+        'Content-Type': 'image/webp',
+        'Cache-Control': 'private, max-age=600',
+        'X-Content-Type-Options': 'nosniff',
+        ...(url.searchParams.get('dl') === '1' ? { 'Content-Disposition': `attachment; filename="photo-${id}.webp"` } : {}),
+      });
+      res.end(body);
+      return;
+    }
     let path = normalize(decodeURIComponent(url.pathname)).replace(/^([/\\])+/, '');
     if (path.includes('..')) throw new Error('bad path');
     let file = join(DIST, path || 'index.html');
@@ -41,6 +64,35 @@ const http = createServer(async (req, res) => {
 
 const io = new Server(http, { cors: { origin: true } });
 const games = new Map<string, Game>();
+
+/** A simple rate limit: at most `max` hits per `ms` for each key. */
+const buckets = new Map<string, { n: number; since: number }>();
+function allow(key: string, max: number, ms: number) {
+  const now = Date.now();
+  const b = buckets.get(key);
+  if (!b || now - b.since > ms) {
+    buckets.set(key, { n: 1, since: now });
+    return true;
+  }
+  b.n++;
+  return b.n <= max;
+}
+
+/** Forget parties nobody has been at for a while, and finished ones after a few hours. */
+setInterval(() => {
+  const now = Date.now();
+  for (const [code, game] of games) {
+    const here = [...seats.values()].some((s) => s.game === game);
+    if (here) game.emptySince = null;
+    else game.emptySince ??= now;
+    const idle = game.emptySince !== null && now - game.emptySince > (game.phase === 'ended' ? 10 : 45) * 60_000;
+    if (idle) {
+      game.dispose();
+      games.delete(code);
+    }
+  }
+  for (const [k, b] of buckets) if (now - b.since > 60_000) buckets.delete(k);
+}, 60_000).unref();
 
 interface Seat {
   game: Game;
@@ -98,12 +150,20 @@ function updateConnected(game: Game) {
   const live = new Set([...seats.values()].filter((s) => s.game === game).map((s) => s.playerId ?? 'host'));
   game.hostConnected = live.has('host');
   for (const p of game.players) if (!p.isBot) p.connected = live.has(p.id);
+  // someone leaving may mean everyone left is now done
+  game.checkAllReady();
 }
 
 io.on('connection', (socket) => {
+  const ip = socket.handshake.address || null;
   socket.on('msg', (m: ClientMsg) => {
     try {
       if (!m || typeof m !== 'object') return;
+      // flood protection: plenty for real play, too little for a script
+      if (!allow(`msg|${socket.id}`, 40, 5_000)) return socket.emit('err', 'Slow down a little.');
+      if ((m.t === 'chat' || m.t === 'comment' || m.t === 'claim') && !allow(`chat|${socket.id}`, 8, 10_000)) return socket.emit('err', 'Slow down a little.');
+      if ((m.t === 'createGame' || m.t === 'soloGame' || m.t === 'joinGame') && !allow(`new|${ip}`, 10, 60_000)) return socket.emit('err', 'Too many tries. Wait a minute.');
+      const device = typeof (m as { device?: unknown }).device === 'string' ? String((m as { device: string }).device).slice(0, 40) : null;
       if (m.t === 'createGame') {
         const code = newCode();
         const game = new Game(code, String(m.name ?? '').slice(0, 18) || 'The Homeowner');
@@ -121,7 +181,7 @@ io.on('connection', (socket) => {
         const game = new Game(code, 'The Homeowner (bot)');
         games.set(code, game);
         wire(game);
-        const p = game.addPlayer(String(m.name ?? '') || 'You', m.avatar);
+        const p = game.addPlayer(String(m.name ?? '') || 'You', m.avatar, false, { device, ip });
         if (typeof p === 'string') return socket.emit('err', p);
         game.act({ kind: 'host' }, { t: 'addBots', count: 8 });
         game.settings.speed = 'normal'; // full timers; phases still move on as soon as you're ready
@@ -136,7 +196,7 @@ io.on('connection', (socket) => {
       if (m.t === 'joinGame') {
         const game = games.get(String(m.code ?? '').toUpperCase().trim());
         if (!game) return socket.emit('err', 'No party with that code.');
-        const p = game.addPlayer(String(m.name ?? ''), m.avatar);
+        const p = game.addPlayer(String(m.name ?? ''), m.avatar, false, { device, ip });
         if (typeof p === 'string') return socket.emit('err', p);
         seats.set(socket.id, { game, kind: 'player', playerId: p.id });
         socket.emit('joined', { code: game.code, token: p.token, role: 'player' });

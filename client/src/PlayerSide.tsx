@@ -82,7 +82,7 @@ export function Pockets({ view }: { view: GameView }) {
       <div className="pockets-head">
         <b>Your pockets</b>
         <span className="muted small">
-          {me.hand.length}/{HAND_MAX} keys{me.golden ? ` · ${me.golden} golden` : ''}{me.role === 'lockpicker' ? ` · ${me.picks} lockpick${me.picks === 1 ? '' : 's'}` : ''} · secret
+          {me.hand.length}/{HAND_MAX} keys{me.role === 'lockpicker' ? ` · ${me.picks} lockpick${me.picks === 1 ? '' : 's'}` : ''} · secret
         </span>
         <button className="link small" onClick={() => setShowLog(!showLog)}>
           {showLog ? 'Hide history' : 'History'}
@@ -94,13 +94,6 @@ export function Pockets({ view }: { view: GameView }) {
             <span key={i} className="lockpick">🔧</span>
           ))}
           {!me.picks && <span className="muted small">No lockpicks</span>}
-        </div>
-      )}
-      {me.golden > 0 && (
-        <div className="golden-row" title="Golden keys fit any keyhole, picky ones too">
-          {Array.from({ length: me.golden }, (_, i) => (
-            <span key={i} className="golden-key">✨🗝️</span>
-          ))}
         </div>
       )}
       <div className="pocket-slots">
