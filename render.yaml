@@ -1,0 +1,14 @@
+# One Render Web Service runs the game server, which also serves the built game.
+services:
+  - type: web
+    name: photogamething
+    runtime: node
+    plan: free
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: TRUST_PROXY
+        value: "1"

@@ -190,3 +190,11 @@ house (always open; drag its top edge to make it taller), and the photo board fl
 folds into a pill that counts new photos. The board stays because it shows things the living-room cork board doesn't:
 your own pocket photos, comment counts, and (for the host) who is looking at what, while you're on the house view.
 On phones and narrow windows (under 1100px) the chat stays a floating bubble/sheet and the board stays in the page.
+
+## Putting it online (Render)
+
+`render.yaml` describes one free Render Web Service. Render runs `npm ci --include=dev && npm run build`, then
+`npm start`; the Node server serves the built game, the photos and the live connection from the same address, on the
+port Render gives it (`PORT`). `TRUST_PROXY=1` makes rate limits and bans use the player's real address instead of
+Render's proxy. Every push to `main` redeploys. On the free plan the server sleeps when idle, the first visit takes about
+a minute to wake it, and games in progress are lost when it sleeps or redeploys.

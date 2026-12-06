@@ -10,7 +10,15 @@ import { Game, type Player } from './game.ts';
 import { runBots } from './bots.ts';
 import type { ClientMsg } from '../shared/types.ts';
 
-const PORT = Number(process.env.BCD_PORT ?? 3001);
+// hosts like Render hand us the port in PORT; locally we default to 3001
+const PORT = Number(process.env.PORT ?? process.env.BCD_PORT ?? 3001);
+// behind a host's proxy every connection comes from the proxy, so the real address is the first X-Forwarded-For entry
+const TRUST_PROXY = process.env.TRUST_PROXY === '1';
+function clientIp(headers: Record<string, string | string[] | undefined>, fallback: string | undefined) {
+  const fwd = headers['x-forwarded-for'];
+  const first = (Array.isArray(fwd) ? fwd[0] : fwd)?.split(',')[0]?.trim();
+  return (TRUST_PROXY && first) || fallback || null;
+}
 const DIST = fileURLToPath(new URL('../dist/client/', import.meta.url));
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -29,7 +37,7 @@ const http = createServer(async (req, res) => {
     const img = url.pathname.match(/^\/img\/([A-Z]{4})\/(k[a-z0-9]+)\/([pt])\/([a-z0-9]+)\.webp$/);
     if (img) {
       const [, code, key, kind, id] = img;
-      if (!allow(`img|${req.socket.remoteAddress}`, 120, 10_000)) {
+      if (!allow(`img|${clientIp(req.headers, req.socket.remoteAddress)}`, 120, 10_000)) {
         res.writeHead(429).end();
         return;
       }
@@ -155,7 +163,7 @@ function updateConnected(game: Game) {
 }
 
 io.on('connection', (socket) => {
-  const ip = socket.handshake.address || null;
+  const ip = clientIp(socket.handshake.headers, socket.handshake.address);
   socket.on('msg', (m: ClientMsg) => {
     try {
       if (!m || typeof m !== 'object') return;
