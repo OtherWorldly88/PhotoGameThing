@@ -473,7 +473,8 @@ details.fold:not([open]) { gap: 0; }
 /* photo comments */
 .photo-comments { margin-top: 10px; border-top: 1px solid rgba(255,255,255,.12); padding-top: 8px; max-width: 640px; margin-left: auto; margin-right: auto; text-align: left; }
 .comments-head { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
-.comments-list { max-height: 160px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; margin: 6px 0; }
+.comments-list { height: 130px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; margin: 6px 0; padding-right: 4px; }
+.comments-list > * { flex: none; }
 .comment { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; padding: 4px 8px; border-radius: 8px; background: rgba(255,255,255,.05); font-size: 14px; }
 .comment span { flex: 1; min-width: 120px; }
 .comment.fav { background: rgba(255,200,80,.16); outline: 1px solid rgba(255,200,80,.5); }
@@ -647,3 +648,6 @@ body.board-open .side { padding-bottom: 190px; }
 .wait-line { font-style: italic; }
 @media (max-width: 760px) { .day-track li:not(.now) { display: none; } }
 .house-fold { display: flex; flex-direction: column; gap: 12px; } .house-fold > summary { color: #fbf1dc; padding: 4px 2px; }
+/* pop-up tip: what to do this phase */
+.phase-tip { position: fixed; left: 0; right: 0; margin: 0 auto; top: 240px; z-index: 92; width: min(440px, calc(100vw - 24px)); background: #fff7d6; color: var(--ink); border: 3px solid var(--ink); border-radius: 14px; padding: 10px 14px; box-shadow: 0 10px 24px rgba(0,0,0,.5); animation: pop .3s ease-out; }
+.phase-tip p { margin: 4px 0 8px; font-size: 14px; }

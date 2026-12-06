@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { COMMENTS_PER_PHOTO, LIFT_PICKS, type GameView, type PhotoView } from '../../shared/types.ts';
 import { send } from './net.ts';
-import { PhotoCard, art } from './ui.tsx';
+import { PhotoCard, art, useAutoScroll } from './ui.tsx';
 
 // Inner openings of the twelve painted frames, in percent of the picture.
 const FRAMES = (() => {
@@ -166,6 +166,7 @@ function PhotoComments({ view, photoId }: { view: GameView; photoId: string }) {
   const picked = list.some((c) => c.favourite);
   const mine = list.filter((c) => c.playerId === view.me?.id).length;
   const canWrite = view.you === 'player' && mine < COMMENTS_PER_PHOTO;
+  const listRef = useAutoScroll(list.length); // the box keeps its size; new comments scroll into view
   return (
     <div className="photo-comments">
       <div className="comments-head">
@@ -173,7 +174,7 @@ function PhotoComments({ view, photoId }: { view: GameView; photoId: string }) {
         {isHost && list.length > 0 && <span className="muted small">{picked ? 'You picked your favourite on this photo.' : 'Pick your favourite to gift its writer a key.'}</span>}
         {!isHost && <span className="muted small">The host may gift a key for their favourite.</span>}
       </div>
-      <div className="comments-list">
+      <div className="comments-list" ref={listRef}>
         {!list.length && <p className="muted small">No comments yet.{view.you === 'player' ? ' Be the first.' : ''}</p>}
         {list.map((c) => (
           <div key={c.id} className={`comment ${c.favourite ? 'fav' : ''}`}>

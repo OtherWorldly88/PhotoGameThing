@@ -198,3 +198,11 @@ On phones and narrow windows (under 1100px) the chat stays a floating bubble/she
 port Render gives it (`PORT`). `TRUST_PROXY=1` makes rate limits and bans use the player's real address instead of
 Render's proxy. Every push to `main` redeploys. On the free plan the server sleeps when idle, the first visit takes about
 a minute to wake it, and games in progress are lost when it sleeps or redeploys.
+
+## Phase clocks and tips (2026-12-06)
+
+Quick party phases have clocks again and move on by themselves when the clock runs out (or sooner, once everyone is
+done): night 60s, morning 150s, door of the day 45s, plan 75s at normal pace (a quarter of that on "Fast test"). There
+is still no limit on the number of days. Each phase also pops up a short role-specific "Your move" tip; "Turn tips off"
+on the card or the Tips button in the top bar switches them off (remembered per device). Photo comments sit in a
+fixed-height box that scrolls.

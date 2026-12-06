@@ -4,6 +4,7 @@ import {
   LITE_BLURBS,
   LITE_ROUNDS,
   STRAGGLER_SECONDS,
+  LITE_PHASE_SECONDS,
   LITE_GUEST_FACTOR,
   type FeedItem,
   type RevealView,
@@ -746,8 +747,8 @@ export class Game {
     if (this.autoTimer) clearTimeout(this.autoTimer);
     this.timer = null;
     for (const p of this.players) p.ready = false;
-    // lite has no clock: each phase runs until everyone is done (stragglers get a short countdown, see checkAllReady)
-    const base = this.lite() && phase !== 'volunteer' ? 0 : PHASE_INFO[phase].seconds;
+    // every phase has a clock; when it runs out the game moves on by itself (and sooner, once everyone is done)
+    const base = this.lite() && phase !== 'volunteer' ? (LITE_PHASE_SECONDS[phase] ?? 0) : PHASE_INFO[phase].seconds;
     const secs = base * SPEED_FACTOR[this.settings.speed];
     if (phase === 'ended' || phase === 'lobby' || secs <= 0) this.endsAt = null;
     else {

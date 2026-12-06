@@ -20,6 +20,8 @@ export type GameMode = 'lite' | 'advanced';
 /** Lite has no day limit: the party ends when the master bedroom opens. This is only a safety cap. */
 export const LITE_ROUNDS = 40;
 /** Lite: once nearly everyone is done, the last players still deciding get this long (seconds). The clock only shows for the last minute. */
+/** Quick party phase clocks (seconds at normal pace). A phase also ends early once everyone is done. */
+export const LITE_PHASE_SECONDS: Partial<Record<Phase, number>> = { night: 60, morning: 150, pick: 45, plan: 75 };
 export const STRAGGLER_SECONDS = 180;
 /** Lite: the Guests win when the master bedroom opens if their board holds at least this many times the Greedy board's points. */
 export const LITE_GUEST_FACTOR = 2;

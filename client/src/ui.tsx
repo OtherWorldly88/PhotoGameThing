@@ -56,8 +56,6 @@ export function Countdown({ view }: { view: GameView }) {
   if (view.paused) return <span className="pill">Paused</span>;
   if (!view.endsAt) return null;
   const left = Math.max(0, Math.ceil((view.endsAt - now) / 1000));
-  // quick party mode has no clock; only the last players still deciding see their final minute (the host sees it all)
-  if (view.mode === 'lite' && view.phase !== 'volunteer' && left > 60 && view.you !== 'host') return null;
   const m = Math.floor(left / 60);
   const s = String(left % 60).padStart(2, '0');
   return <span className={`pill timer ${left <= 10 ? 'urgent' : ''}`}>{m}:{s} left</span>;

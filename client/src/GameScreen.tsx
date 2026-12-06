@@ -13,6 +13,7 @@ import { GiveKey, Notebook, PhaseActions, Pockets, RoleCard } from './PlayerSide
 import { HostControls, LiveView } from './HostSide.tsx';
 import { EndScreen, MorningOverlay, RoleReveal } from './Overlays.tsx';
 import { CopyButton, KeyIcon, Modal } from './ui.tsx';
+import { PhaseTip, setTipsOn, tipsOn } from './Tips.tsx';
 import { GoalBar, MorningSteps, RevealOverlay } from './Lite.tsx';
 
 type Tab = 'house' | 'living' | 'live';
@@ -28,6 +29,11 @@ export function GameScreen({ view }: { view: GameView }) {
   const [pop, setPop] = useState<Pop>(null);
   const [notesSeen, setNotesSeen] = useState(0);
   const [muted, setMuted] = useState(() => localStorage.getItem('bcd-muted') === '1');
+  const [tips, setTips] = useState(tipsOn);
+  const toggleTips = (v: boolean) => {
+    setTipsOn(v);
+    setTips(v);
+  };
   const seenKey = `bcd-seen-${view.code}-${me?.id ?? 'host'}`;
   const [seen, setSeen] = useState<{ morning: number; role: boolean; reveal?: string }>(() => JSON.parse(sessionStorage.getItem(seenKey) ?? '{"morning":0,"role":false}'));
   const markSeen = (s: Partial<typeof seen>) => {
@@ -108,6 +114,11 @@ export function GameScreen({ view }: { view: GameView }) {
           </>
         )}
         {isHost && <span className="muted small">You're the homeowner</span>}
+        {me && (
+          <button className="btn tiny ghost" title="Pop-up tips about what to do each phase" onClick={() => toggleTips(!tips)}>
+            {tips ? 'Tips on' : 'Tips off'}
+          </button>
+        )}
         <button
           className="btn tiny ghost"
           title={muted ? 'Sound is off' : 'Sound is on'}
@@ -184,6 +195,7 @@ export function GameScreen({ view }: { view: GameView }) {
           }}
         />
       )}
+      {!showRole && !showMorning && !showReveal && !photoId && !roomId && <PhaseTip view={view} enabled={tips} onDisable={() => toggleTips(false)} />}
       {showRole && <RoleReveal view={view} onClose={() => markSeen({ role: true })} />}
       {showMorning && (view.mode === 'lite' ? <MorningSteps view={view} muted={muted} onClose={() => markSeen({ morning: view.morningRound })} /> : <MorningOverlay view={view} muted={muted} onClose={() => markSeen({ morning: view.morningRound })} />)}
       {showReveal && <RevealOverlay view={view} muted={muted} onClose={() => markSeen({ reveal: view.reveal!.id })} />}
