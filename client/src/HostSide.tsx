@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { type GameView, type PhotoView } from '../../shared/types.ts';
+import { ROLES, type GameView, type PhotoView } from '../../shared/types.ts';
 import { send } from './net.ts';
 import { AvatarImg, Panel, PhotoCard, playerName } from './ui.tsx';
 
@@ -11,7 +11,7 @@ const QUESTIONS = [
   'Who here would you trust with your keys?',
 ];
 
-export function HostControls({ view }: { view: GameView }) {
+export function HostControls({ view, onPhoto }: { view: GameView; onPhoto?: (id: string) => void }) {
   const [q, setQ] = useState('');
   return (
     <>
@@ -56,18 +56,44 @@ export function HostControls({ view }: { view: GameView }) {
         </button>
         <p className="muted small">Tap the key next to a chat answer to reward it.</p>
       </details>
-      <details className="panel fold">
+      <details className="panel fold" open>
+        <summary className="panel-title">Who is who</summary>
+        <div className="host-roles">
+          {view.host!.roles.map((x) => {
+            const p = view.players.find((q) => q.id === x.playerId);
+            if (!p) return null;
+            const greedy = x.role ? ROLES[x.role].side !== 'party' : false;
+            return (
+              <span key={x.playerId} className={`host-role ${greedy ? 'greedy' : ''} ${x.out ? 'out' : ''}`}>
+                <AvatarImg avatar={p.avatar} size={22} /> <b>{p.name}</b> {x.role ? ROLES[x.role].name : '…'}
+                {x.out ? ' (out)' : ''}
+              </span>
+            );
+          })}
+        </div>
+        <p className="muted small">Keep this to yourself so the party can play it out.</p>
+      </details>
+      <details className="panel fold" open>
         <summary className="panel-title">Who holds taken photos</summary>
         {view.host!.holders.length ? (
-          view.host!.holders.map((h) => (
-            <p key={h.roomId} className="small">
-              <b>{view.rooms.find((r) => r.id === h.roomId)?.name}</b>: {h.holder}
-            </p>
-          ))
+          view.host!.holders.map((h) => {
+            const r = view.rooms.find((x) => x.id === h.roomId);
+            return (
+              <div key={h.roomId} className="holder-row small">
+                {r?.photos?.map((ph) => (
+                  <button key={ph.id} className="holder-thumb" onClick={() => onPhoto?.(ph.id)} title="Open the photo">
+                    <PhotoCard photo={ph} />
+                  </button>
+                ))}
+                <span>
+                  <b>{r?.name}</b>: {h.holder}
+                </span>
+              </div>
+            );
+          })
         ) : (
           <p className="muted small">Nobody has taken anything yet.</p>
         )}
-        <p className="muted small">Keep this to yourself so the party can play it out.</p>
       </details>
     </>
   );

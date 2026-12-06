@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { SHAPES, type Avatar, type GameView, type PhotoView, type Shape } from '../../shared/types.ts';
 import { useNow } from './net.ts';
 
@@ -56,8 +56,8 @@ export function Countdown({ view }: { view: GameView }) {
   if (view.paused) return <span className="pill">Paused</span>;
   if (!view.endsAt) return null;
   const left = Math.max(0, Math.ceil((view.endsAt - now) / 1000));
-  // quick party mode has no clock; only the last players still deciding see their final minute
-  if (view.mode === 'lite' && view.phase !== 'volunteer' && left > 60) return null;
+  // quick party mode has no clock; only the last players still deciding see their final minute (the host sees it all)
+  if (view.mode === 'lite' && view.phase !== 'volunteer' && left > 60 && view.you !== 'host') return null;
   const m = Math.floor(left / 60);
   const s = String(left % 60).padStart(2, '0');
   return <span className={`pill timer ${left <= 10 ? 'urgent' : ''}`}>{m}:{s} left</span>;
@@ -233,4 +233,28 @@ export function roomPlaceName(view: GameView, id: string) {
 export function playerName(view: GameView, id: string) {
   if (id === 'host') return view.hostName;
   return view.players.find((p) => p.id === id)?.name ?? '?';
+}
+
+/** Copies text with one click. Works on https and localhost, and falls back to the old way on a plain http address. */
+export function CopyButton({ text, label, className = 'btn small' }: { text: string; label: string; className?: string }) {
+  const [done, setDone] = useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const t = document.createElement('textarea');
+      t.value = text;
+      document.body.appendChild(t);
+      t.select();
+      document.execCommand('copy');
+      t.remove();
+    }
+    setDone(true);
+    setTimeout(() => setDone(false), 1500);
+  };
+  return (
+    <button className={className} onClick={copy} title={text}>
+      {done ? 'Copied ✓' : label}
+    </button>
+  );
 }

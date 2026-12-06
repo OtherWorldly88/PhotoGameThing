@@ -402,7 +402,8 @@ export interface HostExtra {
   live: LiveTile[];
   viewLog: ViewLogRow[];
   saveAttempts: SaveAttempt[];
-  holders: { roomId: string; holder: string }[]; // who holds stolen photos (host stays neutral)
+  holders: { roomId: string; holder: string }[]; // who holds stolen photos
+  roles: { playerId: string; role: RoleId | null; out: boolean }[]; // the host sees who is who
   downloads: DownloadRequest[];
 }
 

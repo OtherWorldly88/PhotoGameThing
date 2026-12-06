@@ -497,7 +497,11 @@ function liteBot(game: Game, p: Player, ph: string, greedy: boolean) {
         const tally = game.pickTally().filter((t) => t.id !== 'none');
         const mine = bestDoor(game, p);
         let vote = mine?.id ?? 'none';
-        if (tally[0] && chance(0.7)) vote = tally[0].id;
+        // follow the room, unless this bot peeked there itself and saw it empty
+        const lead = tally[0] ? game.room(tally[0].id) : null;
+        const leadEmpty = !!lead && believedFull(game, p, lead) === false;
+        if (lead && chance(0.7) && (greedy || !leadEmpty)) vote = lead.id;
+        if (lead && leadEmpty && !greedy && p.peeks.some((k) => k.roomId === lead.id && !k.full)) say(game, p, `Not the ${lead.name}! I peeked in there and it's empty.`);
         if (greedy && chance(0.3)) vote = rand(nearest(game))?.id ?? vote;
         game.act(me, { t: 'pickVote', roomId: vote });
         game.act(me, { t: 'ready' });
@@ -515,6 +519,12 @@ function liteBot(game: Game, p: Player, ph: string, greedy: boolean) {
         const r = game.bowl.roomId ? game.room(game.bowl.roomId) : null;
         if (!r || r.status !== 'locked') return void game.act(me, { t: 'ready' });
         if (greedy && chance(0.25)) return void game.act(me, { t: 'holdKey' }); // holds back, like anyone saving keys
+        // an honest bot won't spend a key on a door it believes is empty
+        if (!greedy && believedFull(game, p, r) === false) {
+          game.act(me, { t: 'holdKey' });
+          if (!p.ready) game.act(me, { t: 'ready' });
+          return;
+        }
         const need = believedPicky(game, p, r);
         const already = [...game.bowl.contributions.values()].flat();
         const anyLeft = r.holes.filter((h) => !h.done && !h.shape).length;

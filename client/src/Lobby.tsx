@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { FLOOR_POINTS, GAGS, type GameView, type RoomSetup, type Speed } from '../../shared/types.ts';
 import { leaveSeat, send } from './net.ts';
-import { AvatarImg, Panel, art } from './ui.tsx';
+import { AvatarImg, CopyButton, Panel, art } from './ui.tsx';
 
 export function Lobby({ view }: { view: GameView }) {
   const isHost = view.you === 'host';
@@ -10,6 +10,7 @@ export function Lobby({ view }: { view: GameView }) {
       <header className="bar">
         <span className="brand">Behind Closed Doors</span>
         <span className="pill amber">Party code {view.code}</span>
+        <CopyButton text={`${location.origin}/?code=${view.code}`} label="Copy invite link" className="btn tiny" />
         <span className="grow" />
         <span className="muted">{isHost ? `Hosting as ${view.hostName}` : `Hosted by ${view.hostName}`}</span>
         <button className="btn small ghost" onClick={leaveSeat}>
@@ -101,6 +102,10 @@ function HostSetup({ view }: { view: GameView }) {
         <p className="muted small">
           Link: <code>{link}</code>
         </p>
+        <div className="row wrap">
+          <CopyButton text={link} label="📋 Copy invite link" className="btn small primary" />
+          <CopyButton text={view.code} label="Copy code" />
+        </div>
         <div className="row">
           <button className="btn small" onClick={() => send({ t: 'addBots', count: 1 })}>
             Add a bot guest
@@ -127,6 +132,22 @@ function HostSetup({ view }: { view: GameView }) {
         </p>
       </Panel>
 
+      <Panel title="The house">
+        <p className="muted small">The house is ready to go as it is. Want a different one? Shuffle it: new room names, photos in new places, a new mix of tiers.</p>
+        <button
+          className="btn small primary"
+          onClick={() => {
+            const next = [1, 2, 3, 4, 5, 6].map((f) => (f === 6 ? 1 : 1 + Math.floor(Math.random() * 2)));
+            setTp(next);
+            send({ t: 'regenHouse', tierPhotos: next });
+          }}
+        >
+          🎲 Shuffle the house
+        </button>
+      </Panel>
+
+      <details className="fold house-fold">
+        <summary className="panel-title">Fine-tune the house yourself (optional)</summary>
       <Panel title="Your photos">
         <div className="stub">
           <b>Photo upload (coming later).</b> You'll upload your own photos into each tier. For now, say how many each tier has
@@ -217,6 +238,8 @@ function HostSetup({ view }: { view: GameView }) {
           </div>
         ))}
       </Panel>
+
+      </details>
 
       <Panel title="Pace">
         <div className="seg">

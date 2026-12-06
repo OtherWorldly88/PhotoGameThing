@@ -105,14 +105,46 @@ export function Banner({ view }: { view: GameView }) {
     }
   }
 
+  // who the phase is still waiting on (players who left the table don't hold it up)
+  const acting = ['night', 'morning', 'talk', 'pick', 'bowl', 'plan'].includes(ph);
+  const waitingOn = acting ? view.players.filter((p) => !p.out && (p.isBot || p.connected) && !p.ready).map((p) => p.name) : [];
+  const waitLine =
+    acting && waitingOn.length && (isHost || (me && !me.out && view.players.find((p) => p.id === me.id)?.ready))
+      ? `${isHost ? 'Still deciding' : 'Waiting for'}: ${waitingOn.join(', ')}`
+      : '';
+
   return (
     <div className={`banner phase-${ph}`} key={`${ph}-${view.round}`}>
+      {view.mode === 'lite' && <DayTrack view={view} />}
       <div className="banner-text">
         <b>{big}</b>
         {small && <span>{small}</span>}
+        {waitLine && <span className="wait-line">{waitLine}</span>}
       </div>
       <Countdown view={view} />
       {action}
     </div>
+  );
+}
+
+/** The four beats of a day in the quick party, with what you can do in each. The current one is lit up. */
+const BEATS: { phases: string[]; title: string; can: string }[] = [
+  { phases: ['night'], title: 'Night', can: 'Peek through one keyhole, or stay for a key' },
+  { phases: ['morning'], title: 'Morning', can: 'Tell the table what you saw, vote for a door' },
+  { phases: ['pick'], title: 'Door of the day', can: 'Turn one key in it, or hold your keys' },
+  { phases: ['plan'], title: 'Plan', can: 'Vote someone out, get ready for night' },
+];
+function DayTrack({ view }: { view: GameView }) {
+  const at = BEATS.findIndex((b) => b.phases.includes(view.phase));
+  if (at < 0) return null;
+  return (
+    <ol className="day-track" aria-label="How a day goes">
+      {BEATS.map((b, i) => (
+        <li key={b.title} className={i === at ? 'now' : i < at ? 'done' : ''} title={b.can}>
+          <b>{b.title}</b>
+          {i === at && <span>{b.can}</span>}
+        </li>
+      ))}
+    </ol>
   );
 }

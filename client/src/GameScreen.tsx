@@ -12,7 +12,7 @@ import { RoomModal } from './RoomModal.tsx';
 import { GiveKey, Notebook, PhaseActions, Pockets, RoleCard } from './PlayerSide.tsx';
 import { HostControls, LiveView } from './HostSide.tsx';
 import { EndScreen, MorningOverlay, RoleReveal } from './Overlays.tsx';
-import { KeyIcon, Modal } from './ui.tsx';
+import { CopyButton, KeyIcon, Modal } from './ui.tsx';
 import { GoalBar, MorningSteps, RevealOverlay } from './Lite.tsx';
 
 type Tab = 'house' | 'living' | 'live';
@@ -87,6 +87,7 @@ export function GameScreen({ view }: { view: GameView }) {
       <header className="bar">
         <span className="brand">Behind Closed Doors</span>
         <span className="pill">{roundLabel}</span>
+        {isHost && <CopyButton text={`${location.origin}/?code=${view.code}`} label={`Party code ${view.code} · copy link`} className="btn tiny" />}
         <span className="grow" />
         {me && (
           <>
@@ -149,7 +150,7 @@ export function GameScreen({ view }: { view: GameView }) {
         </main>
         <aside className="side">
           {isHost ? (
-            <HostControls view={view} />
+            <HostControls view={view} onPhoto={setPhotoId} />
           ) : (
             me && (
               <>

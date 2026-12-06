@@ -52,7 +52,7 @@ export function buildHouseFromTiers(tierPhotos: number[]): RoomSetup[] {
   const rooms: RoomSetup[] = [];
   for (let f = 1; f <= 6; f++) {
     const k = Math.max(0, Math.min(10, Math.round(tierPhotos[f - 1] ?? 0)));
-    const names = NAMES[f - 1];
+    const names = f === 6 ? NAMES[5] : shuffle([...NAMES[f - 1]]); // a fresh set of names each time the house is built
     const plates = PLATES[f - 1];
     if (f === 6) {
       // the master bedroom holds the whole top tier and sits in the middle, between empty decoy doors
@@ -83,7 +83,7 @@ export function buildLiteHouse(tierPhotos: number[]): RoomSetup[] {
   for (let f = 1; f <= 6; f++) {
     const k = Math.max(0, Math.min(10, Math.round(tierPhotos[f - 1] ?? 0)));
     if (!k) continue;
-    const names = NAMES[f - 1];
+    const names = f === 6 ? NAMES[5] : shuffle([...NAMES[f - 1]]); // a fresh set of names each time the house is built
     const plates = PLATES[f - 1];
     if (f === 6) {
       rooms.push({ id: rid(), floor: 6, name: names[0], plate: plates[0], photos: k, gag: 'random' });
@@ -114,7 +114,7 @@ export function buildHouse(photoCount: number): RoomSetup[] {
   for (let f = 1; f <= 6; f++) {
     const full = plan.full[f - 1];
     const empty = f < 6 ? plan.empty[f - 1] : 0;
-    const names = NAMES[f - 1];
+    const names = f === 6 ? NAMES[5] : shuffle([...NAMES[f - 1]]);
     const plates = PLATES[f - 1];
     const order = shuffle(Array.from({ length: full + empty }, (_, i) => i < full));
     order.forEach((hasPhotos, i) => {

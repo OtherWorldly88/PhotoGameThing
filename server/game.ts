@@ -399,9 +399,9 @@ export class Game {
   tierName(floor: number) {
     return this.settings.tiers[floor - 1] || `Floor ${floor}`;
   }
-  /** Players never learn what a tier holds, only how high it is. The host sees the real names. */
-  tierLabel(floor: number, isHost: boolean) {
-    return isHost ? this.tierName(floor) : '★'.repeat(floor);
+  /** In the game everyone, host included, sees a tier only as stars; the names stay in the lobby setup. */
+  tierLabel(floor: number, _isHost: boolean) {
+    return '★'.repeat(floor);
   }
   /** Every floor is open from the start; height is paid for in extra keys instead. */
   openFloor() {
@@ -2098,6 +2098,7 @@ export class Game {
             viewLog: [...this.viewLog.values()].map((v) => ({ playerId: v.playerId, photoId: v.photoId, opens: v.opens, ms: v.ms + (v.openedAt ? Date.now() - v.openedAt : 0), open: v.openedAt !== null })),
             saveAttempts: this.saveAttempts.slice(-60),
             downloads: this.downloads.slice(-40),
+            roles: this.players.map((p) => ({ playerId: p.id, role: p.role, out: p.out })),
             holders: this.rooms
               .filter((r) => r.holder === 'stash' || r.holder?.startsWith('p:'))
               .map((r) => ({ roomId: r.id, holder: r.holder === 'stash' ? `${this.player(this.pocketOf(r) ?? '')?.name ?? '?'}'s pocket (Greedy board)` : this.player(r.holder!.slice(2))?.name ?? '?' })),
