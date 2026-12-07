@@ -272,7 +272,7 @@ export function LiteRoomModal({ view, r, onClose, onPhoto }: { view: GameView; r
         const last = me!.lastGuard === `floor:${r.floor}` && r.floor !== MASTER_FLOOR(view);
         return (
           <button className={`btn ${mine ? 'on primary' : ''}`} disabled={last} onClick={() => send({ t: 'power', target: mine ? null : { kind: 'room', roomId: r.id } })}>
-            {last ? 'You guarded this floor last night' : mine ? `✓ Guarding floor ${r.floor} tonight · call off` : `Butler: guard this floor tonight (floor ${r.floor})`}
+            {last ? 'You guarded this floor last night' : mine ? `✓ Guarding this floor tonight (floor ${r.floor}) · tap to call off` : `Butler: guard this floor tonight (floor ${r.floor})`}
           </button>
         );
       })()}
@@ -578,12 +578,12 @@ export function ButlerGuard({ view }: { view: GameView }) {
           const first = view.rooms.find((r) => r.floor === f && r.status === 'locked')!;
           return (
             <button key={f} className={`btn small ${cur === key ? 'on primary' : ''}`} disabled={last} title={last ? 'You guarded this floor last night' : undefined} onClick={() => pick(key, { kind: 'room', roomId: first.id })}>
-              {cur === key ? '✓ ' : ''}Floor {f}
+              {cur === key ? `✓ Guarding floor ${f}` : `Floor ${f}`}
             </button>
           );
         })}
         <button className={`btn small ${cur === 'wall' ? 'on primary' : ''}`} disabled={me.lastGuard === 'wall'} onClick={() => pick('wall', { kind: 'wall' })}>
-          {cur === 'wall' ? '✓ ' : ''}Photo board
+          {cur === 'wall' ? '✓ Guarding the photo board' : 'Photo board'}
         </button>
       </div>
       <p className={`small ${cur ? 'good' : 'bad'}`}>{cur ? (cur === 'wall' ? 'You are guarding the photo board tonight.' : `You are guarding floor ${cur.slice(6)} tonight.`) : 'You are not guarding anything yet.'}</p>
