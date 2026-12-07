@@ -4,6 +4,7 @@ import { AvatarImg, KeyIcon, PhotoCard, art, sfx } from './ui.tsx';
 import { DoorOfDayPanel, DoorOfDayVote, TellTable } from './Lite.tsx';
 import { DoorBoard } from './PlayerSide.tsx';
 import { send } from './net.ts';
+import { useNarrow } from './Chat.tsx';
 
 /** Table talk around the rug, with the chosen door in the middle and the latest line over each head. */
 export function LivingRoom({ view, onPhoto }: { view: GameView; onPhoto: (id: string) => void }) {
@@ -33,6 +34,47 @@ export function LivingRoom({ view, onPhoto }: { view: GameView; onPhoto: (id: st
   const speakers = new Set([...latest.keys()].slice(-4));
   const bowlRoom = view.rooms.find((r) => r.id === view.bowl.roomId);
   const voting = view.phase === 'plan' && !!view.me && !view.me.out;
+  const phone = useNarrow();
+  if (phone)
+    return (
+      <div className="phone-living">
+        {!deskOn(view) && <RoomNews view={view} inline />}
+        {view.question && (
+          <div className="pl-question">
+            <span className="muted small">{view.hostName} asks</span>
+            <b>{view.question}</b>
+          </div>
+        )}
+        <div className="pl-guests">
+          {inParty.map((p) => {
+            const me = view.me?.id === p.id;
+            const said = speakers.has(p.id) ? latest.get(p.id) : undefined;
+            const votes = view.phase === 'plan' ? (view.doorTally.find((x) => x.id === p.id)?.votes ?? 0) : 0;
+            const can = voting && !me;
+            return (
+              <button
+                key={p.id}
+                className={`pl-guest ${me ? 'me' : ''} ${p.connected ? '' : 'away'} ${view.me?.doorVote === p.id ? 'voted' : ''}`}
+                disabled={!can}
+                onClick={can ? () => send({ t: 'doorVote', playerId: p.id }) : undefined}
+              >
+                <AvatarImg avatar={p.avatar} size={64} />
+                <b>
+                  {p.name}
+                  {me ? ' (you)' : ''}
+                </b>
+                {votes > 0 && <span className="guest-votes">🚪 {votes}</span>}
+                {p.inBowl && <span className="pl-dot" title="Turned keys in the lock">●</span>}
+                {said && <span className="pl-said" key={said}>{said.length > 70 ? said.slice(0, 68) + '…' : said}</span>}
+              </button>
+            );
+          })}
+        </div>
+        {voting && <p className="small muted center">Tap a guest to vote them out, or use the vote box below.</p>}
+        {view.players.some((p) => p.out) && <div className="pl-porch">On the front porch: {view.players.filter((p) => p.out).map((p) => p.name).join(', ')}</div>}
+        {deskOn(view) && <DayDesk view={view} />}
+      </div>
+    );
   return (
     <div className={`living-wrap ${deskOn(view) ? 'has-desk' : ''}`}>
     <div className="living" style={{ backgroundImage: `url(${art('bg_livingroom')})` }}>

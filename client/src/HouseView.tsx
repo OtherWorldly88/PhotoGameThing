@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import type { GameView, RoomView } from '../../shared/types.ts';
+import { useNarrow } from './Chat.tsx';
 import { art } from './ui.tsx';
 import { LockMeter } from './Lite.tsx';
 
@@ -62,6 +64,8 @@ export function HouseView({ view, onOpen, myNotes }: { view: GameView; onOpen: (
   const me = view.me;
   const myAvatar = view.players.find((p) => p.id === me?.id)?.avatar;
   const goingTo = view.phase === 'night' && me && !me.out ? (me.collect?.roomId ?? (me.night && me.night.kind !== 'linger' ? me.night.roomId : null)) : null;
+  const phone = useNarrow();
+  if (phone) return <PhoneHouse view={view} onOpen={onOpen} myNotes={myNotes} goingTo={goingTo} />;
   return (
     <div className="house-wrap">
       <div className="house" style={{ backgroundImage: `url(${art('bg_house')})` }}>
@@ -135,6 +139,76 @@ export function HouseView({ view, onOpen, myNotes }: { view: GameView; onOpen: (
             </span>
           </div>
         )}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Phones: the wide painting can't show seventeen doors on a tall screen, so the house is one floor at a time. Floor tabs
+ * across the top, then big door cards you can read and tap.
+ */
+function PhoneHouse({ view, onOpen, myNotes, goingTo }: { view: GameView; onOpen: (id: string) => void; myNotes: Map<string, number>; goingTo: string | null }) {
+  const isHost = view.you === 'host';
+  const me = view.me;
+  const floors = [...view.floors].sort((a, b) => a.floor - b.floor);
+  const roomsOn = (f: number) => view.rooms.filter((r) => r.floor === f && !r.tradeIn);
+  // start where the action is: the door of the day's floor, else the lowest floor that still has a locked door
+  const dayFloor = view.rooms.find((r) => r.id === view.bowl.roomId)?.floor;
+  const firstLocked = floors.find((f) => roomsOn(f.floor).some((r) => r.status === 'locked'))?.floor ?? 1;
+  const [picked, setPicked] = useState<number | null>(null);
+  const cur = picked ?? dayFloor ?? firstLocked;
+  const f = floors.find((x) => x.floor === cur) ?? floors[0];
+  const rooms = roomsOn(f.floor);
+  return (
+    <div className="phone-house">
+      <div className="ph-tabs" role="tablist" aria-label="Floors">
+        {floors.map((x) => {
+          const left = roomsOn(x.floor).filter((r) => r.status === 'locked').length;
+          return (
+            <button key={x.floor} role="tab" aria-selected={x.floor === cur} className={`${x.floor === cur ? 'on' : ''} ${left ? '' : 'cleared'} ${x.floor === dayFloor ? 'today' : ''}`} onClick={() => setPicked(x.floor)}>
+              <b>Floor {x.floor}</b>
+              <span>{view.tiersFound.includes(x.floor) ? '✓ found' : x.extraKeys > 0 ? '⛓ jammed' : `${left} locked`}</span>
+            </button>
+          );
+        })}
+      </div>
+      <div className="ph-floor-head">
+        <b>
+          Floor {f.floor} · {f.tierName}
+        </b>
+        <span>
+          {f.photoRoomsLeft < 0 ? (view.tiersFound.includes(f.floor) ? 'Photo found ✓' : 'Photo still hidden') : `${f.photoRoomsLeft} room${f.photoRoomsLeft === 1 ? '' : 's'} hold photos`}
+          {f.extraKeys > 0 && ` · needs +${f.extraKeys} key${f.extraKeys === 1 ? '' : 's'} until the floors below are found`}
+        </span>
+      </div>
+      <div className="ph-doors">
+        {rooms.map((r) => {
+          const tag = doorTag(view, r);
+          const open = r.status !== 'locked';
+          const sprite = open ? 'door_open' : r.name === 'Master bedroom' ? 'door_double' : 'door_closed';
+          const notes = myNotes.get(r.id) ?? 0;
+          const canPeek = view.mode === 'lite' && view.phase === 'night' && !!me && !me.out && !me.night && !me.collect && r.status === 'locked';
+          return (
+            <button key={r.id} className={`ph-door ${r.status} ${r.pickedTonight ? 'picked' : ''} ${goingTo === r.id ? 'going' : ''}`} onClick={() => onOpen(r.id)}>
+              <span className="ph-door-art">
+                <img src={art(sprite)} alt="" draggable={false} />
+                {r.status === 'emptyOpened' && r.gag && <img className="ph-gag" src={art(`gag_${r.gag}`)} alt="" />}
+              </span>
+              <span className="ph-door-info">
+                <b>{r.name}</b>
+                {tag ? <span className={`door-tag ${tag.cls}`}>{tag.text}</span> : goingTo === r.id ? <span className="door-tag tag-pick">You are here tonight</span> : canPeek ? <span className="door-tag tag-peek">👁 Tap to peek</span> : null}
+                {view.mode === 'lite' && r.status === 'locked' && <LockMeter r={r} />}
+                <span className="ph-door-notes">
+                  {isHost && r.empty && r.status === 'locked' && <i>empty</i>}
+                  {r.status === 'locked' && r.clues.length > 0 && <i>🔍 {r.clues.length} clue{r.clues.length === 1 ? '' : 's'}</i>}
+                  {notes > 0 && <i>📝 {notes} note{notes === 1 ? '' : 's'}</i>}
+                </span>
+              </span>
+            </button>
+          );
+        })}
+        {!rooms.length && <p className="muted">No doors on this floor.</p>}
       </div>
     </div>
   );
