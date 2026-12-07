@@ -267,7 +267,7 @@ gives each a lockpick; one more wrong show-out than there are Lockpickers and th
 
 ## Playtest round (2026-12-07)
 
-- **Invited players.** A link with `?code=ABCD` opens a welcome box: what the game is, and the four steps to join. The hosting options are hidden behind "I want to host or start my own party instead".
+- **Invited players.** A link with `?code=ABCD` opens a welcome pop-up: what the game is, and the four numbered steps to join. After it closes, a pinned banner shows the current step (1 of 3) and updates as the player goes, with "Show all steps" to reopen the pop-up. The hosting options are hidden behind "I want to host or start my own party instead".
 - **First night chat.** The main chat is open on night 1 so new players can ask questions. From night 2 it is quiet at night as before.
 - **Clocks.** Quick party phases are longer: night 3:00, morning 3:00, door of the day 2:30, front-door vote 2:30. A phase still ends early once everyone has chosen.
 - **No day limit.** A quick party runs until the master bedroom opens or no locked photo room is left.

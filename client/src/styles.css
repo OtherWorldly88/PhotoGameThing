@@ -830,3 +830,12 @@ body.board-open .side { padding-bottom: 190px; }
 .room-news-last { opacity: .75; font-style: italic; }
 .room-news.inline { position: static; width: auto; font-size: 14px; box-shadow: none; flex: none; }
 @media (max-width: 760px) { .room-news:not(.inline) { font-size: 11px; width: 46%; } }
+
+/* invited players: the welcome is a pop-up, then the current step stays pinned on top */
+.welcome-modal p { font-size: 15px; }
+.welcome-steps { list-style: none; padding: 0; margin: 8px 0 14px; display: flex; flex-direction: column; gap: 8px; }
+.welcome-steps li { display: flex; gap: 10px; align-items: center; font-size: 16px; font-weight: 600; }
+.welcome-n { flex: none; width: 30px; height: 30px; border-radius: 50%; background: var(--amber); color: var(--ink); border: 2px solid var(--ink); display: grid; place-items: center; font-weight: 700; }
+.welcome-now { position: sticky; top: 8px; z-index: 5; display: flex; gap: 10px; align-items: center; background: #fff7d6; color: var(--ink); border: 3px solid var(--amber); border-radius: 12px; padding: 10px 14px; margin: 10px 0; text-align: left; font-size: 16px; box-shadow: 0 6px 16px rgba(0,0,0,.5); animation: vote-flash 1s ease-in-out 3; }
+.welcome-now > span:nth-child(2) { flex: 1; }
+.welcome-now .btn.ghost { color: var(--ink); flex: none; }
