@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { FLOOR_POINTS, GAGS, type GameView, type RoomSetup, type Speed } from '../../shared/types.ts';
 import { leaveSeat, send } from './net.ts';
 import { AvatarImg, CopyButton, Panel, art } from './ui.tsx';
@@ -9,6 +9,11 @@ export function Lobby({ view }: { view: GameView }) {
   const leader = view.players.find((p) => p.id === view.leaderId);
   const isLeader = !!leader && leader.id === view.me?.id;
   const runs = isHost || isLeader; // who sets the party up
+  // the floating chat sits over the room picture here, never over the setup panel and its start button
+  useEffect(() => {
+    document.body.classList.add('in-lobby');
+    return () => document.body.classList.remove('in-lobby');
+  }, []);
   return (
     <div className="lobby">
       <header className="bar">

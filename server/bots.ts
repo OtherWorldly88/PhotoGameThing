@@ -219,7 +219,7 @@ function caughtLying(game: Game, me: Player): string | null {
 function greedyNight(game: Game, p: Player) {
   const me = { kind: 'player' as const, p };
   if (p.role === 'lockpicker') {
-    const onWall = game.rooms.filter((r) => r.holder === 'wall');
+    const onWall = game.rooms.filter((r) => r.holder === 'wall' && !r.tradeIn);
     if (p.picks < 1) {
       game.act(me, { t: 'night', choice: { kind: 'linger' } });
       return;
@@ -416,7 +416,7 @@ function liteBot(game: Game, p: Player, ph: string, greedy: boolean) {
       }
       if (p.role === 'lockpicker') {
         const canFinish = p.picks >= 1 ? nearest(game, p).filter((r) => game.holesLeft(r) <= game.pickPower() * p.picks) : [];
-        const wall = game.rooms.filter((r) => r.holder === 'wall');
+        const wall = game.rooms.filter((r) => r.holder === 'wall' && !r.tradeIn);
         if (canFinish.length && chance(0.85)) game.act(me, { t: 'greedyAct', act: { kind: 'pick', roomId: canFinish.sort((a, b) => game.points(b) - game.points(a))[0].id } });
         else if (p.picks >= LIFT_PICKS && wall.length && chance(0.5)) game.act(me, { t: 'greedyAct', act: { kind: 'lift', roomId: wall.sort((a, b) => game.points(b) - game.points(a))[0].id } });
         if (p.gact) return void game.act(me, { t: 'ready' });

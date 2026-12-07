@@ -33,6 +33,8 @@ export const LITE_PICKY = [1, 2, 3, 3, 4, 5];
 export const LITE_FLOOR_POINTS = [1, 2, 4, 6, 9, 15];
 /** Lite trade-ins: the party gives up this many board photos for one brand-new photo one tier above the best of them. */
 export const TRADE_COST = 2;
+/** The new photo is worth everything given up plus this share of its tier's points (rounded up), so trading always pays. */
+export const TRADE_BONUS = 1;
 /** Highest tier a trade-in can bring (the master bedroom's tier can't be bought). */
 export const TRADE_MAX_TIER = 5;
 /** Seconds the host has to add the traded-for photo before the house fills in a placeholder. */
@@ -259,6 +261,7 @@ export interface TradeView {
   photoIds: string[];
   labels: string[]; // what goes, e.g. "Study ★"
   tier: number; // the tier of the new photo
+  worth: number; // points the new photo will be worth on the guest board
   yes: string[];
   no: string[];
   need: number; // yes votes needed

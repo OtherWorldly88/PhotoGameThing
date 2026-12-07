@@ -11,6 +11,7 @@ import {
   LITE_PICKY,
   LITE_FLOOR_POINTS,
   TRADE_COST,
+  TRADE_BONUS,
   TRADE_MAX_TIER,
   TRADE_HOST_SECONDS,
   type TradeView,
@@ -100,6 +101,7 @@ export interface Player {
   reward: Reward | null; // lite: last night's prize
   turnedToday: string | null; // lite: room where they turned today's key, or 'hold'
   banned: boolean;
+  removed: boolean; // taken out by the host or the party leader while still inside (not voted out)
   imgKey: string; // lets this player's browser fetch the images made for them
   device: string | null; // the browser's own id, so a removed player can't simply rejoin
   ip: string | null;
@@ -127,6 +129,7 @@ export interface Room {
   decoy: PhotoSource; // lite: the photo an empty door pretends to hold in its teaser
   teaserX: number; // lite: which part of the photo the teaser shows (0..1 across)
   tradeIn?: boolean; // lite: not a door; a photo the party got by trading others in
+  worth?: number; // lite: a trade-in's points (what was given up, plus a bonus)
 }
 
 const rand = <T>(a: readonly T[]): T => a[Math.floor(Math.random() * a.length)];
@@ -238,6 +241,7 @@ export class Game {
     labels: string[];
     tier: number;
     votes: Map<string, boolean>;
+    worth: number;
     status: TradeView['status'];
     roomId?: string;
     passedAt?: number;
@@ -541,6 +545,7 @@ export class Game {
     return ['morning', 'talk', 'pick', 'bowl', 'plan'].includes(this.phase);
   }
   points(r: Room) {
+    if (r.worth !== undefined) return r.photos.length ? r.worth : 0;
     return r.photos.length * this.floorPoints(r.floor); // points per photo (or per piece)
   }
   /** Lite: the rooms holding the pieces of one cut photo. */
@@ -740,8 +745,9 @@ export class Game {
     if (pick.some((x) => !x)) return `Only whole photos on the guest board below ${'★'.repeat(TRADE_MAX_TIER)} can be traded in.`;
     const tier = Math.min(TRADE_MAX_TIER, Math.max(...pick.map((x) => x!.floor)) + 1);
     const labels = pick.map((x) => x!.label);
-    this.trade = { id: uid('t'), round: this.round, by: p.id, photoIds: uniq, labels, tier, votes: new Map([[p.id, true]]), status: 'voting' };
-    this.sys(`${p.name} proposes a trade-in: give up ${labels.join(' and ')} for a brand-new ${'★'.repeat(tier)} photo from the host. Vote yes or no on the photo board.`, 'main', 'event');
+    const worth = this.tradeWorth(uniq, tier);
+    this.trade = { id: uid('t'), round: this.round, by: p.id, photoIds: uniq, labels, tier, votes: new Map([[p.id, true]]), worth, status: 'voting' };
+    this.sys(`${p.name} proposes a trade-in: give up ${labels.join(' and ')} for a brand-new ${'★'.repeat(tier)} photo from the host, worth ${plural(worth, 'point')}. Vote yes or no on the photo board.`, 'main', 'event');
     this.checkTrade();
     this.onTrade();
     return null;
@@ -753,6 +759,15 @@ export class Game {
     t.votes.set(p.id, !!yes);
     this.checkTrade();
     return null;
+  }
+  /**
+   * What a trade-in's new photo is worth: every point the party gives up (piece bonuses included), plus the new
+   * tier's points (TRADE_BONUS). So a trade always leaves the guest board ahead.
+   */
+  tradeWorth(photoIds: string[], tier: number) {
+    const rooms = this.rooms.filter((r) => r.photos.some((ph) => photoIds.includes(ph.id)));
+    const given = rooms.reduce((a, r) => a + this.points(r), 0) + this.pieceGroups().filter((g) => g.every((r) => rooms.includes(r))).reduce((a, g) => a + this.bonus(g), 0);
+    return Math.max(this.floorPoints(tier), given + Math.ceil(this.floorPoints(tier) * TRADE_BONUS));
   }
   tradeNeed() {
     return Math.floor(this.party.length / 2) + 1;
@@ -779,6 +794,7 @@ export class Game {
     const t = this.trade!;
     t.status = 'waiting';
     t.passedAt = Date.now();
+    t.worth = this.tradeWorth(t.photoIds, t.tier); // the board as it stands now
     for (const id of t.photoIds)
       for (const r of this.rooms.filter((x) => x.photos.some((q) => q.id === id))) {
         r.holder = 'traded';
@@ -806,6 +822,7 @@ export class Game {
       decoy: { kind: 'fake', tier: t.tier, variant: 0 },
       teaserX: 0.5,
       tradeIn: true,
+      worth: t.worth,
     };
     this.rooms.push(nr);
     t.roomId = nr.id;
@@ -867,6 +884,7 @@ export class Game {
       photoIds: t.photoIds,
       labels: t.labels,
       tier: t.tier,
+      worth: t.worth,
       yes: party.filter((q) => t.votes.get(q.id) === true).map((q) => q.name),
       no: party.filter((q) => t.votes.get(q.id) === false).map((q) => q.name),
       need: this.tradeNeed(),
@@ -916,6 +934,7 @@ export class Game {
       reward: null,
       turnedToday: null,
       banned: false,
+      removed: false,
       imgKey: uid('k'),
       device: who.device ?? null,
       ip: who.ip ?? null,
@@ -1449,7 +1468,7 @@ export class Game {
         continue;
       }
       if (g.kind === 'lift') {
-        if (r.holder !== 'wall' || p.picks < LIFT_PICKS) continue;
+        if (r.holder !== 'wall' || r.tradeIn || p.picks < LIFT_PICKS) continue;
         p.picks -= LIFT_PICKS;
         this.logKeys(p, Array(LIFT_PICKS).fill('Lockpick'), false, `lockpicks used on the ${r.name} frame`);
         r.holder = 'stash';
@@ -1762,6 +1781,12 @@ export class Game {
     if (this.phase === 'lobby' || this.phase === 'ended' || this.round < 1) return;
     const greedies = this.players.filter((p) => isGreedy(p.role));
     if (!greedies.length || !greedies.every((p) => p.out)) return;
+    if (greedies.some((p) => p.removed)) {
+      // a removal is not a catch: no victory lap and no automatic win, the boards are simply counted
+      this.sys('With a player removed there is nobody left to catch, so the party ends here and the boards are counted.', 'main', 'event');
+      this.finish();
+      return;
+    }
     this.sys(this.lite() ? 'Every Lockpicker has been shown out!' : 'Every Greedy has been shown out!');
     if (this.lite()) this.victoryLap();
     this.finish();
@@ -1784,7 +1809,8 @@ export class Game {
     if (opened.length) this.sys(`Victory lap! With the Lockpickers gone, the last doors swing open: ${opened.join(', ')}. Every photo is on the board.`, 'main', 'event');
   }
 
-  showOut(p: Player) {
+  /** quiet: the host or party leader removed them. Nobody learns their role, and it is not the party's catch or mistake. */
+  showOut(p: Player, quiet = false) {
     p.out = true;
     const returned: string[] = [];
     for (const r of this.rooms) {
@@ -1794,17 +1820,20 @@ export class Game {
         returned.push(r.name);
       }
     }
-    if (isGreedy(p.role) && this.players.filter((q) => isGreedy(q.role)).every((q) => q.out)) {
+    if (!quiet && isGreedy(p.role) && this.players.filter((q) => isGreedy(q.role)).every((q) => q.out)) {
       for (const r of this.rooms.filter((x) => x.holder === 'stash')) {
         this.hangOnWall(r);
         returned.push(r.name);
       }
     }
     if (this.lite() && returned.length) for (const g of this.pieceGroups()) if (g.some((r) => returned.includes(r.name))) this.announceComplete(g);
-    this.sys(
-      `The party shows ${p.name} out of the front door. They were the ${ROLES[p.role!].name}.${returned.length ? ` Their pockets are emptied, and these go back on the guest board: ${returned.join(', ')}.` : ''} They move to the front porch.`,
-    );
-    if (this.lite() && !isGreedy(p.role) && !p.banned) this.wrongShowOut(); // a host's removal is not the party's mistake
+    const back = returned.length ? ` Their pockets are emptied, and these go back on the guest board: ${returned.join(', ')}.` : '';
+    if (quiet) {
+      if (back) this.sys(`${p.name} has left the party.${back}`);
+      return;
+    }
+    this.sys(`The party shows ${p.name} out of the front door. They were the ${ROLES[p.role!].name}.${back} They move to the front porch.`);
+    if (this.lite() && !isGreedy(p.role)) this.wrongShowOut();
   }
 
   /**
@@ -1839,14 +1868,14 @@ export class Game {
     const inside = this.party.filter((q) => !q.out);
     const g = inside.filter((q) => isGreedy(q.role)).length;
     if (!g) return false;
-    const wrong = this.players.filter((q) => q.out && !q.banned && !isGreedy(q.role)).length;
+    const wrong = this.players.filter((q) => q.out && !q.removed && !isGreedy(q.role)).length;
     const lps = this.players.filter((q) => isGreedy(q.role)).length;
     return wrong >= lps + 1 || g >= inside.length - g;
   }
   /** Lite: how many more innocent guests the party can show out before the Lockpickers win. */
   wrongLeft() {
     const lps = this.players.filter((q) => isGreedy(q.role)).length;
-    const wrong = this.players.filter((q) => q.out && !q.banned && !isGreedy(q.role)).length;
+    const wrong = this.players.filter((q) => q.out && !q.removed && !isGreedy(q.role)).length;
     return Math.max(0, lps + 1 - wrong);
   }
 
@@ -1878,7 +1907,7 @@ export class Game {
     const pps = this.players.filter((p) => isGreedy(p.role));
     if (this.lite()) {
       const m = this.masterRoom();
-      if (pps.length && pps.every((p) => p.out)) {
+      if (pps.length && pps.every((p) => p.out && !p.removed)) {
         winners.push('Guests');
         lines.push('Every Lockpicker was shown out, so the Guests win.');
       } else if (this.greediesHaveParity()) {
@@ -1891,7 +1920,7 @@ export class Game {
         winners.push('Greedies');
         lines.push(`The guest board (${wall} points) needed ${LITE_GUEST_FACTOR === 2 ? 'twice' : `${LITE_GUEST_FACTOR} times`} the Greedy board (${stash}). The Lockpickers win.`);
       }
-    } else if (pps.length && pps.every((p) => p.out)) {
+    } else if (pps.length && pps.every((p) => p.out && !p.removed)) {
       winners.push('Guests');
       lines.push('Every Greedy was shown out, so the Guests win.');
     } else if (wall > 2 * stash) {
@@ -2021,6 +2050,7 @@ export class Game {
           const r = this.room(g.roomId);
           if (!r) return 'No such room.';
           if (g.kind === 'lift' && r.holder !== 'wall') return 'That photo is not on the board.';
+          if (g.kind === 'lift' && r.tradeIn) return 'A trade-in photo is pinned to the board. It can\'t be lifted.';
           if (g.kind === 'pick' && (r.status !== 'locked')) return 'That lock is too good to pick.';
         }
         if (g.kind === 'jail') {
@@ -2219,9 +2249,18 @@ export class Game {
         // share one, and a kick must not lock them all out.
         p.banned = true;
         if (p.device) this.bannedIds.add(`d:${p.device}`);
-        if (this.phase === 'lobby') this.players = this.players.filter((x) => x !== p);
-        else {
-          if (!p.out) this.showOut(p);
+        // before roles are dealt there is nothing to undo: the seat simply goes
+        if (this.phase === 'lobby' || this.phase === 'volunteer') {
+          this.players = this.players.filter((x) => x !== p);
+          if (this.phase === 'volunteer') {
+            this.sys(`${p.name} was removed by ${by}.`);
+            this.checkAllReady();
+          }
+        } else {
+          if (!p.out) {
+            p.removed = true;
+            this.showOut(p, true);
+          }
           for (const [k, row] of this.viewLog) if (row.playerId === p.id && row.openedAt !== null) this.viewLog.set(k, { ...row, openedAt: null });
           this.sys(`${p.name} was removed by ${by}.`);
           this.checkGreediesGone();
