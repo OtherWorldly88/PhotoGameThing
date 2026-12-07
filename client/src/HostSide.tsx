@@ -196,6 +196,7 @@ export function LiveView({ view }: { view: GameView }) {
                 <th>Player</th>
                 <th>Photo</th>
                 <th>Opens</th>
+                <th title="Full-size copies the server sent to this player. Counted on the server, so it can't be skipped.">Sent</th>
                 <th>Time</th>
               </tr>
             </thead>
@@ -207,6 +208,9 @@ export function LiveView({ view }: { view: GameView }) {
                     <td>{playerName(view, v.playerId)}</td>
                     <td>{photoById(view, v.photoId)?.label ?? 'pulled photo'}</td>
                     <td>{v.opens}</td>
+                    <td className={v.served > 0 && v.opens === 0 ? 'bad' : ''} title={v.served > 0 && v.opens === 0 ? 'The full photo was fetched without opening the viewer' : undefined}>
+                      {v.served}
+                    </td>
                     <td>
                       {fmt(v.ms)}
                       {v.open ? ' · now' : ''}
@@ -216,6 +220,7 @@ export function LiveView({ view }: { view: GameView }) {
             </tbody>
           </table>
           {!h.viewLog.length && <p className="muted small">No photo opened yet.</p>}
+          <p className="muted small">Opens and time come from the player's browser. Sent is counted by the server each time it hands over a full-size photo; board thumbnails are small copies and don't count.</p>
         </Panel>
         <Panel title="Possible save attempts">
           {h.saveAttempts.length ? (

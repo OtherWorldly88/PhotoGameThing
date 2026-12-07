@@ -107,7 +107,7 @@ export function PhotoCard({
           onSave?.('drag');
         }}
       >
-        <img src={photo.src} alt={`${photo.tierName} ${photo.label}`} draggable={false} loading="lazy" />
+        <img src={big ? photo.src : `${photo.src}&s=1`} alt={`${photo.tierName} ${photo.label}`} draggable={false} loading="lazy" />
         {photo.pieces && photo.pieces.shown.length < photo.pieces.of && photo.label && (
           <span className="piece-tag">
             {photo.pieces.shown.length} of {photo.pieces.of} pieces

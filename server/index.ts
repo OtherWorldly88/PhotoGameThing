@@ -81,7 +81,7 @@ const http = createServer(async (req, res) => {
         res.writeHead(429).end();
         return;
       }
-      const out = games.get(code)?.image(key, kind, id, url.searchParams.get('dl') === '1');
+      const out = games.get(code)?.image(key, kind, id, url.searchParams.get('dl') === '1', url.searchParams.get('s') === '1');
       if (!out) {
         res.writeHead(404, { 'Content-Type': 'text/plain' }).end('Not yours to see.');
         return;
@@ -290,11 +290,18 @@ io.on('connection', (socket) => {
       const s = seatFor(socket);
       if (!s) return socket.emit('err', 'Join a party first.');
       const { seat, player } = s;
-      // the leader of a guest-led party does the homeowner's setup in the lobby
-      const asLeader = !!player && seat.game.leaderId === player.id && seat.game.phase === 'lobby' && LEADER_MSGS.has(m.t) && !(m.t === 'kick' && m.playerId === player.id);
+      // the leader of a guest-led party does the homeowner's setup in the lobby. A bot homeowner can't moderate, so the
+      // leader can also remove a player at any time and pull a photo they can see (never one behind a locked door).
+      const leads = !!player && seat.game.leaderId === player.id && !player.banned;
+      const pullable = () => {
+        const r = m.t === 'pull' ? seat.game.room(String(m.roomId)) : undefined;
+        return !!r && r.status !== 'locked' && seat.game.roomVisibleTo(r, player!);
+      };
+      const asLeader =
+        leads && (m.t === 'kick' ? m.playerId !== player!.id : m.t === 'pull' ? pullable() : seat.game.phase === 'lobby' && LEADER_MSGS.has(m.t));
       const err =
         seat.kind === 'host' || asLeader
-          ? seat.game.act({ kind: 'host' }, m)
+          ? seat.game.act({ kind: 'host' }, m, asLeader ? 'the party leader' : 'the host')
           : player
             ? seat.game.act({ kind: 'player', p: player }, m)
             : 'You are not at this party.';

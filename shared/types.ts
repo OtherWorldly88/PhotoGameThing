@@ -448,6 +448,8 @@ export interface ViewLogRow {
   opens: number;
   ms: number;
   open: boolean;
+  served: number; // full-size copies the server sent to this player (counted on the server)
+  servedAt: number | null;
 }
 
 export interface SaveAttempt {

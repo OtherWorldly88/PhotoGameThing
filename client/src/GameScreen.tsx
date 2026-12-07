@@ -18,7 +18,7 @@ import { GoalBar, MorningSteps, RevealOverlay } from './Lite.tsx';
 import { HostTradeAsk, PauseVote, PausedBanner } from './Trade.tsx';
 
 type Tab = 'house' | 'living' | 'live';
-type Pop = 'notes' | 'give' | null;
+type Pop = 'notes' | 'give' | 'manage' | null;
 
 export function GameScreen({ view }: { view: GameView }) {
   const isHost = view.you === 'host';
@@ -115,6 +115,11 @@ export function GameScreen({ view }: { view: GameView }) {
           </>
         )}
         {isHost && <span className="muted small">You're the homeowner</span>}
+        {me && me.id === view.leaderId && view.phase !== 'ended' && (
+          <button className="btn tiny" title="You started this party, so you can remove a player" onClick={() => setPop('manage')}>
+            Manage party
+          </button>
+        )}
         <PauseVote view={view} />
         {me && (
           <button className="btn tiny ghost" title="Pop-up tips about what to do each phase" onClick={() => toggleTips(!tips)}>
@@ -181,6 +186,7 @@ export function GameScreen({ view }: { view: GameView }) {
       {pop && me && (
         <Modal onClose={() => setPop(null)}>
           {pop === 'notes' && <Notebook view={view} />}
+          {pop === 'manage' && <ManageParty view={view} />}
           {pop === 'give' && <GiveKey view={view} onDone={() => setPop(null)} />}
         </Modal>
       )}
@@ -204,6 +210,28 @@ export function GameScreen({ view }: { view: GameView }) {
       {showReveal && <RevealOverlay view={view} muted={muted} onClose={() => markSeen({ reveal: view.reveal!.id })} />}
       {view.phase === 'ended' && <EndScreen view={view} />}
       {isHost && view.phase !== 'ended' && <HostTradeAsk view={view} />}
+    </div>
+  );
+}
+
+/** A guest-led party has a bot homeowner, so the guest who started it can remove a player and pull a photo. */
+function ManageParty({ view }: { view: GameView }) {
+  const others = view.players.filter((p) => p.id !== view.me?.id && !p.isBot);
+  return (
+    <div>
+      <h3>Manage party</h3>
+      <p className="muted small">You started this party, so you keep it friendly. Removing a player closes their seat for good and they can't see any photo. To take a photo away from everyone, open it from its door and press "Pull these photos for everyone".</p>
+      {others.map((p) => (
+        <div key={p.id} className="row" style={{ justifyContent: 'space-between', margin: '6px 0' }}>
+          <span>
+            <b>{p.name}</b> {p.out && <span className="muted small">on the porch</span>} {!p.connected && <span className="muted small">not connected</span>}
+          </span>
+          <button className="btn tiny danger" onClick={() => confirm(`Remove ${p.name} from the party? This can't be undone.`) && send({ t: 'kick', playerId: p.id })}>
+            Remove
+          </button>
+        </div>
+      ))}
+      {!others.length && <p className="muted">No other people are at this party, only bots.</p>}
     </div>
   );
 }
