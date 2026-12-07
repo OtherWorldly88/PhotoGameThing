@@ -10,7 +10,7 @@ export const isLite = (view: GameView) => view.mode === 'lite';
 
 export const LITE_HOWTO: Record<string, string[]> = {
   guest: [
-    'Night: tap a door and peek through the keyhole. You learn whether anything is inside (each floor has one empty door) and see one of its picky keyholes; others may see a different one. Or stay by the photo board for a key. Everyone also wins a little prize.',
+    'Night: tap a door and peek through the keyhole. You learn whether anything is inside (every floor has an empty door or two) and see one of its picky keyholes; others may see a different one. Or stay by the photo board for a key. Everyone also wins a little prize.',
     'Morning: tap the door you peeked at and tell the table what you saw (true or not). Every door card lists who said what. Then vote for the door of the day.',
     'Day: turn one key in that door, or hold your keys (you find an extra one tonight). Everyone sees who turned which key, and who held.',
     'Keyholes stay turned. On floors 4 and 5 the photo is cut in half behind two doors: find both halves for double points.',

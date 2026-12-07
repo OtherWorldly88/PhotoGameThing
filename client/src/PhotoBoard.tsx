@@ -3,7 +3,7 @@ import type { GameView, PhotoView, RoomView } from '../../shared/types.ts';
 import { AvatarImg, PhotoCard } from './ui.tsx';
 import { TradeCard } from './Trade.tsx';
 
-type Item = { photo?: PhotoView; room: RoomView; gone?: 'Lifted!' | 'Pulled'; mine?: boolean };
+type Item = { photo?: PhotoView; room: RoomView; gone?: 'Lifted!' | 'Pulled'; mine?: boolean; stolen?: boolean };
 
 /** The photo board: always on screen. Tap a thumbnail to open the full photo. The host sees who is looking at each one, live. */
 export function PhotoBoard({ view, onPhoto, openId, onFold }: { view: GameView; onPhoto: (id: string) => void; openId: string | null; onFold?: () => void }) {
@@ -18,6 +18,12 @@ export function PhotoBoard({ view, onPhoto, openId, onFold }: { view: GameView; 
   }
   const privateIds = new Set([...(view.me?.stash?.roomIds ?? []), ...(view.me?.collection ?? [])]);
   for (const r of view.rooms) if (privateIds.has(r.id)) for (const ph of r.photos ?? []) if (!items.some((x) => x.photo?.id === ph.id)) items.push({ photo: ph, room: r, mine: true });
+  // the host also sees the Greedy board: photos the Greedies stole or lifted, with their comments and who is looking
+  if (isHost)
+    for (const r of view.rooms)
+      if ((r.where === 'greedy' || r.where === 'lifted') && r.photos?.length)
+        for (const ph of r.photos) if (!items.some((x) => x.photo?.id === ph.id)) items.push({ photo: ph, room: r, stolen: true });
+  const stolenCount = items.filter((x) => x.stolen).length;
 
   // who has which photo open right now (host only)
   const watchers = new Map<string, { id: string; zoom: boolean }[]>();
@@ -36,6 +42,7 @@ export function PhotoBoard({ view, onPhoto, openId, onFold }: { view: GameView; 
       <div className="board-head">
         <b>Photo board</b>
         <span className="board-pts">{view.wallPoints} pts</span>
+        {isHost && stolenCount > 0 && <span className="board-stolen" title="Photos on the Greedy board. Only the Greedies and you can open them.">🕵 {stolenCount} stolen</span>}
         {isHost && <span className={`board-live ${lookingNow ? 'on' : ''}`}>{lookingNow ? `Looking now: ${lookers}` : 'Nobody is looking at a photo'}</span>}
         {onFold && (
           <button className="chat-min board-min" onClick={onFold} aria-label="Fold the photo board" title="Fold the photo board">
@@ -57,13 +64,13 @@ export function PhotoBoard({ view, onPhoto, openId, onFold }: { view: GameView; 
           return (
             <button
               key={it.photo.id}
-              className={`board-thumb ${it.mine ? 'mine' : ''} ${openId === it.photo.id ? 'open' : ''}`}
+              className={`board-thumb ${it.mine ? 'mine' : ''} ${it.stolen ? 'stolen' : ''} ${openId === it.photo.id ? 'open' : ''}`}
               style={{ animationDelay: `${Math.min(i, 8) * 40}ms` }}
               onClick={() => onPhoto(it.photo!.id)}
-              title={`${it.room.name} · ${it.photo.tierName}`}
+              title={`${it.stolen ? 'On the Greedy board (only the Greedies and you see it) · ' : ''}${it.room.name} · ${it.photo.tierName}`}
             >
               <PhotoCard photo={it.photo} />
-              <i>{it.mine ? 'Yours' : it.room.name}</i>
+              <i>{it.mine ? 'Yours' : it.stolen ? `🕵 ${it.room.name}` : it.room.name}</i>
               {(() => {
                 const n = view.comments.filter((c) => c.photoId === it.photo!.id);
                 return n.length ? <span className={`comment-count ${n.some((c) => c.favourite) ? 'fav' : ''}`}>💬 {n.length}</span> : null;
