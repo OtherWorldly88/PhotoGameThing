@@ -273,6 +273,19 @@ function HostSetup({ view, full }: { view: GameView; full: boolean }) {
             </button>
           ))}
         </div>
+        {s.mode === 'lite' && (
+          <>
+            <div className="field">Keys each player may turn a day</div>
+            <div className="seg">
+              {[1, 2, 3].map((k) => (
+                <button key={k} className={`btn small ${(s.keysPerDay ?? 1) === k ? 'on' : ''}`} onClick={() => send({ t: 'settings', settings: { keysPerDay: k } })}>
+                  {k === 1 ? '1 key (standard)' : `Up to ${k} keys`}
+                </button>
+              ))}
+            </div>
+            <p className="muted small">More keys a day opens doors faster. Good for small parties or a shorter game.</p>
+          </>
+        )}
         <p className="muted small">House events, whispers and the large-party roles come in a later version.</p>
       </Panel>
       )}

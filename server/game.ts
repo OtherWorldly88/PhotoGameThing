@@ -510,7 +510,9 @@ export class Game {
     if (this.lite()) {
       // locks grow steeply with the tier: about half the party's keys on the ground floor, two days' worth at the top
       const h = Math.max(2, n - rolesFor(n, 'lite').greedy.length);
-      this.lockSizes = LITE_LOCK_SHARE.map((x, i) => Math.max(i === 5 ? 3 : 2, Math.round(h * x)));
+      // a small party has few keys a day and little slack for a wrong one, so its locks are eased further
+      const ease = h <= 4 ? 0.7 : h === 5 ? 0.8 : h === 6 ? 0.9 : 1;
+      this.lockSizes = LITE_LOCK_SHARE.map((x, i) => Math.max(i === 5 ? 3 : 2, Math.round(h * x * ease)));
       return;
     }
     const honest = Math.max(2, n - rolesFor(n).greedy.length);
@@ -549,6 +551,10 @@ export class Game {
       return `Inside the ${r.name} there's a note: "The ${t.name} lock takes ${count ? plural(count, shape) : `no ${shape}s`}."`;
     }
     return null;
+  }
+  /** The main chat is quiet at night, except on the first night, when new players need to be able to ask. */
+  chatOpen() {
+    return this.isDay() || this.phase === 'lobby' || this.phase === 'ended' || (this.phase === 'night' && this.round === 1);
   }
   isDay() {
     return ['morning', 'talk', 'pick', 'bowl', 'plan'].includes(this.phase);
@@ -991,6 +997,7 @@ export class Game {
     if (this.phase !== 'lobby') return;
     if (s.tiers && s.tiers.length === 6) this.settings.tiers = s.tiers.map((t, i) => t.slice(0, 24) || this.settings.tiers[i]);
     if (s.speed) this.settings.speed = s.speed;
+    if (typeof s.keysPerDay === 'number') this.settings.keysPerDay = Math.max(1, Math.min(3, Math.round(s.keysPerDay)));
     if (typeof s.rating === 'string') this.settings.rating = s.rating.slice(0, 80);
     if ((s.mode === 'lite' || s.mode === 'advanced') && s.mode !== this.settings.mode) {
       this.settings.mode = s.mode;
@@ -1166,7 +1173,7 @@ export class Game {
         p.power = null;
         p.gact = null;
       }
-      this.sys(!this.lite() && this.round >= this.maxRounds() ? 'The last night falls. The main chat goes quiet.' : `Night ${this.round} falls. The main chat goes quiet.`);
+      this.sys(!this.lite() && this.round >= this.maxRounds() ? 'The last night falls. The main chat goes quiet.' : this.round === 1 ? 'Night 1 falls. The main chat stays open tonight, so ask if you are not sure what to do. From night 2 it goes quiet.' : `Night ${this.round} falls. The main chat goes quiet.`);
     }
     if (phase === 'talk') {
       for (const p of this.players) p.partingLeft = PARTING_LINES_PER_DAY;
@@ -1226,7 +1233,7 @@ export class Game {
           if (this.masterOpen()) {
             this.sys('The master bedroom is open! The party is over: time to count the photos.');
             this.finish();
-          } else if (this.round >= LITE_ROUNDS || !this.rooms.some((r) => r.status === 'locked' && r.photos.length && r.holder !== 'pulled')) this.finish();
+          } else if (!this.rooms.some((r) => r.status === 'locked' && r.photos.length && r.holder !== 'pulled')) this.finish();
           else this.beginPhase('plan');
           break;
         }
@@ -1546,7 +1553,7 @@ export class Game {
         r.takenBy.push(p.id);
         r.lockRevealed = true;
         this.note(p, `You picked the last keyhole of the ${r.name}! ${plural(r.photos.length, 'photo')} went into your stash.`, 'good', r.id);
-        items.push({ kind: 'letIn', roomId: r.id, text: `The ${r.name} door stands open and the room is bare! A Lockpicker turned the last keyhole in the night.` });
+        items.push({ kind: 'letIn', roomId: r.id, text: `A photo was stolen! The ${r.name} door stands open: a Lockpicker turned the last keyhole in the night and took what was inside.` });
         this.pushFeed('steal', r.id, `Stolen! The ${r.name} was picked open in the night.`);
       } else {
         this.note(p, `You picked ${plural(n, 'keyhole')} of the ${r.name} lock. ${this.holesLeft(r)} left.`, 'info', r.id);
@@ -1592,16 +1599,21 @@ export class Game {
   private turnKey(p: Player, roomId: string, shape: Shape): string | null {
     if (!this.lite()) return 'Not in this game.';
     if (this.phase !== 'pick' || p.out) return 'Keys are turned during the day, at the door of the day.';
-    if (p.turnedToday) return p.turnedToday === 'hold' ? 'You chose to hold your keys today.' : 'You already turned your key today.';
+    const mine = this.bowl.contributions.get(p.id) ?? [];
+    const max = this.settings.keysPerDay ?? 1;
+    if (p.turnedToday === 'hold') return 'You chose to hold your keys today.';
+    if (mine.length >= max) return max === 1 ? 'You already turned your key today.' : `You already turned ${max} keys today.`;
+    if (p.ready && mine.length) return 'You already said you were done.';
     if (roomId !== this.bowl.roomId) return 'Today everyone turns their key at the door of the day.';
     const r = this.room(roomId);
     if (!r || r.status !== 'locked') return 'That door is already open.';
     if (!SHAPES.includes(shape) || !p.hand.includes(shape)) return "You don't hold that key.";
     // the key goes into the lock out of sight; the reveal shows who turned what
     this.takeKeys(p.hand, [shape]);
-    this.bowl.contributions.set(p.id, [shape]);
+    this.bowl.contributions.set(p.id, [...mine, shape]);
     p.turnedToday = r.id;
-    p.ready = true;
+    // with several keys a day the player stays in until they are out of turns or keys, or press Done
+    p.ready = mine.length + 1 >= max || !p.hand.length;
     this.checkAllReady();
     this.changed();
     return null;
@@ -1646,7 +1658,7 @@ export class Game {
       return;
     }
     const startDone = r.holes.filter((h) => h.done).length;
-    const keys = [...this.bowl.contributions.entries()].map(([pid, ks]) => ({ pid, k: ks[0] }));
+    const keys = [...this.bowl.contributions.entries()].flatMap(([pid, ks]) => ks.map((k) => ({ pid, k })));
     const pickyFor = (k: Shape) => r.holes.some((h) => !h.done && h.shape === k);
     keys.sort((a, b) => Number(pickyFor(b.k)) - Number(pickyFor(a.k)) || Math.random() - 0.5);
     const steps: RevealView['steps'] = [];
@@ -1666,7 +1678,7 @@ export class Game {
     const nobody = this.party.filter((p) => !this.bowl.contributions.has(p.id) && p.turnedToday !== 'hold').map((p) => p.name);
     this.justCompleted = null;
     if (opened) this.liteOpen(r, `${plural(keys.length, 'key')} turned!`);
-    this.reveal = { id: uid('rv'), round: this.round, roomId: r.id, total: r.holes.length, startDone, steps, opened, nobody, held, empty: opened && !r.photos.length, completed: !!this.justCompleted && r.photos[0]?.id === this.justCompleted };
+    this.reveal = { id: uid('rv'), round: this.round, roomId: r.id, total: r.holes.length, startDone, steps, opened, nobody, held, empty: opened && !r.photos.length, gag: opened && !r.photos.length ? r.gag : undefined, completed: !!this.justCompleted && r.photos[0]?.id === this.justCompleted };
     if (!opened) {
       const left = this.holesLeft(r);
       const pickyLeft = r.holes.filter((h) => !h.done && h.shape).length;
@@ -1734,7 +1746,7 @@ export class Game {
             this.logKeys(p, ks, true, `back from the ${r.name} lock`);
           }
         }
-        items.push({ kind: 'letIn', roomId: rid, text: `Let themselves in! The ${r.name} door stands open and the room is bare. Someone opened it in the night. Everyone got their keys back. The lock was ${lockText(r.lock)}.` });
+        items.push({ kind: 'letIn', roomId: rid, text: `A photo was stolen! The ${r.name} door already stands open: a Greedy let themselves in during the night and took what was inside. Everyone got their keys back. The lock was ${lockText(r.lock)}.` });
       } else if (r.status !== 'locked') {
         items.push({ kind: 'info', roomId: rid, text: `The ${r.name} was already open.` });
         this.returnKeys(r, contributors, true);
@@ -1788,7 +1800,7 @@ export class Game {
     for (const id of this.letInTonight) {
       if (id === rid) continue;
       const r = this.room(id)!;
-      items.push({ kind: 'letIn', roomId: id, text: `The ${r.name} door stands open and the room is bare. Someone let themselves in during the night. The lock was ${lockText(r.lock)}.` });
+      items.push({ kind: 'letIn', roomId: id, text: `A photo was stolen! The ${r.name} door stands open: a Greedy let themselves in during the night and took what was inside. The lock was ${lockText(r.lock)}.` });
     }
     this.liftedTonight = [];
     this.letInTonight.clear();
@@ -2162,13 +2174,13 @@ export class Game {
         if (!text) return null;
         if (m.channel === 'main') {
           if (p.out) {
-            if (!this.isDay()) return 'The main chat is quiet at night.';
+            if (!this.isDay() && !this.chatOpen()) return 'The main chat is quiet at night.';
             if (p.partingLeft <= 0) return 'You have used your parting line for today.';
             p.partingLeft--;
             this.pushChat({ id: uid('m'), channel: 'main', from: p.id, fromName: p.name, text, ts: Date.now(), kind: 'parting' });
             break;
           }
-          if (!this.isDay() && ph !== 'lobby' && ph !== 'ended') return 'The main chat goes quiet at night.';
+          if (!this.chatOpen()) return 'The main chat goes quiet at night.';
         } else if (m.channel === 'side') {
           if (!isGreedy(p.role) || p.out) return 'Only Greedies see the Greedy Chat.';
         } else if (m.channel === 'porch') {
@@ -2413,7 +2425,7 @@ export class Game {
       case 'chat': {
         const text = m.text.trim().slice(0, 400);
         if (!text || m.channel !== 'main') return null;
-        if (!this.isDay() && this.phase !== 'lobby' && this.phase !== 'ended') return 'The main chat is quiet at night.';
+        if (!this.chatOpen()) return 'The main chat is quiet at night.';
         this.pushChat({ id: uid('m'), channel: 'main', from: 'host', fromName: this.hostName, text, ts: Date.now() });
         this.changed();
         return null;
@@ -2637,6 +2649,7 @@ export class Game {
             collect: me.collect,
             volunteered: me.volunteered,
             pickVote: me.pickVote,
+            keysTurned: this.bowl.contributions.get(me.id)?.length ?? 0,
             doorVote: me.doorVote,
             partingLeft: me.partingLeft,
             out: me.out,

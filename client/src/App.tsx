@@ -7,7 +7,7 @@ import { Volunteer } from './Volunteer.tsx';
 import { FloatingChat } from './Chat.tsx';
 
 export function App() {
-  const { view, error, kicked, clearError } = useGame();
+  const { view, error, kicked, lost, clearError } = useGame();
 
   useEffect(() => {
     if (!error) return;
@@ -17,7 +17,7 @@ export function App() {
 
   let screen;
   let inGame = false;
-  if (!view) screen = getSeat() ? <div className="loading">Knocking on the door…</div> : <Landing kicked={kicked} />;
+  if (!view) screen = getSeat() ? <div className="loading">Knocking on the door…</div> : <Landing kicked={kicked} lost={lost} />;
   else if (view.phase === 'lobby') screen = <Lobby view={view} />;
   else if (view.phase === 'volunteer' && view.you === 'player') screen = <Volunteer view={view} />;
   else {

@@ -35,7 +35,7 @@ export function PhotoBoard({ view, onPhoto, openId, onFold }: { view: GameView; 
   }
   const lookingNow = [...watchers.values()].reduce((a, l) => a + l.length, 0);
   const photoRoom = (id: string) => view.rooms.find((r) => r.photos?.some((p) => p.id === id))?.name ?? 'a photo';
-  const lookers = [...watchers.entries()].map(([id, l]) => `${l.map((x) => view.players.find((p) => p.id === x.id)?.name).join(', ')} → ${photoRoom(id)}`).join(' · ');
+  const lookers = [...watchers.entries()].map(([id, l]) => `${l.map((x) => view.players.find((p) => p.id === x.id)?.name).join(', ')} → ${photoRoom(id)}${items.some((x) => x.stolen && x.photo?.id === id) ? ' (Greedy board)' : ''}`).join(' · ');
 
   return (
     <section className="photo-board" aria-label="Photo board">

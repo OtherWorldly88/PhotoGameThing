@@ -1,6 +1,6 @@
 // Lite mode pieces: lock meters, blurred teasers, door toasts, the nightly prize and the party goal.
 import { useEffect, useRef, useState } from 'react';
-import { LITE_BLURBS, LITE_GUEST_FACTOR, SHAPES, type FeedItem, type GameView, type RoomView, type Shape } from '../../shared/types.ts';
+import { GAGS, LITE_BLURBS, LITE_GUEST_FACTOR, SHAPES, type FeedItem, type GameView, type RoomView, type Shape } from '../../shared/types.ts';
 import { ReadyButton } from './PlayerSide.tsx';
 import { send } from './net.ts';
 import { KeyIcon, Modal, PhotoCard, art, boing, roomPlaceName, sfx } from './ui.tsx';
@@ -84,20 +84,28 @@ export function TurnKey({ view, r }: { view: GameView; r: RoomView }) {
   if (!me || me.out || view.phase !== 'pick' || r.status !== 'locked' || !r.holes) return null;
   if (view.bowl.roomId !== r.id) return <p className="muted small">Today everyone turns their key at the {roomPlaceName(view, view.bowl.roomId ?? '')}.</p>;
   if (view.turned[me.id] === 'hold') return <p className="small">You're holding your keys today. You'll find an extra one tonight.</p>;
-  if (view.turned[me.id]) return <p className="good small">Your key is in the lock. The keys are revealed when everyone is done.</p>;
+  const max = view.settings.keysPerDay ?? 1;
+  const more = !!view.turned[me.id] && me.keysTurned < max && me.hand.length > 0 && !view.players.find((p) => p.id === me.id)?.ready;
+  if (view.turned[me.id] && !more) return <p className="good small">{me.keysTurned > 1 ? `Your ${me.keysTurned} keys are` : 'Your key is'} in the lock. The keys are revealed when everyone is done.</p>;
   const shapes = [...new Set(me.hand)] as Shape[];
   return (
     <div className="room-actions">
-      <h4>Turn one key in the door of the day</h4>
+      <h4>{more ? `Key ${me.keysTurned} of ${max} is in. Turn another?` : max > 1 ? `Turn up to ${max} keys in the door of the day` : 'Turn one key in the door of the day'}</h4>
       <div className="row wrap">
         {shapes.map((s) => (
           <button key={s} className="btn key-btn" onClick={() => send({ t: 'turnKey', roomId: r.id, shape: s })}>
             <KeyIcon shape={s} size={30} /> {s}
           </button>
         ))}
-        <button className="btn key-btn hold" onClick={() => send({ t: 'holdKey' })} title="Keep your keys today. You find an extra key tonight.">
-          ✋ Hold my keys
-        </button>
+        {more ? (
+          <button className="btn key-btn hold" onClick={() => send({ t: 'ready' })}>
+            ✓ Done
+          </button>
+        ) : (
+          <button className="btn key-btn hold" onClick={() => send({ t: 'holdKey' })} title="Keep your keys today. You find an extra key tonight.">
+            ✋ Hold my keys
+          </button>
+        )}
         {!shapes.length && <span className="muted">Your pockets are empty, so holding is all you can do.</span>}
       </div>
       <p className="muted small">When everyone has chosen, the keys are revealed one by one, with who turned each. Keys that turn stay in the lock for good; a key that fits nowhere comes back to you. Holding saves your keys and finds you an extra one tonight, but everyone sees you held.</p>
@@ -333,7 +341,7 @@ function Said({ view, r }: { view: GameView; r: RoomView }) {
 }
 
 /** Tell the table what you saw at a door. It goes in the chat and on the door's card, so it can be checked later. */
-function TellTable({ view, r }: { view: GameView; r: RoomView }) {
+export function TellTable({ view, r }: { view: GameView; r: RoomView }) {
   const [shape, setShape] = useState<Shape | null>(null);
   const mine = view.me?.notebook.some((n) => n.roomId === r.id && n.text.startsWith('You peeked'));
   return (
@@ -446,6 +454,7 @@ export function RevealOverlay({ view, muted, onClose }: { view: GameView; muted:
       <div className={`morning-stage ${finished ? (rv.opened ? 'opened' : 'stuck') : 'suspense'}`}>
         {finished && rv.opened && <div className="burst" />}
         <img className="morning-door" src={art(finished && rv.opened ? 'door_open' : 'door_closed')} alt="" />
+        {finished && rv.gag && <img className="gag-pop" src={art(`gag_${rv.gag}`)} alt="" />}
       </div>
       <div className="reveal-meter">
         {Array.from({ length: rv.total }, (_, i) => (
@@ -476,7 +485,7 @@ export function RevealOverlay({ view, muted, onClose }: { view: GameView; muted:
             : 'The keys go in one by one…'
           : rv.opened
             ? rv.empty
-              ? 'It opens... on an empty room!'
+              ? `It opens... on an empty room, and ${rv.gag ? GAGS[rv.gag].toLowerCase() : 'nothing is inside.'}`
               : rv.completed
                 ? 'It opens, and the photo is COMPLETE! Double points!'
                 : 'It opens! A new photo goes on the board.'

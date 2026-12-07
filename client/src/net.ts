@@ -14,6 +14,7 @@ let socket: Socket | null = null;
 let state: GameView | null = null;
 let error: { text: string; at: number } | null = null;
 let kicked = false;
+let lost = false;
 let skew = 0;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
@@ -42,12 +43,19 @@ function connect() {
     const seat = getSeat();
     if (seat) socket!.emit('msg', { t: 'resume', code: seat.code, token: seat.token } satisfies ClientMsg);
   });
+  // The free host puts the server to sleep after 15 quiet minutes, which would end the party for everyone. A small
+  // request every few minutes from each open tab keeps it awake for as long as anyone is at a party.
+  setInterval(() => {
+    if (getSeat()) fetch('/?awake=' + Date.now(), { method: 'HEAD', cache: 'no-store' }).catch(() => {});
+  }, 4 * 60_000);
   socket.on('joined', (j: Seat) => {
     sessionStorage.setItem(KEY, JSON.stringify(j));
     kicked = false;
+    lost = false;
   });
   socket.on('resumeFailed', () => {
     sessionStorage.removeItem(KEY);
+    lost = !!state;
     state = null;
     emit();
   });
@@ -95,7 +103,7 @@ export function useGame() {
       listeners.delete(l);
     };
   }, []);
-  return { view: state, error, kicked, clearError: () => ((error = null), emit()) };
+  return { view: state, error, kicked, lost, clearError: () => ((error = null), emit()) };
 }
 
 /** Server clock offset, so countdowns match across devices. */

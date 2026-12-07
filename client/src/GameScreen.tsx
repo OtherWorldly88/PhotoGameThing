@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ROUNDS, type GameView, type LiveTile } from '../../shared/types.ts';
 import { leaveSeat, send } from './net.ts';
 import { HouseView } from './HouseView.tsx';
-import { LivingRoom } from './LivingRoom.tsx';
+import { LivingRoom, deskOn } from './LivingRoom.tsx';
 import { PhotoViewer } from './Gallery.tsx';
 import { FloatingBoard, PhotoBoard } from './PhotoBoard.tsx';
 import { DockedChat, FloatingChat, useNarrow } from './Chat.tsx';
@@ -18,6 +18,7 @@ import { YourActions } from './Actions.tsx';
 import { StartTour, tourWanted, tourPlayed } from './Tour.tsx';
 import { GoalBar, MorningSteps, RevealOverlay } from './Lite.tsx';
 import { HostTradeAsk, PauseVote, PausedBanner } from './Trade.tsx';
+import { VotePop } from './VotePop.tsx';
 import { BriefingBanner } from './Tour.tsx';
 
 type Tab = 'house' | 'living' | 'live';
@@ -51,9 +52,11 @@ export function GameScreen({ view }: { view: GameView }) {
   useEffect(() => {
     if (view.phase === 'night' && !isHost) setTab('house');
     if ((view.phase === 'talk' || view.phase === 'bowl') && !isHost) setTab('living');
-    if (view.phase === 'pick') setTab('house');
-    if (view.phase === 'morning' && view.mode === 'lite' && !isHost) setTab('house');
-    if (view.phase === 'plan' && !isHost) setTab('living');
+    // by day everyone gathers in the living room, where talk shows as speech bubbles. The house is one tap away.
+    const lite = view.mode === 'lite';
+    if (view.phase === 'pick') setTab((t) => (t === 'live' ? t : lite ? 'living' : 'house'));
+    if (view.phase === 'morning' && lite) setTab((t) => (t === 'live' ? t : 'living'));
+    if (view.phase === 'plan') setTab((t) => (t === 'live' ? t : 'living'));
   }, [view.phase, isHost]);
 
   // tell the host what this player has open (inside the game only)
@@ -182,7 +185,7 @@ export function GameScreen({ view }: { view: GameView }) {
               </button>
             )}
           </nav>
-          {narrow ? <PhotoBoard view={view} onPhoto={setPhotoId} openId={photoId} /> : <DockedChat view={view} />}
+          {!narrow && <DockedChat view={view} />}
         </main>
         <aside className="side">
           {isHost ? (
@@ -191,14 +194,16 @@ export function GameScreen({ view }: { view: GameView }) {
             me && (
               <>
                 <YourActions view={view} />
-                <RoleCard view={view} />
+                {!(tab === 'living' && deskOn(view)) && <PhaseActions view={view} />}
                 <Pockets view={view} />
-                <PhaseActions view={view} />
+                <RoleCard view={view} />
               </>
             )
           )}
+          {narrow && <PhotoBoard view={view} onPhoto={setPhotoId} openId={photoId} />}
         </aside>
       </div>
+      {narrow && <PhoneNav host={isHost} />}
       {narrow ? <FloatingChat view={view} /> : <FloatingBoard view={view} onPhoto={setPhotoId} openId={photoId} />}
 
       {pop && me && (
@@ -222,7 +227,7 @@ export function GameScreen({ view }: { view: GameView }) {
           }}
         />
       )}
-      {!showRole && !tour && !showMorning && !showReveal && !photoId && !roomId && <PhaseTip view={view} enabled={tips} onDisable={() => toggleTips(false)} />}
+      {!showRole && !tour && !showMorning && !showReveal && !photoId && !roomId && tab !== 'living' && <PhaseTip view={view} enabled={tips} onDisable={() => toggleTips(false)} />}
       {showRole && (
         <RoleReveal
           view={view}
@@ -243,6 +248,7 @@ export function GameScreen({ view }: { view: GameView }) {
         />}
       {showMorning && (view.mode === 'lite' ? <MorningSteps view={view} muted={muted} onClose={() => markSeen({ morning: view.morningRound })} /> : <MorningOverlay view={view} muted={muted} onClose={() => markSeen({ morning: view.morningRound })} />)}
       {showReveal && <RevealOverlay view={view} muted={muted} onClose={() => markSeen({ reveal: view.reveal!.id })} />}
+      {!showRole && !tour && !showMorning && !showReveal && !photoId && !roomId && !pop && <VotePop view={view} />}
       {view.phase === 'ended' && <EndScreen view={view} />}
       {isHost && view.phase !== 'ended' && <HostTradeAsk view={view} />}
     </div>
@@ -268,5 +274,26 @@ function ManageParty({ view }: { view: GameView }) {
       ))}
       {!others.length && <p className="muted">No other people are at this party, only bots.</p>}
     </div>
+  );
+}
+
+/** Phones: a fixed bar of jump buttons, so nothing has to float over the game and nobody has to hunt by scrolling. */
+function PhoneNav({ host }: { host: boolean }) {
+  const go = (sel: string) => {
+    const el = [...document.querySelectorAll<HTMLElement>(sel)].find((e) => e.getBoundingClientRect().width > 0);
+    el?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  };
+  const items: [string, string, string][] = host
+    ? [['🏠', 'House', '.stage'], ['🎛', 'Controls', '.side'], ['🖼', 'Photos', '.photo-board']]
+    : [['🏠', 'House', '.stage'], ['✅', 'To do', '.your-actions'], ['🗝', 'Keys', '.pockets'], ['🖼', 'Photos', '.photo-board'], ['🎭', 'My role', '.role-card']];
+  return (
+    <nav className="phone-nav" aria-label="Jump to">
+      {items.map(([icon, label, sel]) => (
+        <button key={label} onClick={() => go(sel)}>
+          <span>{icon}</span>
+          {label}
+        </button>
+      ))}
+    </nav>
   );
 }
