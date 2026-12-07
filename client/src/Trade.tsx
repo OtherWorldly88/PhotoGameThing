@@ -18,7 +18,8 @@ export function TradeRules() {
         </li>
         <li>If most of the party votes yes, both leave the board and the host adds a brand-new photo one tier above the higher one.</li>
         <li>The new photo counts as finding its tier: every lock above it loosens (a jammed keyhole clicks free), and the master bedroom gets closer to unsealing.</li>
-        <li>You give up the old photos' points; the new one is usually worth about the same. One trade a day.</li>
+        <li>The new photo is worth every point you gave up plus a bonus, so the guest board always comes out ahead. The old photos are gone for good. One trade a day.</li>
+        <li>A trade-in photo is pinned to the board: the Lockpickers can't lift it.</li>
       </ul>
     </div>
   );
@@ -58,7 +59,7 @@ export function TradeCard({ view, pinned = true }: { view: GameView; pinned?: bo
       {t && t.status === 'voting' && (
         <div className="trade-live">
           <p>
-            <b>{t.by}</b> proposes a trade-in: give up <b>{t.labels.join(' and ')}</b> for a brand-new <b className="tier-stars">{stars(t.tier)}</b> photo.
+            <b>{t.by}</b> proposes a trade-in: give up <b>{t.labels.join(' and ')}</b> for a brand-new <b className="tier-stars">{stars(t.tier)}</b> photo worth <b>{t.worth} points</b>. The old photos are gone for good.
           </p>
           <div className="trade-tally">
             <span className="good">Yes {t.yes.length}</span> · <span className="bad">No {t.no.length}</span> · needs {t.need} yes

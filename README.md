@@ -241,3 +241,10 @@ gives each a lockpick; one more wrong show-out than there are Lockpickers and th
   the top bar to remove a player at any time, and can pull a photo they can see (on the board or in their own pocket)
   from its door card. They can't pull anything behind a locked door, can't remove themselves, and still see only a
   player's view: no roles, no view log.
+
+## Third review fixes (2026-12-07)
+
+- **Removals are quiet.** When the host or the party leader removes a player mid-game, nobody is told their role, it is not a wrong guess, and it is never a catch: if no Lockpicker is left afterwards the party ends and the boards are counted, with no victory lap. Removing someone on the "play greedy?" screen just frees the seat.
+- **Lobby chat.** On a wide screen the chat sits in the bottom-left of the room picture, so it never covers the setup panel or the start button. On narrow screens the panel gets room to scroll clear of it.
+- **Phones.** The top bar and the banner wrap, and the house keeps a readable size and pans sideways.
+- **Trade-ins pay.** The new photo is worth every point given up plus its tier's points (`TRADE_BONUS`), the vote card shows that number, and a trade-in photo is pinned: Lockpickers can't lift it. Bots (600 games): Guests win 72%, 78%, 53% and 59% at 5, 7, 9 and 13 players, about the same as with trade-ins switched off, with a bigger guest board.

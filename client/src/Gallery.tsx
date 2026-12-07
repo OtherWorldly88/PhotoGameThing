@@ -126,6 +126,7 @@ export function PhotoViewer({
               const g = view.me!.greedyAct;
               const on = g?.kind === 'lift' && g.roomId === room.id;
               const resting = view.me!.picks < LIFT_PICKS;
+              if (room.tradeIn) return <span className="muted small">📌 Pinned: a trade-in can't be lifted.</span>;
               return (
                 <button
                   className={`btn tiny ${on ? 'on' : ''}`}

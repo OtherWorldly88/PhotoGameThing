@@ -116,6 +116,18 @@ h1, h2, h3, h4 { font-family: Fredoka, system-ui, sans-serif; margin: 0; }
 .room-setup.is-empty input { background: #efe7d6; border-style: dashed; }
 .seg { display: flex; flex-wrap: wrap; gap: 6px; }
 @media (max-width: 1100px) { .lobby-body { grid-template-columns: 1fr; } .lobby-side { max-height: none; } }
+/* lobby chat: on a wide screen it sits in the bottom-left of the room picture and the guests stand above it; on a
+   narrow one the setup panel gets room at the bottom so the start button always scrolls clear of the chat */
+@media (min-width: 1101px) {
+  body.in-lobby .chat-float { right: auto; left: 34px; bottom: 34px; height: min(300px, 38vh); min-height: 200px; }
+  body.in-lobby .chat-bubble { right: auto; left: 34px; bottom: 34px; }
+  body.in-lobby.chat-open .lobby-guests { inset: 12% 4% calc(min(300px, 38vh) + 40px) 4%; }
+}
+@media (max-width: 1100px) {
+  body.in-lobby .lobby-body { padding-bottom: 90px; }
+  body.in-lobby.chat-open .lobby-body { padding-bottom: calc(min(420px, 50vh) + 40px); }
+}
+@media (max-width: 760px) { body.in-lobby.chat-open .lobby-body { padding-bottom: calc(58vh + 24px); } }
 
 /* volunteer */
 .volunteer { min-height: 100vh; background-size: cover; background-position: center; display: grid; place-items: center; }
@@ -698,3 +710,21 @@ body.board-open .side { padding-bottom: 190px; }
 .btn.pause-asked:not(.on) { box-shadow: 0 0 0 2px var(--amber); }
 .trade-ask h2 { margin-top: 0; }
 .photo-board .trade-card .btn.ghost { color: #fbf1dc; border-color: #8a7aa2; }
+
+/* phones: the top bar and the "what to do now" banner wrap instead of pushing the page wider than the screen, and the
+   house keeps a readable size and pans sideways instead of shrinking its doors into each other */
+@media (max-width: 760px) {
+  .bar { height: auto; min-height: 52px; flex-wrap: wrap; gap: 6px; padding: 6px 10px; }
+  .bar .brand { font-size: 16px; }
+  .bar .grow { flex-basis: 100%; height: 0; }
+  .banner { flex-wrap: wrap; gap: 8px; margin: 8px 8px 0; padding: 10px 12px; }
+  .banner-text { flex: 1 1 100%; }
+  .banner .btn { flex: 1 1 auto; }
+  .day-track li.now { white-space: normal; flex-wrap: wrap; }
+  .goal-bar { flex-wrap: wrap; margin: 6px 8px 0; gap: 6px; }
+  .game-body { padding: 8px; gap: 10px; }
+  .stage-view { justify-content: flex-start; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .house-wrap { flex: none; width: 720px; max-width: none; }
+  .tabs { flex-wrap: wrap; }
+  .modal { max-width: calc(100vw - 16px); }
+}
