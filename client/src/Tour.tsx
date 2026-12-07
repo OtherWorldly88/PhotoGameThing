@@ -61,7 +61,7 @@ function stepsFor(view: GameView): Step[] {
     {
       target: '.pockets',
       title: 'Your keys',
-      text: `These are the keys you hold. ${lite ? 'At the door of the day you turn one in the lock, or hold them and find an extra one that night.' : 'You try them in locks at night and at the chosen door.'} "Give a key" in the top bar hands one to another guest.`,
+      text: `These are the keys you hold. ${lite ? (view.settings.keysPerDay ?? 1) > 1 ? `At the door of the day you can turn up to ${view.settings.keysPerDay} of them in the lock (your host turned this on), then press Done. Or hold them and find an extra one that night.` : 'At the door of the day you turn one in the lock, or hold them and find an extra one that night.' : 'You try them in locks at night and at the chosen door.'} "Give a key" in the top bar hands one to another guest.`,
     },
     {
       target: '.chat-dock, .chat-float, .chat-bubble',

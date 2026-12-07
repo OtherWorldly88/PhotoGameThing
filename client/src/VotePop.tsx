@@ -28,7 +28,7 @@ function currentVote(view: GameView): Vote | null {
       key: `turn-${view.round}`,
       title: 'Your turn: use a key',
       text: me.hand.length
-        ? 'The door of the day is chosen. Pick one of your keys to turn in its lock, or hold your keys and find an extra one tonight. This is the one moment each day when keys are used.'
+        ? `The door of the day is chosen. ${(view.settings.keysPerDay ?? 1) > 1 ? `Turn up to ${view.settings.keysPerDay} of your keys in its lock` : 'Pick one of your keys to turn in its lock'}, or hold your keys and find an extra one tonight. This is the one moment each day when keys are used.`
         : 'The door of the day is chosen, but your pockets are empty. Press "Hold my keys" and you will find one tonight.',
       target: '.room-actions',
       button: 'Show me my keys',

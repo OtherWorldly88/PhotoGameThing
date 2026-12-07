@@ -52,9 +52,11 @@ export function GameScreen({ view }: { view: GameView }) {
   useEffect(() => {
     if (view.phase === 'night' && !isHost) setTab('house');
     if ((view.phase === 'talk' || view.phase === 'bowl') && !isHost) setTab('living');
-    if (view.phase === 'pick') setTab('house');
-    if (view.phase === 'morning' && view.mode === 'lite' && !isHost) setTab('house');
-    if (view.phase === 'plan' && !isHost) setTab('living');
+    // by day everyone gathers in the living room, where talk shows as speech bubbles. The house is one tap away.
+    const lite = view.mode === 'lite';
+    if (view.phase === 'pick') setTab((t) => (t === 'live' ? t : lite ? 'living' : 'house'));
+    if (view.phase === 'morning' && lite) setTab((t) => (t === 'live' ? t : 'living'));
+    if (view.phase === 'plan') setTab((t) => (t === 'live' ? t : 'living'));
   }, [view.phase, isHost]);
 
   // tell the host what this player has open (inside the game only)

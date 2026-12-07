@@ -211,6 +211,7 @@ export interface Settings {
   speed: Speed;
   rating: string;
   events: boolean; // stub: house events come later
+  keysPerDay: number; // quick party: keys each player may turn at the door of the day (1 to 3)
   mode: GameMode;
 }
 
@@ -434,6 +435,7 @@ export interface MeView {
   collect: { roomId: string; keys: Shape[]; swipe?: boolean } | null; // collector's night plan: open a door alone, or swipe a photo off the board
   volunteered: boolean | null;
   pickVote: string | null;
+  keysTurned: number; // quick party: keys this player has turned at the door of the day so far
   doorVote: string | null;
   partingLeft: number;
   out: boolean;

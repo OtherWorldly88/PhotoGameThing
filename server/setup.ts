@@ -156,6 +156,7 @@ export function defaultSettings(): Settings {
     speed: 'fast',
     rating: 'Placeholder photos only (prototype)',
     events: false,
+    keysPerDay: 1,
     mode: 'lite',
   };
 }

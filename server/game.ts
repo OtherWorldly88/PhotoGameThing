@@ -997,6 +997,7 @@ export class Game {
     if (this.phase !== 'lobby') return;
     if (s.tiers && s.tiers.length === 6) this.settings.tiers = s.tiers.map((t, i) => t.slice(0, 24) || this.settings.tiers[i]);
     if (s.speed) this.settings.speed = s.speed;
+    if (typeof s.keysPerDay === 'number') this.settings.keysPerDay = Math.max(1, Math.min(3, Math.round(s.keysPerDay)));
     if (typeof s.rating === 'string') this.settings.rating = s.rating.slice(0, 80);
     if ((s.mode === 'lite' || s.mode === 'advanced') && s.mode !== this.settings.mode) {
       this.settings.mode = s.mode;
@@ -1598,16 +1599,21 @@ export class Game {
   private turnKey(p: Player, roomId: string, shape: Shape): string | null {
     if (!this.lite()) return 'Not in this game.';
     if (this.phase !== 'pick' || p.out) return 'Keys are turned during the day, at the door of the day.';
-    if (p.turnedToday) return p.turnedToday === 'hold' ? 'You chose to hold your keys today.' : 'You already turned your key today.';
+    const mine = this.bowl.contributions.get(p.id) ?? [];
+    const max = this.settings.keysPerDay ?? 1;
+    if (p.turnedToday === 'hold') return 'You chose to hold your keys today.';
+    if (mine.length >= max) return max === 1 ? 'You already turned your key today.' : `You already turned ${max} keys today.`;
+    if (p.ready && mine.length) return 'You already said you were done.';
     if (roomId !== this.bowl.roomId) return 'Today everyone turns their key at the door of the day.';
     const r = this.room(roomId);
     if (!r || r.status !== 'locked') return 'That door is already open.';
     if (!SHAPES.includes(shape) || !p.hand.includes(shape)) return "You don't hold that key.";
     // the key goes into the lock out of sight; the reveal shows who turned what
     this.takeKeys(p.hand, [shape]);
-    this.bowl.contributions.set(p.id, [shape]);
+    this.bowl.contributions.set(p.id, [...mine, shape]);
     p.turnedToday = r.id;
-    p.ready = true;
+    // with several keys a day the player stays in until they are out of turns or keys, or press Done
+    p.ready = mine.length + 1 >= max || !p.hand.length;
     this.checkAllReady();
     this.changed();
     return null;
@@ -1652,7 +1658,7 @@ export class Game {
       return;
     }
     const startDone = r.holes.filter((h) => h.done).length;
-    const keys = [...this.bowl.contributions.entries()].map(([pid, ks]) => ({ pid, k: ks[0] }));
+    const keys = [...this.bowl.contributions.entries()].flatMap(([pid, ks]) => ks.map((k) => ({ pid, k })));
     const pickyFor = (k: Shape) => r.holes.some((h) => !h.done && h.shape === k);
     keys.sort((a, b) => Number(pickyFor(b.k)) - Number(pickyFor(a.k)) || Math.random() - 0.5);
     const steps: RevealView['steps'] = [];
@@ -2643,6 +2649,7 @@ export class Game {
             collect: me.collect,
             volunteered: me.volunteered,
             pickVote: me.pickVote,
+            keysTurned: this.bowl.contributions.get(me.id)?.length ?? 0,
             doorVote: me.doorVote,
             partingLeft: me.partingLeft,
             out: me.out,

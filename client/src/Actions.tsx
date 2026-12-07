@@ -46,7 +46,7 @@ export function actionsFor(view: GameView): Action[] {
   }
   if (ph === 'morning' && lite) {
     out.push({ text: 'Read your prize and what happened overnight (My notes keeps it).', optional: true });
-    out.push({ text: 'Tell the table what you saw: tap a door, then "Tell the table". It can be true or not.', optional: true });
+    out.push({ text: 'Tell the table what you saw: switch to House, tap a door, then "Tell the table". It can be true or not.', optional: true });
     out.push({ text: 'Vote for the door of the day in the list, or tap a door and vote there.', done: !!me.pickVote });
   } else if (ph === 'morning' || ph === 'talk') {
     out.push({ text: 'Read what happened overnight in My notes.', optional: true });
@@ -54,7 +54,8 @@ export function actionsFor(view: GameView): Action[] {
     out.push({ text: `Press "${ph === 'morning' ? "Let's talk" : 'Ready to vote'}" when you are done.`, done: !!view.players.find((p) => p.id === me.id)?.ready });
   } else if (ph === 'pick' && lite) {
     const t = view.turned[me.id];
-    out.push({ text: 'Turn one key in the door of the day: pick a key in the panel below.', done: !!t && t !== 'hold', off: !me.hand.length ? 'you have no keys' : t === 'hold' ? 'you are holding' : undefined });
+    const kpd = view.settings.keysPerDay ?? 1;
+    out.push({ text: kpd > 1 ? `Turn up to ${kpd} keys in the door of the day (${me.keysTurned} turned): pick keys in the panel below, then press Done.` : 'Turn one key in the door of the day: pick a key in the panel below.', done: !!t && t !== 'hold', off: !me.hand.length ? 'you have no keys' : t === 'hold' ? 'you are holding' : undefined });
     out.push({ text: 'Or hold your keys today and find an extra one tonight.', done: t === 'hold', off: t && t !== 'hold' ? 'you turned a key' : undefined });
   } else if (ph === 'pick') {
     out.push({ text: "Vote for tonight's door: tap a door or use the vote list.", done: !!me.pickVote });

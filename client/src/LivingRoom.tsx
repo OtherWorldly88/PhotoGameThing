@@ -58,9 +58,9 @@ export function LivingRoom({ view, onPhoto }: { view: GameView; onPhoto: (id: st
             <KeyIcon shape={k.shape} size={34} />
           </span>
         ))}
-        {bowlRoom && view.phase === 'bowl' && (
+        {bowlRoom && (view.phase === 'bowl' || (view.phase === 'pick' && view.mode === 'lite')) && (
           <div className="bowl-center" style={{ left: '32%', top: '62%' }}>
-            <span className="tag">Turning keys at the {bowlRoom.name}</span>
+            <span className="tag">{view.phase === 'pick' ? 'Door of the day: the' : 'Turning keys at the'} {bowlRoom.name}</span>
           </div>
         )}
       </div>
