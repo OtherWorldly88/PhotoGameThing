@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { AVATARS, type Avatar } from '../../shared/types.ts';
 import { send } from './net.ts';
 import { AvatarImg, Panel, art } from './ui.tsx';
+import { setTourWanted, tourWanted } from './Tour.tsx';
 
 /**
  * Front door: the age-check and consent gate (stubbed for the prototype), then host or join.
@@ -10,6 +11,7 @@ import { AvatarImg, Panel, art } from './ui.tsx';
 export function Landing({ kicked }: { kicked: boolean }) {
   const [gate, setGate] = useState(false);
   const [consent, setConsent] = useState(false);
+  const [tour, setTour] = useState(tourWanted);
   const [name, setName] = useState('');
   const [code, setCode] = useState(new URLSearchParams(location.search).get('code') ?? '');
   const [avatar, setAvatar] = useState<Avatar>(AVATARS[Math.floor(Math.random() * AVATARS.length)]);
@@ -67,6 +69,17 @@ export function Landing({ kicked }: { kicked: boolean }) {
                   </div>
                 </div>
               </div>
+              <label className="check" title="A quick tour when the game starts: your role, what you can do, and where to do it">
+                <input
+                  type="checkbox"
+                  checked={tour}
+                  onChange={(e) => {
+                    setTour(e.target.checked);
+                    setTourWanted(e.target.checked);
+                  }}
+                />
+                Start with the walkthrough (your role, what you can do and where)
+              </label>
               <button className="btn primary" disabled={code.length !== 4 || !name.trim()} onClick={() => send({ t: 'joinGame', code, name, avatar })}>
                 Knock on the door
               </button>

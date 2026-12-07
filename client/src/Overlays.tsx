@@ -70,7 +70,8 @@ export function PhaseTitle({ view }: { view: GameView }) {
   );
 }
 
-export function RoleReveal({ view, onClose }: { view: GameView; onClose: () => void }) {
+/** auto: the player ticked "Start with the walkthrough", so the main button leads into the tour. */
+export function RoleReveal({ view, onClose, onTour, auto }: { view: GameView; onClose: () => void; onTour: () => void; auto: boolean }) {
   const me = view.me!;
   if (!me.role) return null;
   const role = ROLES[me.role];
@@ -85,9 +86,14 @@ export function RoleReveal({ view, onClose }: { view: GameView; onClose: () => v
         <p>{(view.mode === 'lite' && liteRoleText(me.role)) || role.blurb}</p>
         {me.partners.length > 0 && <p>Your fellow Greedies: {me.partners.map((id) => view.players.find((p) => p.id === id)?.name).join(', ')}. Plan in the Greedy Chat.</p>}
         <p className="muted small">Roles in play tonight: {view.rolesInPlay.map((r) => ROLES[r].name).join(', ')}.</p>
-        <button className="btn primary" onClick={onClose}>
-          Into the night
-        </button>
+        <div className="row" style={{ justifyContent: 'center' }}>
+          <button className="btn primary" onClick={auto ? onTour : onClose}>
+            {auto ? 'Next: show me what to do' : 'Into the night'}
+          </button>
+          <button className="btn" onClick={auto ? onClose : onTour}>
+            {auto ? 'Skip the walkthrough' : 'Show me what to do'}
+          </button>
+        </div>
       </div>
     </Modal>
   );
