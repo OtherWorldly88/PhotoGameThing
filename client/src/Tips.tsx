@@ -10,7 +10,7 @@ const TIPS: Partial<Record<Phase, Partial<Record<RoleId | 'any', string>>>> = {
     lockpicker: 'Find a door that is nearly open and pick it to steal its photos for the Greedy board. Talk it over in the Greedy Chat first.',
   },
   morning: {
-    any: 'Tap the door you peeked at and "Tell the table" what you saw. Read what others said on each door card, then vote for the door of the day.',
+    any: 'Tap the door you peeked at and "Tell the table" what you saw, then vote for the door of the day. Doors with ⛓ jammed keyholes can’t open until the tiers below are found. Stuck on a tier? Propose a trade-in on the photo board.',
     lockpicker: 'Blend in: tell the table something, true or not. Steer the vote toward a door you can steal later, or away from one you want left alone.',
     butler: 'Share what you peeked, and keep an eye on doors that are nearly open. Those are the ones to guard tonight.',
   },

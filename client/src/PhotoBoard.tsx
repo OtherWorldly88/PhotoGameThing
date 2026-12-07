@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { GameView, PhotoView, RoomView } from '../../shared/types.ts';
 import { AvatarImg, PhotoCard } from './ui.tsx';
+import { TradeCard } from './Trade.tsx';
 
 type Item = { photo?: PhotoView; room: RoomView; gone?: 'Lifted!' | 'Pulled'; mine?: boolean };
 
@@ -83,6 +84,7 @@ export function PhotoBoard({ view, onPhoto, openId, onFold }: { view: GameView; 
           );
         })}
       </div>
+      <TradeCard view={view} />
     </section>
   );
 }

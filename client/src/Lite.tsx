@@ -4,6 +4,7 @@ import { LITE_BLURBS, LITE_GUEST_FACTOR, SHAPES, type FeedItem, type GameView, t
 import { ReadyButton } from './PlayerSide.tsx';
 import { send } from './net.ts';
 import { KeyIcon, Modal, PhotoCard, art, boing, roomPlaceName, sfx } from './ui.tsx';
+import { TradeCard } from './Trade.tsx';
 
 export const isLite = (view: GameView) => view.mode === 'lite';
 
@@ -13,6 +14,8 @@ export const LITE_HOWTO: Record<string, string[]> = {
     'Morning: tap the door you peeked at and tell the table what you saw (true or not). Every door card lists who said what. Then vote for the door of the day.',
     'Day: turn one key in that door, or hold your keys (you find an extra one tonight). Everyone sees who turned which key, and who held.',
     'Keyholes stay turned. On floors 4 and 5 the photo is cut in half behind two doors: find both halves for double points.',
+    'Each tier is much harder than the one below: bigger locks, more picky keyholes, far more points. Locks on floors 2 to 5 also have a jammed keyhole (⛓) for every tier below them. Keys cannot turn it; it clicks free when that tier is found. Finding a tier also shows a picky keyhole on the floor above and gives everyone a key.',
+    'Trade-ins: by day, anyone can put two whole photos from the guest board to a vote. If most say yes, they leave the board and the host adds a brand-new photo one tier above the higher one. That counts as finding the tier, so it can skip a hard lock.',
     `The master bedroom stays sealed until a photo from every tier is found. When it opens the party ends: the Guests win if their board holds at least ${LITE_GUEST_FACTOR === 2 ? 'twice' : `${LITE_GUEST_FACTOR} times`} the Greedy board's points. Show the Lockpicker out and you win at once, with a victory lap through every door. But every innocent guest you show out lets the Lockpickers empty a door, and too many wrong guesses (one more than there are Lockpickers) hands them the win.`,
   ],
   locksmith: [
@@ -42,11 +45,17 @@ export function LockMeter({ r, mini = false }: { r: RoomView; mini?: boolean }) 
       {r.sealed ? (
         <span className="sealed-tag">🔒 Find {r.sealed.map((f) => '★'.repeat(f)).join(' · ')}</span>
       ) : (
-        r.holes.map((h, i) => (
-          <span key={i} className={`hole ${h.done ? 'done' : ''} ${h.shape === 'any' ? 'any' : h.shape === '?' ? 'unknown' : 'picky'}`}>
-            {h.shape !== 'any' && h.shape !== '?' && !mini ? <KeyIcon shape={h.shape} size={18} /> : h.shape === '?' ? '?' : ''}
-          </span>
-        ))
+        r.holes.map((h, i) =>
+          h.jammed ? (
+            <span key={i} className="hole jammed" title="Jammed: it clicks free when the next tier below is found. Keys can't turn it.">
+              {mini ? '' : '⛓'}
+            </span>
+          ) : (
+            <span key={i} className={`hole ${h.done ? 'done' : ''} ${h.shape === 'any' ? 'any' : h.shape === '?' ? 'unknown' : 'picky'}`}>
+              {h.shape !== 'any' && h.shape !== '?' && !mini ? <KeyIcon shape={h.shape} size={18} /> : h.shape === '?' ? '?' : ''}
+            </span>
+          ),
+        )
       )}
       {!mini && !r.sealed && (
         <b className="meter-count">
@@ -384,6 +393,7 @@ export function DoorOfDayVote({ view }: { view: GameView }) {
         );
       })}
       <ReadyButton view={view} label="Done talking" />
+      <TradeCard view={view} />
     </div>
   );
 }

@@ -268,7 +268,7 @@ function HostSetup({ view, full }: { view: GameView; full: boolean }) {
             </button>
           ))}
         </div>
-        <p className="muted small">House events, whispers, trade-ins and the large-party roles come in a later version.</p>
+        <p className="muted small">House events, whispers and the large-party roles come in a later version.</p>
       </Panel>
       )}
       <button className="btn primary big" onClick={() => send({ t: 'start' })} disabled={view.players.length < 5}>

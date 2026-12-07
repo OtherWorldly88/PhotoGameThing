@@ -222,3 +222,11 @@ dropped when the host removes it or the party is cleaned up. Nothing is written 
 
 Wrong show-outs (same day): showing out an innocent guest lets the Lockpickers empty the door closest to opening and
 gives each a lockpick; one more wrong show-out than there are Lockpickers and the Lockpickers win. Minimum 5 players.
+
+## Steeper tiers, trade-ins and pause (2026-12-07)
+
+- Quick-party locks grow steeply by tier: `LITE_LOCK_SHARE` (keyholes per honest player, 0.4 on ★ up to 2.1 on the master bedroom), `LITE_PICKY` picky keyholes (1 → 5) and `LITE_FLOOR_POINTS` (1, 2, 4, 6, 9, 15) in `shared/types.ts`.
+- Reasons to clear the lower tiers: locks on floors 2 to 5 carry one jammed keyhole (⛓) per tier below. Keys can't turn it (lockpicks can force it); it clicks free when that tier is found. Finding a tier also shows the party one picky keyhole on each door of the floor above and gives everyone a key (`Game.updateTiers`).
+- Trade-ins: by day, any guest puts 2 whole board photos (below ★★★★★) to a vote. A majority yes takes them off the board and the host gets a pop-up to upload a brand-new photo one tier above the higher one, or use a spare upload or a placeholder (filled by itself after `TRADE_HOST_SECONDS`; at once in bot-hosted parties). The new photo counts as finding its tier. One trade a day. The rules are pinned on the photo board and in the vote panels (`client/src/Trade.tsx`).
+- Pause: the host's Pause timer button, or a vote by most of the people still at the party (bots don't count). The same goes for resuming.
+- Simulated (bots, 150 games): about 8 days a game instead of 6; Guests win 73% / 45% / 55% at 5 / 9 / 13 players; about 0.6 trade-ins a game.

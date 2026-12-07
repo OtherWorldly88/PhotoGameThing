@@ -7,6 +7,13 @@ import {
   LITE_MAX_PER_TIER,
   MAX_UPLOADS,
   LITE_GUEST_FACTOR,
+  LITE_LOCK_SHARE,
+  LITE_PICKY,
+  LITE_FLOOR_POINTS,
+  TRADE_COST,
+  TRADE_MAX_TIER,
+  TRADE_HOST_SECONDS,
+  type TradeView,
   type FeedItem,
   type RevealView,
   type RoomSetup,
@@ -107,18 +114,19 @@ export interface Room {
   gag: GagId;
   lock: KeyCount;
   status: RoomStatus;
-  holder: null | 'wall' | 'stash' | 'pulled' | `p:${string}`;
+  holder: null | 'wall' | 'stash' | 'pulled' | 'traded' | `p:${string}`;
   takenBy: string[];
   frame: number | null;
   lockRevealed: boolean;
   picked: number; // keyholes the Lockpicker has picked so far
   clues: { shape: Shape; count: number; fake?: boolean }[]; // public clues found in rooms below (some forged)
-  holes: { shape: Shape | null; done: boolean; seen: boolean }[]; // lite: null takes any key; seen = shape public
+  holes: { shape: Shape | null; done: boolean; seen: boolean; jam?: boolean }[]; // lite: null takes any key; seen = shape public; jam = stuck until the tiers below are found
   known: Record<string, number[]>; // lite: which picky keyholes each player has seen
   piece: { idx: number; of: number } | null; // lite: this room holds one piece of a cut photo
   decoyHue: number;
   decoy: PhotoSource; // lite: the photo an empty door pretends to hold in its teaser
   teaserX: number; // lite: which part of the photo the teaser shows (0..1 across)
+  tradeIn?: boolean; // lite: not a door; a photo the party got by trading others in
 }
 
 const rand = <T>(a: readonly T[]): T => a[Math.floor(Math.random() * a.length)];
@@ -218,6 +226,30 @@ export class Game {
   /** Lite: the last key reveal at the door of the day. */
   reveal: RevealView | null = null;
   justCompleted: string | null = null;
+  /** Lite: tiers already found, so each one loosens the locks above it just once. */
+  tiersDone = new Set<number>();
+  /** Lite: today's trade-in (or one still waiting for the host's photo). */
+  trade: {
+    id: string;
+    round: number;
+    by: string;
+    photoIds: string[];
+    labels: string[];
+    tier: number;
+    votes: Map<string, boolean>;
+    status: TradeView['status'];
+    roomId?: string;
+    passedAt?: number;
+    newPhotoId?: string;
+  } | null = null;
+  tradesDone = 0;
+  /** Who paused the game, and the people asking to pause (or, while paused, to resume). */
+  pausedBy: 'host' | 'party' | null = null;
+  pauseVotes = new Set<string>();
+  /** No person is hosting (a solo or guest-led party): the house fills trade-ins by itself. */
+  botHost = false;
+  private tradeTimer: NodeJS.Timeout | null = null;
+  onTrade: () => void = () => {};
   private timer: NodeJS.Timeout | null = null;
   private autoTimer: NodeJS.Timeout | null = null;
   onChange: () => void = () => {};
@@ -270,10 +302,23 @@ export class Game {
     return r.holes.filter((h) => !h.done).length;
   }
   liteLock(floor: number) {
-    const picky = floor === 6 ? 3 : floor >= 4 ? 3 : 2;
-    const size = Math.max(picky + 1, this.lockSizes[floor - 1]);
-    const holes = Array.from({ length: size }, (_, i) => ({ shape: i < picky ? rand(SHAPES) : null, done: false, seen: false }) as Room['holes'][number]);
-    return holes.sort(() => Math.random() - 0.5);
+    const size = this.lockSizes[floor - 1];
+    const picky = Math.min(LITE_PICKY[floor - 1], size - 1);
+    const holes: Room['holes'] = Array.from({ length: size }, (_, i) => ({ shape: i < picky ? rand(SHAPES) : null, done: false, seen: false }));
+    shuffle(holes);
+    // one jammed keyhole for each tier below (floors 2 to 5): it clicks free when that tier is found. Keys can't turn it.
+    if (floor >= 2 && floor <= 5) for (let f = 1; f < floor; f++) holes.push({ shape: null, done: false, seen: false, jam: true });
+    return holes;
+  }
+  /** Lite: keyholes a key could still turn (not jammed). */
+  freeLeft(r: Room) {
+    return r.holes.filter((h) => !h.done && !h.jam).length;
+  }
+  jamsLeft(r: Room) {
+    return r.holes.filter((h) => !h.done && h.jam).length;
+  }
+  floorPoints(f: number) {
+    return (this.lite() ? LITE_FLOOR_POINTS : FLOOR_POINTS)[f - 1];
   }
   pushFeed(kind: FeedItem['kind'], roomId: string, text: string) {
     this.feed.push({ id: uid('f'), kind, roomId, text, ts: Date.now() });
@@ -285,6 +330,8 @@ export class Game {
     const done = r.holes.filter((h) => h.done).length;
     const left = r.holes.filter((h) => !h.done);
     const base = `${done} of ${r.holes.length}!`;
+    const jams = left.filter((h) => h.jam).length;
+    if (jams) return `${done} of ${r.holes.length} keyholes turned. ${plural(jams, 'jammed keyhole')} ${jams === 1 ? 'waits' : 'wait'} for the tiers below to be found.`;
     if (left.length === 1) {
       const h = left[0];
       return `${base} ${h.shape && h.seen ? `One more ${h.shape} and it opens.` : h.shape ? 'One picky keyhole left and it opens.' : 'One more key and it opens.'}`;
@@ -294,7 +341,8 @@ export class Game {
   }
   /** Lite: fill the best open keyhole for this key. Returns false if no keyhole takes it. */
   fillHole(r: Room, shape: Shape | 'any' | 'pick') {
-    const open = r.holes.filter((h) => !h.done);
+    // jammed keyholes only give way to lockpicks
+    const open = r.holes.filter((h) => !h.done && (shape === 'pick' || !h.jam));
     const h =
       shape === 'any' || shape === 'pick'
         ? open.find((x) => x.shape) ?? open[0]
@@ -302,6 +350,7 @@ export class Game {
     if (!h) return null;
     h.done = true;
     h.seen = true;
+    h.jam = false;
     return h;
   }
   /** Lite: the party turned the last keyhole. */
@@ -345,7 +394,7 @@ export class Game {
       break;
     }
     if ((kind === 'key' || kind === 'keys') && p.hand.length >= HAND_MAX) kind = 'hint';
-    const luckyRooms = locked.filter((r) => this.holesLeft(r) >= 2);
+    const luckyRooms = locked.filter((r) => this.holesLeft(r) >= 2 && this.freeLeft(r) >= 1);
     if (kind === 'lucky' && !luckyRooms.length) kind = 'hint';
     const hintRooms = locked.filter((r) => r.holes.some((h, i) => h.shape && !h.done && !h.seen && !this.knowsHole(p, r, i)));
     if (kind === 'hint' && !hintRooms.length) kind = p.hand.length < HAND_MAX ? 'key' : 'lucky';
@@ -445,9 +494,9 @@ export class Game {
   sizeLocks() {
     const n = this.players.length;
     if (this.lite()) {
+      // locks grow steeply with the tier: about half the party's keys on the ground floor, two days' worth at the top
       const h = Math.max(2, n - rolesFor(n, 'lite').greedy.length);
-      const share = [0.7, 0.8, 0.9, 1, 1];
-      this.lockSizes = [...share.map((x) => Math.min(h, Math.max(2, Math.round(h * x)))), Math.max(3, h + 1)];
+      this.lockSizes = LITE_LOCK_SHARE.map((x, i) => Math.max(i === 5 ? 3 : 2, Math.round(h * x)));
       return;
     }
     const honest = Math.max(2, n - rolesFor(n).greedy.length);
@@ -491,7 +540,7 @@ export class Game {
     return ['morning', 'talk', 'pick', 'bowl', 'plan'].includes(this.phase);
   }
   points(r: Room) {
-    return r.photos.length * FLOOR_POINTS[r.floor - 1]; // points per photo (or per piece)
+    return r.photos.length * this.floorPoints(r.floor); // points per photo (or per piece)
   }
   /** Lite: the rooms holding the pieces of one cut photo. */
   pieceRooms(photoId: string) {
@@ -587,9 +636,242 @@ export class Game {
     this.uploads = [];
     if (this.timer) clearTimeout(this.timer);
     if (this.autoTimer) clearTimeout(this.autoTimer);
-    this.timer = this.autoTimer = null;
+    if (this.tradeTimer) clearTimeout(this.tradeTimer);
+    this.timer = this.autoTimer = this.tradeTimer = null;
     this.onChange = () => {};
+    this.onTrade = () => {};
     this.onPhase = () => {};
+  }
+
+  // ---------- pause by vote ----------
+  /** The real people still at the party: bots never block a pause. */
+  pauseVoters() {
+    return this.party.filter((p) => !p.isBot);
+  }
+  pauseNeed() {
+    return Math.floor(this.pauseVoters().length / 2) + 1;
+  }
+  /** A player asks to pause (or, while paused, to resume). A majority of the people at the party flips it. Tap again to take it back. */
+  private votePause(p: Player): string | null {
+    if (this.phase === 'lobby' || this.phase === 'ended' || this.phase === 'volunteer') return 'Nothing to pause right now.';
+    if (p.out || p.isBot) return 'Only guests still at the party can vote.';
+    if (this.pauseVotes.has(p.id)) this.pauseVotes.delete(p.id);
+    else this.pauseVotes.add(p.id);
+    const voters = this.pauseVoters();
+    const n = voters.filter((q) => this.pauseVotes.has(q.id)).length;
+    if (n >= this.pauseNeed()) {
+      const to = !this.paused;
+      this.pauseVotes.clear();
+      this.pausedBy = to ? 'party' : null;
+      this.sys(to ? 'The party voted to pause the game.' : 'The party voted to play on.', 'main', 'event');
+      this.setPaused(to);
+    } else if (this.pauseVotes.has(p.id)) this.sys(`${p.name} asks to ${this.paused ? 'resume' : 'pause'} the game (${n} of ${this.pauseNeed()}).`, 'main', 'event');
+    return null;
+  }
+
+  // ---------- tiers and trade-ins (lite) ----------
+  /**
+   * Lite: a newly found tier frees one jammed keyhole in every lock above it, shows the party one picky keyhole on
+   * the floor just above (a note left in the room), and gives everyone a key.
+   */
+  updateTiers(silent = false) {
+    if (!this.lite()) return;
+    for (let f = 1; f <= 5; f++) {
+      if (this.tiersDone.has(f) || !this.tierFound(f)) continue;
+      this.tiersDone.add(f);
+      let freed = 0;
+      for (const r of this.rooms.filter((x) => x.status === 'locked' && x.floor > f)) {
+        const j = r.holes.find((h) => h.jam && !h.done);
+        if (!j) continue;
+        j.done = true;
+        j.jam = false;
+        j.seen = true;
+        freed++;
+      }
+      if (silent) continue;
+      const hints: string[] = [];
+      for (const r of this.rooms.filter((x) => x.status === 'locked' && x.floor === f + 1)) {
+        const h = r.holes.find((x) => x.shape && !x.done && !x.seen);
+        if (!h) continue;
+        h.seen = true;
+        hints.push(`the ${r.name} takes a ${h.shape}`);
+      }
+      for (const p of this.party) this.giveKey(p, rand(SHAPES), HAND_MAX, `the ${'★'.repeat(f)} tier was found`);
+      this.sys(
+        `${'★'.repeat(f)} found! ${freed ? `Every lock above loosens: ${plural(freed, 'jammed keyhole')} clicked free. ` : ''}${hints.length ? `A note in the room says ${hints.length > 1 ? `${hints.slice(0, -1).join(', ')} and ${hints[hints.length - 1]}` : hints[0]}. ` : ''}Everyone finds a key.`,
+        'main',
+        'event',
+      );
+    }
+  }
+  /** Lite: whole photos on the guest board that could be traded in (a cut photo only once complete), below the top tiers. */
+  tradeable() {
+    const out: { photoId: string; floor: number; label: string }[] = [];
+    const seen = new Set<string>();
+    for (const r of this.rooms) {
+      if (r.holder !== 'wall' || !r.photos.length || r.floor >= TRADE_MAX_TIER) continue;
+      for (const ph of r.photos) {
+        if (seen.has(ph.id)) continue;
+        seen.add(ph.id);
+        const rooms = this.rooms.filter((x) => x.photos.some((q) => q.id === ph.id));
+        if (rooms.every((x) => x.holder === 'wall')) out.push({ photoId: ph.id, floor: r.floor, label: `${r.tradeIn ? 'Trade-in' : rooms.map((x) => x.name).join(' + ')} ${'★'.repeat(r.floor)}` });
+      }
+    }
+    return out;
+  }
+  canTrade() {
+    if (!this.lite() || !['morning', 'pick', 'plan'].includes(this.phase)) return false;
+    const t = this.trade;
+    if (t && (t.status === 'voting' || t.status === 'waiting' || (t.status === 'done' && t.round === this.round))) return false;
+    return this.tradeable().length >= TRADE_COST;
+  }
+  private proposeTrade(p: Player, ids: string[]): string | null {
+    if (!this.lite()) return 'Not in this game.';
+    if (p.out) return 'You are on the porch.';
+    if (!['morning', 'pick', 'plan'].includes(this.phase)) return 'Trade-ins are put to the party by day.';
+    const t = this.trade;
+    if (t && (t.status === 'voting' || t.status === 'waiting')) return 'A trade-in is already on the table.';
+    if (t && t.status === 'done' && t.round === this.round) return 'The party already traded today. Try again tomorrow.';
+    const uniq = [...new Set((Array.isArray(ids) ? ids : []).map(String))];
+    if (uniq.length !== TRADE_COST) return `Pick ${TRADE_COST} photos from the board to trade in.`;
+    const all = this.tradeable();
+    const pick = uniq.map((id) => all.find((x) => x.photoId === id));
+    if (pick.some((x) => !x)) return `Only whole photos on the guest board below ${'★'.repeat(TRADE_MAX_TIER)} can be traded in.`;
+    const tier = Math.min(TRADE_MAX_TIER, Math.max(...pick.map((x) => x!.floor)) + 1);
+    const labels = pick.map((x) => x!.label);
+    this.trade = { id: uid('t'), round: this.round, by: p.id, photoIds: uniq, labels, tier, votes: new Map([[p.id, true]]), status: 'voting' };
+    this.sys(`${p.name} proposes a trade-in: give up ${labels.join(' and ')} for a brand-new ${'★'.repeat(tier)} photo from the host. Vote yes or no on the photo board.`, 'main', 'event');
+    this.checkTrade();
+    this.onTrade();
+    return null;
+  }
+  private voteTrade(p: Player, yes: boolean): string | null {
+    const t = this.trade;
+    if (!t || t.status !== 'voting') return 'There is no trade-in to vote on.';
+    if (p.out) return 'You are on the porch.';
+    t.votes.set(p.id, !!yes);
+    this.checkTrade();
+    return null;
+  }
+  tradeNeed() {
+    return Math.floor(this.party.length / 2) + 1;
+  }
+  /** Pass the trade-in once most of the party says yes; drop it once that can't happen. */
+  checkTrade() {
+    const t = this.trade;
+    if (!t || t.status !== 'voting') return;
+    const party = this.party;
+    const need = this.tradeNeed();
+    const yes = party.filter((q) => t.votes.get(q.id) === true).length;
+    const no = party.filter((q) => t.votes.get(q.id) === false).length;
+    const all = this.tradeable();
+    if (t.photoIds.some((id) => !all.some((x) => x.photoId === id))) {
+      t.status = 'failed';
+      this.sys('The trade-in is off: one of its photos left the board.', 'main', 'event');
+    } else if (yes >= need) this.passTrade();
+    else if (no > party.length - need) {
+      t.status = 'failed';
+      this.sys(`The party voted the trade-in down (${yes} yes, ${no} no). Nothing was traded.`, 'main', 'event');
+    }
+  }
+  private passTrade() {
+    const t = this.trade!;
+    t.status = 'waiting';
+    t.passedAt = Date.now();
+    for (const id of t.photoIds)
+      for (const r of this.rooms.filter((x) => x.photos.some((q) => q.id === id))) {
+        r.holder = 'traded';
+        r.frame = null; // off the board; its frame is free for the new photo
+      }
+    const nr: Room = {
+      id: uid('tr'),
+      floor: t.tier,
+      name: `Trade-in ${'★'.repeat(t.tier)}`,
+      plate: '',
+      photos: [],
+      gag: 'clown',
+      lock: emptyKeys(),
+      status: 'opened',
+      holder: null,
+      takenBy: [],
+      frame: null,
+      lockRevealed: true,
+      picked: 0,
+      clues: [],
+      holes: [],
+      known: {},
+      piece: null,
+      decoyHue: 0,
+      decoy: { kind: 'fake', tier: t.tier, variant: 0 },
+      teaserX: 0.5,
+      tradeIn: true,
+    };
+    this.rooms.push(nr);
+    t.roomId = nr.id;
+    this.tradesDone++;
+    this.sys(`Trade-in agreed! ${t.labels.join(' and ')} leave the board. ${this.botHost ? 'A' : 'The host is adding a'} brand-new ${'★'.repeat(t.tier)} photo${this.botHost ? ' arrives' : ''}.`, 'main', 'event');
+    if (this.botHost) this.fillTrade(t.id, this.spareFor(t.tier)?.id ?? null);
+    else {
+      if (this.tradeTimer) clearTimeout(this.tradeTimer);
+      this.tradeTimer = setTimeout(() => {
+        this.tradeTimer = null;
+        if (this.trade?.id === t.id && t.status === 'waiting') {
+          this.fillTrade(t.id, this.spareFor(t.tier)?.id ?? null);
+          this.changed();
+        }
+      }, TRADE_HOST_SECONDS * 1000);
+    }
+  }
+  /** The host's photos not used anywhere in the house yet, for a tier. */
+  spares(tier: number) {
+    const used = new Set(this.rooms.flatMap((r) => r.photos.map((ph) => (ph.src.kind === 'upload' ? ph.src.id : ''))));
+    return this.uploads.filter((u) => u.tier === tier && !used.has(u.id));
+  }
+  spareFor(tier: number) {
+    return this.spares(tier)[0] ?? null;
+  }
+  /** Put the traded-for photo on the board: one of the host's photos, or a placeholder. */
+  fillTrade(id: string, uploadId: string | null): string | null {
+    const t = this.trade;
+    if (!t || t.id !== id || t.status !== 'waiting') return 'That trade-in is already done.';
+    if (uploadId && !this.uploads.some((u) => u.id === uploadId)) return 'That photo is not one of yours.';
+    const nr = this.room(t.roomId!);
+    if (!nr) return 'That trade-in is gone.';
+    const src: PhotoSource = uploadId ? { kind: 'upload', id: uploadId } : { kind: 'fake', tier: t.tier, variant: 30 + this.tradesDone };
+    nr.photos = [{ id: uid('ph'), hue: Math.floor(Math.random() * 360), src }];
+    this.hangOnWall(nr);
+    t.status = 'done';
+    t.newPhotoId = nr.photos[0].id;
+    if (this.tradeTimer) clearTimeout(this.tradeTimer);
+    this.tradeTimer = null;
+    this.pushFeed('open', nr.id, `Trade-in delivered! A brand-new ${'★'.repeat(t.tier)} photo goes on the board.`);
+    this.updateTiers();
+    return null;
+  }
+  /** The host uploaded a photo for the trade-in during the game. */
+  addTradeUpload(tradeId: string, uploadId: string): boolean {
+    const t = this.trade;
+    if (!t || t.id !== tradeId || t.status !== 'waiting') return false;
+    this.uploads.push({ id: uploadId, tier: t.tier });
+    return this.fillTrade(tradeId, uploadId) === null;
+  }
+  tradeView(): TradeView | null {
+    const t = this.trade;
+    if (!t) return null;
+    const party = this.party;
+    return {
+      id: t.id,
+      round: t.round,
+      by: this.player(t.by)?.name ?? '?',
+      photoIds: t.photoIds,
+      labels: t.labels,
+      tier: t.tier,
+      yes: party.filter((q) => t.votes.get(q.id) === true).map((q) => q.name),
+      no: party.filter((q) => t.votes.get(q.id) === false).map((q) => q.name),
+      need: this.tradeNeed(),
+      status: t.status,
+      newPhotoId: t.newPhotoId,
+    };
   }
 
   // ---------- lobby ----------
@@ -744,6 +1026,9 @@ export class Game {
       holes: this.lite() ? this.liteLock(r.floor) : [],
       known: {},
     }));
+    this.tiersDone = new Set();
+    this.trade = null;
+    this.updateTiers(true);
     this.sys(this.lite() ? `The set is locked. ${plural(this.rooms.length, 'door')}; each floor has one empty door.` : `The set is locked. ${plural(this.rooms.length, 'door')} on six floors. Some rooms are empty.`);
     this.beginPhase('volunteer');
     return null;
@@ -798,6 +1083,13 @@ export class Game {
       this.endsAt = Date.now() + ms;
       if (!this.paused) this.timer = setTimeout(() => this.advance(), ms);
       else this.pausedLeft = ms;
+    }
+    if (phase === 'night' && this.trade) {
+      if (this.trade.status === 'voting') {
+        this.trade.status = 'failed';
+        this.sys('The trade-in vote ran out at nightfall. Nothing was traded.', 'main', 'event');
+      }
+      if (this.trade.status !== 'waiting') this.trade = null;
     }
     if (phase === 'night') {
       for (const p of this.players) {
@@ -861,6 +1153,7 @@ export class Game {
       case 'pick':
         if (this.lite()) {
           this.revealDoorOfDay();
+          this.updateTiers();
           if (this.masterOpen()) {
             this.sys('The master bedroom is open! The party is over: time to count the photos.');
             this.finish();
@@ -1204,7 +1497,7 @@ export class Game {
             const full = r.photos.length > 0;
             p.peeks.push({ round: this.round, roomId: r.id, full });
             this.note(p, `You peeked through the ${r.name} keyhole: ${full ? (r.piece ? `there's a piece of a photo inside (1 of ${r.piece.of}).` : 'there are photos inside!') : 'the room looks empty.'} ${this.peekText(r, i)}`, full ? 'good' : 'bad', r.id);
-            if (p.role === 'locksmith' && this.holesLeft(r) > 1 && !this.sealedFor(r)) {
+            if (p.role === 'locksmith' && this.holesLeft(r) > 1 && this.freeLeft(r) >= 1 && !this.sealedFor(r)) {
               this.fillHole(r, 'any');
               this.note(p, `Your light touch turned a keyhole of the ${r.name} lock.`, 'good', r.id);
               items.push({ kind: 'info', roomId: r.id, text: `Click! A keyhole of the ${r.name} lock turned in the night. Someone has a light touch. ${this.lockStatus(r)}` });
@@ -1222,6 +1515,7 @@ export class Game {
     this.morning = items;
     this.morningRound = this.round;
     for (const it of items) this.sys(it.text, 'main', 'event');
+    this.updateTiers();
   }
 
   /** Lite: turn one key in a lock, by day. It stays turned. A key with no keyhole to fit comes back. */
@@ -1266,7 +1560,7 @@ export class Game {
     if (!pick) {
       const near = this.rooms
         .filter((r) => r.status === 'locked' && !this.sealedFor(r))
-        .sort((a, b) => this.holesLeft(a) / a.holes.length - this.holesLeft(b) / b.holes.length);
+        .sort((a, b) => Number(this.jamsLeft(a) > 0) - Number(this.jamsLeft(b) > 0) || this.holesLeft(a) / a.holes.length - this.holesLeft(b) / b.holes.length);
       pick = near[0]?.id ?? null;
     }
     this.bowl = { roomId: pick, contributions: new Map() };
@@ -1532,6 +1826,7 @@ export class Game {
     target.lockRevealed = true;
     this.pushFeed('steal', target.id, `Stolen! The ${target.name} was emptied while everyone watched the front door.`);
     this.sys(`Wrong guest! While everyone watched the front door, someone slipped into the ${target.name} and emptied it onto the Greedy board.`, 'main', 'event');
+    this.updateTiers();
   }
 
   /**
@@ -1644,6 +1939,21 @@ export class Game {
         return this.turnKey(p, m.roomId, m.shape);
       case 'holdKey':
         return this.holdKey(p);
+      case 'tradePropose': {
+        const e = this.proposeTrade(p, m.photoIds);
+        if (e) return e;
+        break;
+      }
+      case 'tradeVote': {
+        const e = this.voteTrade(p, m.yes);
+        if (e) return e;
+        break;
+      }
+      case 'pauseVote': {
+        const e = this.votePause(p);
+        if (e) return e;
+        break;
+      }
       case 'claim': {
         // tell the table what you saw at a door (true or not). It goes in the chat and on the door's card.
         if (!this.lite() || !this.isDay() || !inParty) return 'You can tell the table what you saw during the day.';
@@ -1925,6 +2235,10 @@ export class Game {
         if (this.phase !== 'lobby' && this.phase !== 'ended') this.advance();
         return null;
       case 'pause':
+        if (this.phase === 'lobby' || this.phase === 'ended') return null;
+        if (m.paused !== this.paused) this.sys(m.paused ? 'The host paused the game.' : 'The host resumed the game.', 'main', 'event');
+        this.pausedBy = m.paused ? 'host' : null;
+        this.pauseVotes.clear();
         this.setPaused(m.paused);
         return null;
       case 'endGame':
@@ -1947,6 +2261,11 @@ export class Game {
         this.pushChat({ id: uid('m'), channel: 'main', from: 'host', fromName: this.hostName, text, ts: Date.now(), kind: 'question' });
         this.changed();
         return null;
+      }
+      case 'tradeFill': {
+        const e = this.fillTrade(String(m.id), m.uploadId ? String(m.uploadId) : null);
+        if (!e) this.changed();
+        return e;
       }
       case 'downloadAnswer': {
         const d = this.downloads.find((x) => x.id === m.id);
@@ -2051,6 +2370,7 @@ export class Game {
       let where: RoomView['where'] = 'none';
       if (r.holder === 'wall') where = 'wall';
       else if (r.holder === 'pulled') where = 'pulled';
+      else if (r.holder === 'traded') where = 'traded';
       else if (r.holder && r.status === 'opened') where = 'lifted';
       else if (r.status === 'stolen') where = 'greedy';
       return {
@@ -2083,13 +2403,14 @@ export class Game {
               };
             })
           : undefined,
-        points: FLOOR_POINTS[r.floor - 1], // per photo; the photo count stays hidden until it opens
+        points: this.floorPoints(r.floor), // per photo; the photo count stays hidden until it opens
         takenBy: ended || isHost ? r.takenBy.map((id) => this.player(id)?.name ?? '?') : undefined,
         pickedTonight: this.bowl.roomId === r.id && (this.lite() ? this.phase === 'pick' || this.phase === 'plan' : this.phase !== 'pick'),
         holes: r.holes.length
           ? r.holes.map((h, i): HoleView => ({
               done: h.done,
               shape: !h.shape ? 'any' : h.done || h.seen || isHost || ended || (me && this.knowsHole(me, r, i)) ? h.shape : '?',
+              jammed: h.jam && !h.done ? true : undefined,
             }))
           : undefined,
         sealed: this.sealedFor(r) ? this.missingTiers() : undefined,
@@ -2099,6 +2420,7 @@ export class Game {
               .filter((c) => c.roomId === r.id && c.by !== 'house' && (c.full !== undefined || c.shape))
               .map((c) => ({ by: this.player(c.by)?.name ?? '?', round: c.round, full: c.full, shape: c.shape }))
           : undefined,
+        tradeIn: r.tradeIn || undefined,
       };
     });
     const players: PlayerView[] = this.players.map((p) => ({
@@ -2156,6 +2478,11 @@ export class Game {
       wrongLeft: this.lite() ? this.wrongLeft() : 0,
       greedyPoints: this.lite() ? this.stashPoints() : 0,
       tiersFound: this.lite() ? [1, 2, 3, 4, 5, 6].filter((f) => this.rooms.some((r) => r.floor === f && r.photos.length) && this.tierFound(f)) : [],
+      pausedBy: this.paused ? this.pausedBy ?? 'host' : null,
+      pauseVotes: this.pauseVoters().filter((q) => this.pauseVotes.has(q.id)).map((q) => q.name),
+      pauseNeed: this.pauseNeed(),
+      trade: this.lite() ? this.tradeView() : null,
+      canTrade: !!me && !me.out && this.canTrade(),
       turned: Object.fromEntries(this.players.filter((p) => p.turnedToday).map((p) => [p.id, p.turnedToday!])),
       comments: this.comments.filter((c) => {
         const r = this.rooms.find((x) => x.photos.some((ph) => ph.id === c.photoId));
@@ -2204,6 +2531,15 @@ export class Game {
             roles: this.players.map((p) => ({ playerId: p.id, role: p.role, out: p.out })),
             uploads: this.phase === 'lobby' ? this.uploads.map((u) => ({ ...u, thumb: `${imgBase}/u/${u.id}.webp` })) : [],
             uploadUrl: `/upload/${this.code}/${this.hostImgKey}`,
+            tradeAsk:
+              this.trade?.status === 'waiting'
+                ? {
+                    id: this.trade.id,
+                    tier: this.trade.tier,
+                    secondsLeft: Math.max(0, Math.round(((this.trade.passedAt ?? Date.now()) + TRADE_HOST_SECONDS * 1000 - Date.now()) / 1000)),
+                    spares: this.spares(this.trade.tier).map((u) => ({ id: u.id, thumb: `${imgBase}/u/${u.id}.webp` })),
+                  }
+                : null,
             holders: this.rooms
               .filter((r) => r.holder === 'stash' || r.holder?.startsWith('p:'))
               .map((r) => ({ roomId: r.id, holder: r.holder === 'stash' ? `${this.player(this.pocketOf(r) ?? '')?.name ?? '?'}'s pocket (Greedy board)` : this.player(r.holder!.slice(2))?.name ?? '?' })),

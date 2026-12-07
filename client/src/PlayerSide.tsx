@@ -3,6 +3,7 @@ import { HAND_MAX, KEYHOLES_PER_PICK, ROLES, isGreedy, type GameView, type Greed
 import { send } from './net.ts';
 import { AvatarImg, KeyIcon, Panel, art, playerName, roomPlaceName } from './ui.tsx';
 import { DoorOfDayPanel, DoorOfDayVote, LITE_HOWTO } from './Lite.tsx';
+import { TradeCard } from './Trade.tsx';
 
 const HOWTO: Record<string, string[]> = {
   guest: ['At night, tap a door: try one of your keys in its lock, or peek through the keyhole. Or stay by the photo board for a free key.', 'By day, share what you learned, vote on a door, then turn keys in its lock.'],
@@ -317,6 +318,7 @@ function DoorBoard({ view }: { view: GameView }) {
   return (
     <Panel title="Show someone out?" className="vote-board">
       <p className="small muted">Suspect someone? Vote to show them out. It takes {need} votes.</p>
+      {view.mode === 'lite' && <TradeCard view={view} />}
       {view.mode === 'lite' && (
         <p className="small wrong-left">
           Careful: show out an innocent guest and the Lockpickers empty the door closest to opening. {view.wrongLeft <= 1 ? 'One more wrong guess and the Lockpickers win.' : `${view.wrongLeft} wrong guesses and the Lockpickers win.`}

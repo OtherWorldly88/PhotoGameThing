@@ -394,7 +394,8 @@ function bestDoor(game: Game, p: Player): Room | null {
     const picky = r.holes.filter((h) => h.shape && !h.done).length;
     const known = believedPicky(game, p, r).length;
     const full = believedFull(game, p, r);
-    return (r.holes.length - game.holesLeft(r)) / r.holes.length + (picky ? known / picky : 1) + 0.05 * FLOOR_POINTS[r.floor - 1] + (full ? 1 : full === null ? 0 : -5);
+    // a lock with jammed keyholes can't open yet: finish the tiers below first
+    return (r.holes.length - game.holesLeft(r)) / r.holes.length + (picky ? known / picky : 1) + 0.05 * game.floorPoints(r.floor) + (full ? 1 : full === null ? 0 : -5) - (game.jamsLeft(r) ? 4 : 0);
   };
   return rooms.sort((a, b) => score(b) - score(a))[0] ?? null;
 }
@@ -469,6 +470,18 @@ function liteBot(game: Game, p: Player, ph: string, greedy: boolean) {
       2000,
       14000,
     );
+    // a bot proposes a trade-in when it would find a tier the party is missing
+    if (p.botIndex === (game.round + 1) % 4)
+      later(
+        game,
+        () => {
+          if (game.phase !== 'morning' || p.out || !game.canTrade()) return;
+          const pair = goodTrade(game);
+          if (pair && chance(0.7)) game.act(me, { t: 'tradePropose', photoIds: pair });
+        },
+        5000,
+        12000,
+      );
     // one bot sums it up and proposes a door
     if (p.botIndex === game.round % 4)
       later(
@@ -593,6 +606,37 @@ function liteBot(game: Game, p: Player, ph: string, greedy: boolean) {
       },
       1500,
       6000,
+    );
+  }
+}
+
+/** Two board photos worth trading: the new photo would land on a tier nobody has found, and so loosen the locks above. */
+function goodTrade(game: Game): string[] | null {
+  const all = game.tradeable().sort((a, b) => a.floor - b.floor);
+  for (let i = 0; i < all.length; i++)
+    for (let j = i + 1; j < all.length; j++) {
+      const tier = Math.min(5, Math.max(all[i].floor, all[j].floor) + 1);
+      if (!game.tierFound(tier)) return [all[i].photoId, all[j].photoId];
+    }
+  return null;
+}
+
+/** Bots vote on a trade-in a little after it is proposed. Honest bots back it when it finds a missing tier. */
+export function botsOnTrade(game: Game) {
+  const t = game.trade;
+  if (!t || t.status !== 'voting') return;
+  for (const p of game.party.filter((q) => q.isBot && !t.votes.has(q.id))) {
+    later(
+      game,
+      () => {
+        const now = game.trade;
+        if (!now || now.id !== t.id || now.status !== 'voting' || p.out || now.votes.has(p.id)) return;
+        const helps = !game.tierFound(now.tier);
+        const yes = isGreedy(p.role) ? chance(helps ? 0.3 : 0.6) : chance(helps ? 0.9 : 0.35);
+        game.act({ kind: 'player', p }, { t: 'tradeVote', yes });
+      },
+      2500,
+      9000,
     );
   }
 }

@@ -15,6 +15,7 @@ import { EndScreen, MorningOverlay, RoleReveal } from './Overlays.tsx';
 import { CopyButton, KeyIcon, Modal } from './ui.tsx';
 import { PhaseTip, setTipsOn, tipsOn } from './Tips.tsx';
 import { GoalBar, MorningSteps, RevealOverlay } from './Lite.tsx';
+import { HostTradeAsk, PauseVote, PausedBanner } from './Trade.tsx';
 
 type Tab = 'house' | 'living' | 'live';
 type Pop = 'notes' | 'give' | null;
@@ -114,6 +115,7 @@ export function GameScreen({ view }: { view: GameView }) {
           </>
         )}
         {isHost && <span className="muted small">You're the homeowner</span>}
+        <PauseVote view={view} />
         {me && (
           <button className="btn tiny ghost" title="Pop-up tips about what to do each phase" onClick={() => toggleTips(!tips)}>
             {tips ? 'Tips on' : 'Tips off'}
@@ -134,6 +136,7 @@ export function GameScreen({ view }: { view: GameView }) {
         </button>
       </header>
 
+      <PausedBanner view={view} />
       <Banner view={view} />
       <GoalBar view={view} />
 
@@ -200,6 +203,7 @@ export function GameScreen({ view }: { view: GameView }) {
       {showMorning && (view.mode === 'lite' ? <MorningSteps view={view} muted={muted} onClose={() => markSeen({ morning: view.morningRound })} /> : <MorningOverlay view={view} muted={muted} onClose={() => markSeen({ morning: view.morningRound })} />)}
       {showReveal && <RevealOverlay view={view} muted={muted} onClose={() => markSeen({ reveal: view.reveal!.id })} />}
       {view.phase === 'ended' && <EndScreen view={view} />}
+      {isHost && view.phase !== 'ended' && <HostTradeAsk view={view} />}
     </div>
   );
 }

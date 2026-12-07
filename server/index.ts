@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { networkInterfaces } from 'node:os';
 import { Server, type Socket } from 'socket.io';
 import { Game, type Player } from './game.ts';
-import { runBots } from './bots.ts';
+import { botsOnTrade, runBots } from './bots.ts';
 import { MAX_UPLOADS, type ClientMsg } from '../shared/types.ts';
 import { acceptUpload, dropUpload } from './photos.ts';
 
@@ -43,8 +43,10 @@ const http = createServer(async (req, res) => {
       const game = games.get(code);
       const reply = (status: number, msg: string) => res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify({ error: msg || undefined }));
       if (!game || key !== game.hostImgKey) return void reply(403, 'Only the host can add photos.');
-      if (game.phase !== 'lobby') return void reply(409, 'Photos are locked in once the party starts.');
-      if (game.uploads.length >= MAX_UPLOADS) return void reply(409, `That's the most a party can hold (${MAX_UPLOADS}).`);
+      // during the game the host only adds a photo the party traded for
+      const tradeId = url.searchParams.get('trade');
+      if (game.phase !== 'lobby' && !(tradeId && game.trade?.id === tradeId && game.trade.status === 'waiting')) return void reply(409, 'Photos are locked in once the party starts.');
+      if (game.uploads.length >= MAX_UPLOADS + (tradeId ? 30 : 0)) return void reply(409, `That's the most a party can hold (${MAX_UPLOADS}).`);
       if (!allow(`up|${code}`, 120, 60_000)) return void reply(429, 'Too many at once. Wait a moment.');
       const chunks: Buffer[] = [];
       let size = 0;
@@ -56,6 +58,14 @@ const http = createServer(async (req, res) => {
       const id = `u${Math.random().toString(36).slice(2, 11)}`;
       const ok = await acceptUpload(id, Buffer.concat(chunks));
       if (!ok) return void reply(415, "That file isn't a photo we can read.");
+      if (tradeId && game.phase !== 'lobby') {
+        if (!game.addTradeUpload(tradeId, id)) {
+          dropUpload(id);
+          return void reply(409, 'That trade-in is already done.');
+        }
+        broadcast(game);
+        return void reply(200, '');
+      }
       if (!game.addUpload(id, Number(url.searchParams.get('tier')))) {
         dropUpload(id);
         return void reply(409, 'The party has started.');
@@ -173,6 +183,7 @@ function broadcast(game: Game) {
 function wire(game: Game) {
   game.onChange = () => broadcast(game);
   game.onPhase = () => runBots(game);
+  game.onTrade = () => botsOnTrade(game);
   // keep host live-view timers ticking
   const tick = setInterval(() => {
     if (!games.has(game.code)) return clearInterval(tick);
@@ -219,6 +230,7 @@ io.on('connection', (socket) => {
         // practice as a guest: a bot homeowner, 8 bot guests and you, started at once
         const code = newCode();
         const game = new Game(code, 'The Homeowner (bot)');
+        game.botHost = true;
         games.set(code, game);
         wire(game);
         const p = game.addPlayer(String(m.name ?? '') || 'You', m.avatar, false, { device, ip });
@@ -237,6 +249,7 @@ io.on('connection', (socket) => {
         // a guest-led party: a bot homeowner, you as the first guest, friends join with the code, bots fill the rest
         const code = newCode();
         const game = new Game(code, 'The Homeowner (bot)');
+        game.botHost = true;
         games.set(code, game);
         wire(game);
         const p = game.addPlayer(String(m.name ?? '') || 'You', m.avatar, false, { device, ip });

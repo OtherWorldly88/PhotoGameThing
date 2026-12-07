@@ -26,6 +26,17 @@ export const LITE_MAX_PER_TIER = 6;
 export const LITE_PHASE_SECONDS: Partial<Record<Phase, number>> = { night: 90, morning: 150, pick: 75, plan: 75 };
 /** Lite: the Guests win when the master bedroom opens if their board holds at least this many times the Greedy board's points. */
 export const LITE_GUEST_FACTOR = 2;
+/** Lite difficulty by tier (floor 1..6). Locks grow steeply: keyholes per honest player, and how many are picky. */
+export const LITE_LOCK_SHARE = [0.4, 0.6, 0.85, 1.15, 1.5, 2.1];
+export const LITE_PICKY = [1, 2, 3, 3, 4, 5];
+/** Lite points per photo by tier: higher tiers are worth far more. */
+export const LITE_FLOOR_POINTS = [1, 2, 4, 6, 9, 15];
+/** Lite trade-ins: the party gives up this many board photos for one brand-new photo one tier above the best of them. */
+export const TRADE_COST = 2;
+/** Highest tier a trade-in can bring (the master bedroom's tier can't be bought). */
+export const TRADE_MAX_TIER = 5;
+/** Seconds the host has to add the traded-for photo before the house fills in a placeholder. */
+export const TRADE_HOST_SECONDS = 180;
 /** Lite role text, where it differs from the advanced game. */
 export const LITE_BLURBS: Partial<Record<RoleId, string>> = {
   guest: 'Peek at locks at night (you see one picky keyhole), pool clues in the morning, vote for the door of the day, then turn a key in it or hold yours. Keyholes stay turned. A little prize every night.',
@@ -237,6 +248,22 @@ export const COMMENTS_PER_PHOTO = 3;
 export interface HoleView {
   shape: Shape | 'any' | '?';
   done: boolean;
+  jammed?: boolean; // stuck until every tier below this floor is found; keys can't turn it (lockpicks can force it)
+}
+
+/** Lite: a trade-in the party is voting on, waiting for the host, or just finished. */
+export interface TradeView {
+  id: string;
+  round: number;
+  by: string; // proposer's name
+  photoIds: string[];
+  labels: string[]; // what goes, e.g. "Study ★"
+  tier: number; // the tier of the new photo
+  yes: string[];
+  no: string[];
+  need: number; // yes votes needed
+  status: 'voting' | 'waiting' | 'done' | 'failed';
+  newPhotoId?: string;
 }
 
 /** Lite: a public moment at a door, shown as a toast. */
@@ -283,7 +310,7 @@ export interface RoomView {
   clues: { shape: Shape; count: number }[]; // notes the party found in rooms below
   empty?: boolean; // known once opened (host always knows)
   gag?: GagId; // known once opened empty (host always knows)
-  where?: 'wall' | 'lifted' | 'greedy' | 'pulled' | 'none'; // where the photos are now (public part)
+  where?: 'wall' | 'lifted' | 'greedy' | 'pulled' | 'traded' | 'none'; // where the photos are now (public part)
   frame?: number; // gallery wall frame index
   photos?: PhotoView[]; // only if this viewer may see them
   points: number;
@@ -293,6 +320,7 @@ export interface RoomView {
   sealed?: number[]; // lite: the master bedroom is sealed until a photo from each of these tiers is found
   teaser?: string; // lite: a blurred glimpse behind a locked door, made on the server (empty doors show a decoy)
   said?: { by: string; round: number; full?: boolean; shape?: Shape }[]; // lite: what players told the table about this door
+  tradeIn?: boolean; // lite: not a door, a photo the party got by trading others in
 }
 
 export interface FloorView {
@@ -438,6 +466,8 @@ export interface HostExtra {
   uploads: { id: string; tier: number; thumb: string }[]; // the host's own photos, by tier (lobby)
   uploadUrl: string; // where the host's browser posts new photos
   downloads: DownloadRequest[];
+  /** Lite: a trade-in passed and the host should add a photo of this tier now. */
+  tradeAsk: { id: string; tier: number; secondsLeft: number; spares: { id: string; thumb: string }[] } | null;
 }
 
 export interface EndReveal {
@@ -479,6 +509,11 @@ export interface GameView {
   greedyPoints: number; // lite: points on the Greedy board (public: everyone sees which doors were stolen)
   tiersFound: number[]; // lite: tiers with a photo found (on either board)
   turned: Record<string, string>; // lite: who turned a key (room id) or held ('hold') today. Public.
+  pausedBy: 'host' | 'party' | null; // who paused the game
+  pauseVotes: string[]; // names asking to pause (or, while paused, to resume)
+  pauseNeed: number; // votes it takes: most of the people still at the party
+  trade: TradeView | null; // lite: today's trade-in
+  canTrade: boolean; // lite: a trade-in may be proposed right now
   rolesInPlay: RoleId[];
   me: MeView | null;
   host: HostExtra | null;
@@ -527,7 +562,11 @@ export type ClientMsg =
   | { t: 'favComment'; id: string }
   | { t: 'turnKey'; roomId: string; shape: Shape }
   | { t: 'holdKey' }
-  | { t: 'claim'; roomId: string; full: boolean; shape: Shape | null };
+  | { t: 'claim'; roomId: string; full: boolean; shape: Shape | null }
+  | { t: 'tradePropose'; photoIds: string[] }
+  | { t: 'tradeVote'; yes: boolean }
+  | { t: 'pauseVote' } // ask to pause (or resume); a majority of the people at the party flips it
+  | { t: 'tradeFill'; id: string; uploadId: string | null }; // host: use a spare upload (or a placeholder) for a trade-in
 
 export function emptyKeys(): KeyCount {
   return { Heart: 0, Star: 0, Moon: 0, Flame: 0 };

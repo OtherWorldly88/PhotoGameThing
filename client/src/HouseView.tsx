@@ -42,6 +42,7 @@ function doorTag(view: GameView, r: RoomView): { text: string; cls: string } | n
   if (r.status === 'opened') {
     if (r.where === 'wall') return { text: 'On the wall', cls: 'tag-open' };
     if (r.where === 'pulled') return { text: 'Pulled by host', cls: 'tag-pulled' };
+    if (r.where === 'traded') return { text: 'Traded in', cls: 'tag-pulled' };
     return { text: 'Lifted', cls: 'tag-gone' };
   }
   if (view.mode === 'lite') {
@@ -67,7 +68,7 @@ export function HouseView({ view, onOpen, myNotes }: { view: GameView; onOpen: (
         <div className="house-dim" />
         {view.floors.map((f) => {
           const b = BANDS[f.floor - 1];
-          const rooms = view.rooms.filter((r) => r.floor === f.floor);
+          const rooms = view.rooms.filter((r) => r.floor === f.floor && !r.tradeIn);
           const locked = f.extraKeys > 0;
           return (
             <div key={f.floor} className={`floor-band ${locked ? 'floor-locked' : ''} ${f.openForPick ? 'floor-open' : ''}`} style={{ top: `${b.top}%`, height: `${b.h}%` }}>
@@ -89,7 +90,7 @@ export function HouseView({ view, onOpen, myNotes }: { view: GameView; onOpen: (
           );
         })}
         {view.floors.map((f) => {
-          const rooms = view.rooms.filter((r) => r.floor === f.floor);
+          const rooms = view.rooms.filter((r) => r.floor === f.floor && !r.tradeIn);
           const xs = doorXs(f.floor, rooms.length);
           const slot = SLOTS[f.floor - 1];
           return (
