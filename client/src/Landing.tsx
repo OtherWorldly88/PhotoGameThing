@@ -1,8 +1,15 @@
 import { useState } from 'react';
 import { AVATARS, type Avatar } from '../../shared/types.ts';
 import { send } from './net.ts';
-import { AvatarImg, Panel, art } from './ui.tsx';
+import { AvatarImg, Modal, Panel, art } from './ui.tsx';
 import { setTourWanted, tourWanted } from './Tour.tsx';
+
+const STEPS = [
+  'Tick the "I\'m 18 or over" box and press "Step inside".',
+  'Type the name the others will see.',
+  'Pick a character, then press "Knock on the door". The party code is already filled in.',
+  'Wait in the lobby until the host starts. A short walkthrough then shows you your role and what to do.',
+];
 
 /**
  * Front door: the age-check and consent gate (stubbed for the prototype), then host or join.
@@ -17,8 +24,15 @@ export function Landing({ kicked, lost }: { kicked: boolean; lost?: boolean }) {
   const [code, setCode] = useState(linkCode);
   // someone who followed a party link only needs the join steps, not the hosting options
   const [invited, setInvited] = useState(linkCode.length === 4);
+  // once someone has pressed "Got it", the pop-up stays away on later visits; the step banner still guides them
+  const [welcome, setWelcomeOpen] = useState(() => localStorage.getItem('bcd-welcome-seen') !== '1');
+  const setWelcome = (v: boolean) => {
+    if (!v) localStorage.setItem('bcd-welcome-seen', '1');
+    setWelcomeOpen(v);
+  };
   const [avatar, setAvatar] = useState<Avatar>(AVATARS[Math.floor(Math.random() * AVATARS.length)]);
 
+  const step = !gate ? 0 : !name.trim() ? 1 : 2;
   return (
     <div className="landing" style={{ backgroundImage: `url(${art('bg_house')})` }}>
       <div className="landing-card">
@@ -26,23 +40,41 @@ export function Landing({ kicked, lost }: { kicked: boolean; lost?: boolean }) {
         <p className="subtitle">A late-night house party. Locked rooms. Keys to share. Not everyone can be trusted.</p>
         {kicked && <p className="bad">The host removed you from that party.</p>}
         {lost && !kicked && <p className="bad">That party is gone: the game server restarted, which ends every party in progress. Nobody removed you. Start or join a new one.</p>}
-        {invited && (
-          <div className="welcome">
-            <b>You're invited to party {code}!</b>
+        {invited && welcome && (
+          <Modal onClose={() => setWelcome(false)} className="welcome-modal">
+            <h2 className="center">You're invited to party {code}!</h2>
             <p>
               It's a party game for friends, a bit like Mafia. The house is full of locked rooms with the host's photos behind them. Everyone gets a secret role and a few keys. Each night you peek
               through keyholes, each day you talk it over, vote for a door and turn your keys together to win its photo for everyone. But a few guests are secretly Greedy and steal photos for
               themselves, so work out who to trust.
             </p>
-            <ol>
-              <li className={gate ? 'done' : 'now'}>Tick the box below and press "Step inside".</li>
-              <li className={!gate ? '' : name.trim() ? 'done' : 'now'}>Type the name the others will see.</li>
-              <li className={gate && name.trim() ? 'now' : ''}>Pick a character, then press "Knock on the door". The party code is already filled in.</li>
-              <li>Wait in the lobby until the host starts. A short walkthrough then shows you your role and what to do.</li>
+            <h3>How to join</h3>
+            <ol className="welcome-steps">
+              {STEPS.map((t, i) => (
+                <li key={i}>
+                  <span className="welcome-n">{i + 1}</span>
+                  {t}
+                </li>
+              ))}
             </ol>
+            <div className="center">
+              <button className="btn primary big" onClick={() => setWelcome(false)}>
+                Got it, let's join
+              </button>
+            </div>
+          </Modal>
+        )}
+        {invited && !welcome && (
+          <div className="welcome-now" role="status">
+            <span className="welcome-n">{step + 1}</span>
+            <span>
+              <b>Step {step + 1} of 3.</b> {STEPS[step]}
+            </span>
+            <button className="btn tiny ghost" onClick={() => setWelcome(true)}>
+              Show all steps
+            </button>
           </div>
         )}
-
         {!gate ? (
           <Panel title="Before you come in">
             <div className="stub">

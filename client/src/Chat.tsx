@@ -103,6 +103,7 @@ export function FloatingChat({ view }: { view: GameView }) {
     return (
       <button className={`chat-bubble ${total ? 'has-new' : ''}`} onClick={() => toggle(true)} aria-label={`Open chat${total ? `, ${total} unread` : ''}`}>
         <span className="chat-bubble-icon">💬</span>
+        <b className="chat-bubble-label">Chat</b>
         {total > 0 && <span className="chat-badge">{total > 99 ? '99+' : total}</span>}
         {total > 0 && latest && (
           <span className="chat-peek" key={latest.id}>

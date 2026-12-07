@@ -19,7 +19,7 @@ function stepsFor(view: GameView): Step[] {
   const greedy = isGreedy(role);
   const house: Record<string, string> = {
     lockpicker: `This is where you steal. At night, tap a locked door and press "Pick this lock tonight": your lockpicks turn its keyholes, and if you turn the last one its photos are yours. You have ${me.picks} lockpick${me.picks === 1 ? '' : 's'} and get 1 more each night. Or peek like a guest to blend in.`,
-    butler: 'At night, tap a door and press "Guard this door" first: no Lockpicker can pick it tonight. Then tap any door and press 👁 Peek to see if something is inside and one of its picky keyholes.',
+    butler: 'At night, first pick a floor in the "Stand guard tonight" box beside the house: no Lockpicker can pick any door on that floor tonight. Then tap any door and press 👁 Peek to see if something is inside and one of its picky keyholes.',
     locksmith: 'At night, tap a door and press 👁 Peek. You see if something is inside and one picky keyhole, and your light touch also turns one of its keyholes for free.',
   };
   const steps: Step[] = [
@@ -74,9 +74,9 @@ function stepsFor(view: GameView): Step[] {
       text: `Every photo the party wins lands here. Tap one to see it full size, zoom and comment.${role === 'lockpicker' ? ` At night you can open one and press "Lift tonight" to take it for ${LIFT_PICKS} lockpicks.` : ''} Trade-ins are proposed here too.`,
     },
     {
-      target: '.role-card',
-      title: 'Your role card',
-      text: `Your role stays here all game. Tap it for the full rules. ${!lite ? '' : greedy ? 'You win if, when the master bedroom opens, the guest board holds less than twice the points of the Greedy board.' : 'The Guests win if, when the master bedroom opens, their board holds at least twice the points of the Greedy board, or at once by voting every Lockpicker out.'} You can replay this tour from "How to play" in the top bar.`,
+      target: '.role-chip',
+      title: 'Your role',
+      text: `Your role sits here in the top corner on every screen. Tap it any time for what you can do right now, a "Show me" button that takes you to the right place, and the full rules. ${!lite ? '' : greedy ? 'You win if, when the master bedroom opens, the guest board holds less than twice the points of the Greedy board.' : 'The Guests win if, when the master bedroom opens, their board holds at least twice the points of the Greedy board, or at once by voting every Lockpicker out.'} You can replay this tour from "How to play" in the top bar.`,
     },
   ];
   return steps;

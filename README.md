@@ -267,7 +267,7 @@ gives each a lockpick; one more wrong show-out than there are Lockpickers and th
 
 ## Playtest round (2026-12-07)
 
-- **Invited players.** A link with `?code=ABCD` opens a welcome box: what the game is, and the four steps to join. The hosting options are hidden behind "I want to host or start my own party instead".
+- **Invited players.** A link with `?code=ABCD` opens a welcome pop-up: what the game is, and the four numbered steps to join. After it closes, a pinned banner shows the current step (1 of 3) and updates as the player goes, with "Show all steps" to reopen the pop-up. The hosting options are hidden behind "I want to host or start my own party instead".
 - **First night chat.** The main chat is open on night 1 so new players can ask questions. From night 2 it is quiet at night as before.
 - **Clocks.** Quick party phases are longer: night 3:00, morning 3:00, door of the day 2:30, front-door vote 2:30. A phase still ends early once everyone has chosen.
 - **No day limit.** A quick party runs until the master bedroom opens or no locked photo room is left.
@@ -282,3 +282,11 @@ gives each a lockpick; one more wrong show-out than there are Lockpickers and th
 - **Keys per day (host setting).** In the lobby's Pace panel the host can let each player turn up to 2 or 3 keys at the door of the day instead of 1. The key panel then offers "Turn another?" and Done, and the walkthrough, actions list and key pop-up say so.
 - **Living room by day.** In a quick party everyone is moved to the living room for the morning, the door of the day and the front-door vote, where chat shows as speech bubbles over heads. The House tab is one tap away for telling the table what you peeked.
 - **Living room desk.** By day in a quick party, a column beside the living room holds everything a guest does: a sign with what is going on, what to do and who the party is waiting for, then "Share what you peeked" (door chooser plus Tell the table), the door-of-the-day vote, the key turn, and the front-door vote. During the front-door vote you can also tap a guest in the room to vote for them, and votes show as a badge over their head. While the desk is showing, the side panel leaves these panels out. The host and porch players see the sign inside the room.
+
+## Second playtest round (2026-12-07)
+
+- **Role button.** Your role sits in the top right of every screen. Tap it for what you can do right now, a "Show me" button that takes you to the place and makes it glow, "Replay the walkthrough", and the full rules. It glows when a new phase starts. The floating "Your move" tip and the side-panel role card (quick party) are gone.
+- **Stolen stamp.** A morning card about a stolen or lifted photo shows that photo's heaviest blur with a red STOLEN stamp.
+- **Butler guards a floor.** In a quick party the Butler guards a whole floor (every door on it) or the photo board, chosen in a "Stand guard tonight" box that always shows what is guarded. Not the same floor two nights running, except the top floor.
+- **Got it means got it.** Pressing "Got it" on a vote, key or welcome pop-up stops that kind of pop-up from opening again in that browser. "Show me" only closes the current one. The role button still has everything.
+- **Phone house and living room.** On screens up to 760px wide the house is one floor at a time: floor tabs across the top, then big door cards with the door art, name, lock meter and "Tap to peek". It opens on the door of the day's floor, or the lowest floor with a locked door. The living room is a grid of guests with their latest line under them and the day's desk below; tap a guest to vote them out. The chat button is amber, labelled "Chat", and glows when there are unread lines. No new art is needed.
