@@ -552,6 +552,12 @@ export class Game {
     }
     return null;
   }
+  /** What a Butler's guard covers: in a quick party a whole floor, otherwise one door (or the photo board). */
+  guardKey(p: Place) {
+    if (p.kind === 'wall') return 'wall';
+    const r = this.lite() ? this.room(p.roomId) : null;
+    return r ? `floor:${r.floor}` : p.roomId;
+  }
   /** The main chat is quiet at night, except on the first night, when new players need to be able to ask. */
   chatOpen() {
     return this.isDay() || this.phase === 'lobby' || this.phase === 'ended' || (this.phase === 'night' && this.round === 1);
@@ -1505,12 +1511,14 @@ export class Game {
     for (const p of party) p.reward = null;
     const guards = new Map<string, Player>();
     for (const b of party.filter((q) => q.role === 'butler' && q.power && typeof q.power !== 'string')) {
-      const k = placeKey(b.power as Place);
+      const k = this.guardKey(b.power as Place);
       guards.set(k, b);
       b.lastGuard = k;
     }
     for (const b of party.filter((q) => q.role === 'butler' && !q.power)) b.lastGuard = null;
     const stopped = new Set<string>();
+    // a Butler guards a whole floor: every door on it is safe tonight
+    const guardAt = (roomIdOrWall: string) => (roomIdOrWall === 'wall' ? 'wall' : this.guardKey({ kind: 'room', roomId: roomIdOrWall }));
     // the Lockpicker goes first, so they can snatch a lock the party nearly finished
     for (const p of party.filter((q) => q.role === 'lockpicker')) {
       this.givePick(p, 1, 'made at night');
@@ -1519,9 +1527,9 @@ export class Game {
       const r = this.room(g.roomId);
       const key = g.kind === 'lift' ? 'wall' : g.roomId;
       if (!r) continue;
-      if (guards.has(key)) {
-        stopped.add(key);
-        this.note(p, `The Butler was standing ${key === 'wall' ? 'by the photo board' : `at the ${r.name} door`}. You kept your lockpicks.`, 'bad', r.id);
+      if (guards.has(guardAt(key))) {
+        stopped.add(guardAt(key));
+        this.note(p, `The Butler was standing ${key === 'wall' ? 'by the photo board' : `guard on that floor, so you could not reach the ${r.name} door`}. You kept your lockpicks.`, 'bad', r.id);
         continue;
       }
       if (g.kind === 'lift') {
@@ -1586,7 +1594,7 @@ export class Game {
       if (it) items.push(it);
     }
     for (const [k, b] of guards) {
-      const where = k === 'wall' ? 'the photo board' : `the ${this.room(k)?.name} door`;
+      const where = k === 'wall' ? 'the photo board' : k.startsWith('floor:') ? `the whole of floor ${k.slice(6)}` : `the ${this.room(k)?.name} door`;
       this.note(b, stopped.has(k) ? `You stood guard at ${where}. A Lockpicker came, and you scared them off.` : `You stood guard at ${where}. A quiet night.`, stopped.has(k) ? 'good' : 'info');
     }
     this.morning = items;
@@ -2094,9 +2102,9 @@ export class Game {
         if (p.role === 'butler') {
           const t = m.target as Place | null;
           if (t && typeof t !== 'string') {
-            const k = placeKey(t);
-            const master = this.lite() && k === this.masterRoom()?.id; // the master bedroom may be guarded every night
-            if (k === p.lastGuard && !master) return 'You cannot guard the same place two nights running.';
+            const k = this.guardKey(t);
+            const master = this.lite() && k === this.guardKey({ kind: 'room', roomId: this.masterRoom()?.id ?? '' }); // the master bedroom's floor may be guarded every night
+            if (k === p.lastGuard && !master) return this.lite() ? 'You cannot guard the same floor two nights running.' : 'You cannot guard the same place two nights running.';
             p.power = t;
           } else p.power = null;
         } else if (p.role === 'nightowl') p.power = (m.target as Place) ?? null;
@@ -2483,7 +2491,9 @@ export class Game {
     if (kind === 'u') return isHost && this.uploads.some((u) => u.id === id) ? uploadThumb(id) : null;
     if (kind === 't') {
       const r = this.room(id);
-      if (!r || r.status !== 'locked' || !this.lite()) return null;
+      if (!r || !this.lite()) return null;
+      // a room that was emptied keeps only its heaviest blur, for the "STOLEN" card
+      if (r.status !== 'locked') return r.photos.length ? teaserImage(r.photos[0].src, r.teaserX, 0) : null;
       return teaserImage(r.photos[0]?.src ?? r.decoy, r.teaserX, teaserLevel(r.holes.filter((h) => h.done).length, r.holes.length));
     }
     return null;
@@ -2547,6 +2557,7 @@ export class Game {
           : undefined,
         sealed: this.sealedFor(r) ? this.missingTiers() : undefined,
         teaser: this.lite() && r.status === 'locked' ? `${imgBase}/t/${r.id}.webp?v=${teaserLevel(r.holes.filter((h) => h.done).length, r.holes.length)}` : undefined,
+        stolenTeaser: this.lite() && r.photos.length && (r.holder === 'stash' || r.status === 'stolen') ? `${imgBase}/t/${r.id}.webp?v=stolen` : undefined,
         said: this.lite()
           ? this.claims
               .filter((c) => c.roomId === r.id && c.by !== 'house' && (c.full !== undefined || c.shape))

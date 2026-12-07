@@ -24,7 +24,7 @@ export function actionsFor(view: GameView): Action[] {
   if (ph === 'night') {
     const picking = me.greedyAct?.kind === 'pick' || me.greedyAct?.kind === 'lift';
     // the guard goes first: once everyone has peeked or stayed, the night moves on
-    if (role === 'butler') out.push({ text: `First, stand guard at one door or the photo board: tap it, then "Guard this door". Not the same place two nights running${lite ? ' (except the master bedroom)' : ''}.`, done: !!me.power });
+    if (role === 'butler') out.push({ text: lite ? 'First, stand guard: pick a floor or the photo board in the "Stand guard tonight" box. Every door on that floor is safe tonight. Not the same floor two nights running (except the top floor).' : 'First, stand guard at one door or the photo board: tap it, then "Guard this door". Not the same place two nights running.', done: !!me.power });
     if (role === 'lockpicker') {
       out.push({ text: `Pick a lock: tap a locked door, then "Pick this lock tonight". You have ${me.picks} lockpick${me.picks === 1 ? '' : 's'}. This takes your whole night.`, done: me.greedyAct?.kind === 'pick', off: me.picks < 1 ? 'no lockpicks' : undefined });
       out.push({ text: `Or lift a photo off the board for ${LIFT_PICKS} lockpicks: open it, then "Lift tonight".`, done: me.greedyAct?.kind === 'lift', off: me.picks < LIFT_PICKS ? `needs ${LIFT_PICKS} lockpicks` : undefined });

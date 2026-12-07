@@ -13,12 +13,12 @@ import { GiveKey, Notebook, PhaseActions, Pockets, RoleCard } from './PlayerSide
 import { HostControls, LiveView } from './HostSide.tsx';
 import { EndScreen, MorningOverlay, RoleReveal } from './Overlays.tsx';
 import { CopyButton, KeyIcon, Modal } from './ui.tsx';
-import { PhaseTip, setTipsOn, tipsOn } from './Tips.tsx';
+import { RoleChip } from './RoleChip.tsx';
 import { YourActions } from './Actions.tsx';
 import { StartTour, tourWanted, tourPlayed } from './Tour.tsx';
-import { GoalBar, MorningSteps, RevealOverlay } from './Lite.tsx';
+import { ButlerGuard, GoalBar, MorningSteps, RevealOverlay } from './Lite.tsx';
 import { HostTradeAsk, PauseVote, PausedBanner } from './Trade.tsx';
-import { VotePop } from './VotePop.tsx';
+import { VotePop, pointAt } from './VotePop.tsx';
 import { BriefingBanner } from './Tour.tsx';
 
 type Tab = 'house' | 'living' | 'live';
@@ -34,12 +34,7 @@ export function GameScreen({ view }: { view: GameView }) {
   const [pop, setPop] = useState<Pop>(null);
   const [notesSeen, setNotesSeen] = useState(0);
   const [muted, setMuted] = useState(() => localStorage.getItem('bcd-muted') === '1');
-  const [tips, setTips] = useState(tipsOn);
   const [tour, setTour] = useState(false);
-  const toggleTips = (v: boolean) => {
-    setTipsOn(v);
-    setTips(v);
-  };
   const seenKey = `bcd-seen-${view.code}-${me?.id ?? 'host'}`;
   const [seen, setSeen] = useState<{ morning: number; role: boolean; reveal?: string }>(() => JSON.parse(sessionStorage.getItem(seenKey) ?? '{"morning":0,"role":false}'));
   const markSeen = (s: Partial<typeof seen>) => {
@@ -135,14 +130,6 @@ export function GameScreen({ view }: { view: GameView }) {
         <PauseVote view={view} />
         {me && (
           <>
-          {me?.role && (
-            <button className="btn tiny ghost" title="A quick tour of your role and where everything is" onClick={() => { setRoomId(null); setPhotoId(null); setPop(null); setTour(true); }}>
-              How to play
-            </button>
-          )}
-          <button className="btn tiny ghost" title="Pop-up tips about what to do each phase" onClick={() => toggleTips(!tips)}>
-            {tips ? 'Tips on' : 'Tips off'}
-          </button>
           </>
         )}
         <button
@@ -155,6 +142,26 @@ export function GameScreen({ view }: { view: GameView }) {
         >
           {muted ? 'Sound off' : 'Sound on'}
         </button>
+        {me?.role && (
+          <RoleChip
+            view={view}
+            onTour={() => {
+              setRoomId(null);
+              setPhotoId(null);
+              setPop(null);
+              setTour(true);
+            }}
+            onShowMe={() => {
+              setRoomId(null);
+              setPhotoId(null);
+              setPop(null);
+              const lite = view.mode === 'lite';
+              if (view.phase === 'night') setTab('house');
+              const target = view.phase === 'night' ? '.stage-view' : view.phase === 'pick' && lite ? '.room-actions' : view.phase === 'morning' || view.phase === 'plan' || view.phase === 'pick' ? '.vote-board' : '.your-actions';
+              setTimeout(() => pointAt(target), 120);
+            }}
+          />
+        )}
         <button className="btn tiny ghost" onClick={() => confirm('Leave this party? You can rejoin from this tab only while it stays open.') && leaveSeat()}>
           Leave
         </button>
@@ -194,9 +201,10 @@ export function GameScreen({ view }: { view: GameView }) {
             me && (
               <>
                 <YourActions view={view} />
+                <ButlerGuard view={view} />
                 {!(tab === 'living' && deskOn(view)) && <PhaseActions view={view} />}
                 <Pockets view={view} />
-                <RoleCard view={view} />
+                {view.mode !== 'lite' && <RoleCard view={view} />}
               </>
             )
           )}
@@ -227,7 +235,6 @@ export function GameScreen({ view }: { view: GameView }) {
           }}
         />
       )}
-      {!showRole && !tour && !showMorning && !showReveal && !photoId && !roomId && tab !== 'living' && <PhaseTip view={view} enabled={tips} onDisable={() => toggleTips(false)} />}
       {showRole && (
         <RoleReveal
           view={view}
@@ -280,12 +287,13 @@ function ManageParty({ view }: { view: GameView }) {
 /** Phones: a fixed bar of jump buttons, so nothing has to float over the game and nobody has to hunt by scrolling. */
 function PhoneNav({ host }: { host: boolean }) {
   const go = (sel: string) => {
+    if (sel === 'role') return void window.dispatchEvent(new Event('bcd-role'));
     const el = [...document.querySelectorAll<HTMLElement>(sel)].find((e) => e.getBoundingClientRect().width > 0);
     el?.scrollIntoView({ block: 'start', behavior: 'smooth' });
   };
   const items: [string, string, string][] = host
     ? [['🏠', 'House', '.stage'], ['🎛', 'Controls', '.side'], ['🖼', 'Photos', '.photo-board']]
-    : [['🏠', 'House', '.stage'], ['✅', 'To do', '.your-actions'], ['🗝', 'Keys', '.pockets'], ['🖼', 'Photos', '.photo-board'], ['🎭', 'My role', '.role-card']];
+    : [['🏠', 'House', '.stage'], ['✅', 'To do', '.your-actions'], ['🗝', 'Keys', '.pockets'], ['🖼', 'Photos', '.photo-board'], ['🎭', 'My role', 'role']];
   return (
     <nav className="phone-nav" aria-label="Jump to">
       {items.map(([icon, label, sel]) => (

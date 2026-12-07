@@ -410,7 +410,7 @@ function liteBot(game: Game, p: Player, ph: string, greedy: boolean) {
         // an unsealed master bedroom is what the Lockpickers want most; it may be guarded every night
         const master = game.masterRoom();
         const masterOpenToPicks = master && master.status === 'locked' && !game.sealedFor(master);
-        const spots = [...rooms.map((r) => r.id), ...(game.rooms.some((r) => r.holder === 'wall') ? ['wall'] : [])].filter((k) => k !== p.lastGuard);
+        const spots = [...rooms.filter((r) => game.guardKey({ kind: 'room', roomId: r.id }) !== p.lastGuard).map((r) => r.id), ...(game.rooms.some((r) => r.holder === 'wall') && p.lastGuard !== 'wall' ? ['wall'] : [])];
         const k = masterOpenToPicks && chance(0.7) ? master.id : chance(0.2) && spots.includes('wall') ? 'wall' : spots[0];
         if (k) game.act(me, { t: 'power', target: k === 'wall' ? { kind: 'wall' } : { kind: 'room', roomId: k } });
       }

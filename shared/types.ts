@@ -325,6 +325,7 @@ export interface RoomView {
   pickedTonight?: boolean;
   holes?: HoleView[]; // lite only
   sealed?: number[]; // lite: the master bedroom is sealed until a photo from each of these tiers is found
+  stolenTeaser?: string; // lite: the heaviest blur of a photo the Greedies took, for the "STOLEN" card
   teaser?: string; // lite: a blurred glimpse behind a locked door, made on the server (empty doors show a decoy)
   said?: { by: string; round: number; full?: boolean; shape?: Shape }[]; // lite: what players told the table about this door
   tradeIn?: boolean; // lite: not a door, a photo the party got by trading others in

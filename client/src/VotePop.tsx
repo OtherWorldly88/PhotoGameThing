@@ -44,7 +44,7 @@ function currentVote(view: GameView): Vote | null {
 }
 
 /** Scroll to the place where the vote is cast and make it glow for a few seconds. */
-function pointAt(selector: string) {
+export function pointAt(selector: string) {
   const el = [...document.querySelectorAll<HTMLElement>(selector)].find((e) => e.getBoundingClientRect().width > 0);
   if (!el) return;
   el.scrollIntoView({ block: 'start', behavior: 'smooth' });

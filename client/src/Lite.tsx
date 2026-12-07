@@ -24,8 +24,8 @@ export const LITE_HOWTO: Record<string, string[]> = {
   ],
   butler: [
     'Like everyone: turn one key a day, peek or rest at night.',
-    'Each night, guard one door or the photo board: tap a door and press "Guard this door". No Lockpicker can pick or lift there tonight. Guard the lock that is closest to opening!',
-    'Not the same place two nights running, except the master bedroom: once it is unsealed you may guard it every night.',
+    'Each night, guard one whole floor or the photo board, in the "Stand guard tonight" box. No Lockpicker can pick any door on that floor (or lift from the board) tonight. Guard the floor with the lock closest to opening!',
+    'Not the same floor two nights running, except the top floor: you may guard the master bedroom every night.',
   ],
   lockpicker: [
     `You win if, when the master bedroom opens, the guest board holds less than ${LITE_GUEST_FACTOR === 2 ? 'twice' : `${LITE_GUEST_FACTOR} times`} the points on the Greedy board. Picking the master bedroom yourself is the big prize.`,
@@ -267,15 +267,15 @@ export function LiteRoomModal({ view, r, onClose, onPhoto }: { view: GameView; r
         </div>
       )}
       <TurnKey view={view} r={r} />
-      {night && me!.role === 'butler' && r.status === 'locked' && (
-        <button
-          className={`btn ${typeof me!.power === 'object' && me!.power?.kind === 'room' && me!.power.roomId === r.id ? 'on' : ''}`}
-          disabled={me!.lastGuard === r.id && r.floor !== 6}
-          onClick={() => send({ t: 'power', target: { kind: 'room', roomId: r.id } })}
-        >
-          {me!.lastGuard === r.id && r.floor !== 6 ? 'You guarded this door last night' : 'Butler: guard this door tonight'}
-        </button>
-      )}
+      {night && me!.role === 'butler' && r.status === 'locked' && (() => {
+        const mine = typeof me!.power === 'object' && me!.power?.kind === 'room' && view.rooms.find((x) => x.id === (me!.power as { roomId: string }).roomId)?.floor === r.floor;
+        const last = me!.lastGuard === `floor:${r.floor}` && r.floor !== MASTER_FLOOR(view);
+        return (
+          <button className={`btn ${mine ? 'on primary' : ''}`} disabled={last} onClick={() => send({ t: 'power', target: mine ? null : { kind: 'room', roomId: r.id } })}>
+            {last ? 'You guarded this floor last night' : mine ? `✓ Guarding floor ${r.floor} tonight · call off` : `Butler: guard this floor tonight (floor ${r.floor})`}
+          </button>
+        );
+      })()}
       {night && me!.role === 'lockpicker' && r.status === 'locked' && !r.sealed && (() => {
         const mine = me!.greedyAct?.kind === 'pick' && me!.greedyAct.roomId === r.id;
         return (
@@ -536,6 +536,15 @@ export function MorningSteps({ view, muted, onClose }: { view: GameView; muted: 
       {i === 0 && hasPrize && <PrizeCard view={view} muted={muted} />}
       {it && (
         <div className={`morning-card ${it.kind}`} key={i}>
+          {(it.kind === 'letIn' || it.kind === 'lifted') && (() => {
+            const src = view.rooms.find((r) => r.id === it.roomId)?.stolenTeaser;
+            return (
+              <div className="stolen-photo">
+                {src ? <img src={src} alt="A blurred glimpse of the stolen photo" draggable={false} onContextMenu={(e) => e.preventDefault()} /> : <div className="stolen-blank" />}
+                <span className="stolen-stamp">STOLEN</span>
+              </div>
+            );
+          })()}
           <p>{it.text}</p>
         </div>
       )}
@@ -546,5 +555,38 @@ export function MorningSteps({ view, muted, onClose }: { view: GameView; muted: 
         </button>
       </div>
     </Modal>
+  );
+}
+
+const MASTER_FLOOR = (view: GameView) => Math.max(...view.rooms.map((r) => r.floor));
+
+/** The Butler's night job, always in view: pick a floor (every door on it is safe tonight) or the photo board. */
+export function ButlerGuard({ view }: { view: GameView }) {
+  const me = view.me!;
+  if (view.mode !== 'lite' || me.role !== 'butler' || me.out || view.phase !== 'night') return null;
+  const floors = [...new Set(view.rooms.filter((r) => r.status === 'locked').map((r) => r.floor))].sort((a, b) => a - b);
+  const cur = me.power && typeof me.power !== 'string' ? (me.power.kind === 'wall' ? 'wall' : `floor:${view.rooms.find((r) => r.id === (me.power as { roomId: string }).roomId)?.floor}`) : null;
+  const pick = (key: string, target: { kind: 'wall' } | { kind: 'room'; roomId: string }) => send({ t: 'power', target: cur === key ? null : target });
+  return (
+    <div className="panel butler-guard">
+      <h3 className="panel-title">🛡 Stand guard tonight</h3>
+      <p className="small muted">Pick one floor: no Lockpicker can pick any door on it tonight. Or guard the photo board so nothing is lifted. Not the same one two nights running.</p>
+      <div className="row wrap">
+        {floors.map((f) => {
+          const key = `floor:${f}`;
+          const last = me.lastGuard === key && f !== MASTER_FLOOR(view);
+          const first = view.rooms.find((r) => r.floor === f && r.status === 'locked')!;
+          return (
+            <button key={f} className={`btn small ${cur === key ? 'on primary' : ''}`} disabled={last} title={last ? 'You guarded this floor last night' : undefined} onClick={() => pick(key, { kind: 'room', roomId: first.id })}>
+              {cur === key ? '✓ ' : ''}Floor {f}
+            </button>
+          );
+        })}
+        <button className={`btn small ${cur === 'wall' ? 'on primary' : ''}`} disabled={me.lastGuard === 'wall'} onClick={() => pick('wall', { kind: 'wall' })}>
+          {cur === 'wall' ? '✓ ' : ''}Photo board
+        </button>
+      </div>
+      <p className={`small ${cur ? 'good' : 'bad'}`}>{cur ? (cur === 'wall' ? 'You are guarding the photo board tonight.' : `You are guarding floor ${cur.slice(6)} tonight.`) : 'You are not guarding anything yet.'}</p>
+    </div>
   );
 }
