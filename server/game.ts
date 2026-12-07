@@ -12,6 +12,7 @@ import {
   LITE_FLOOR_POINTS,
   TRADE_COST,
   TRADE_BONUS,
+  BRIEFING_MAX_SECONDS,
   TRADE_MAX_TIER,
   TRADE_HOST_SECONDS,
   type TradeView,
@@ -250,6 +251,14 @@ export class Game {
   tradesDone = 0;
   /** Who paused the game, and the people asking to pause (or, while paused, to resume). */
   pausedBy: 'host' | 'party' | null = null;
+  /**
+   * The opening hold: the first night's clock waits until every person at the party is past their role card and
+   * walkthrough, or the host (or party leader) starts the game. A safety cap ends it if someone never comes back.
+   */
+  briefing = false;
+  briefed = new Set<string>();
+  private briefLeft = 0;
+  private briefTimer: NodeJS.Timeout | null = null;
   pauseVotes = new Set<string>();
   /** No person is hosting (a solo or guest-led party): the house fills trade-ins by itself. */
   botHost = false;
@@ -643,10 +652,43 @@ export class Game {
     if (this.timer) clearTimeout(this.timer);
     if (this.autoTimer) clearTimeout(this.autoTimer);
     if (this.tradeTimer) clearTimeout(this.tradeTimer);
-    this.timer = this.autoTimer = this.tradeTimer = null;
+    if (this.briefTimer) clearTimeout(this.briefTimer);
+    this.timer = this.autoTimer = this.tradeTimer = this.briefTimer = null;
     this.onChange = () => {};
     this.onTrade = () => {};
     this.onPhase = () => {};
+  }
+
+  // ---------- the opening hold ----------
+  /** The people the hold waits for: real players who are connected and haven't finished their walkthrough. */
+  briefingWaiting() {
+    return this.players.filter((p) => !p.isBot && !p.banned && p.connected && !this.briefed.has(p.id));
+  }
+  private startBriefing() {
+    this.briefed.clear();
+    if (!this.players.some((p) => !p.isBot && !p.banned)) return; // bots need no walkthrough
+    this.briefing = true;
+    if (this.briefTimer) clearTimeout(this.briefTimer);
+    this.briefTimer = setTimeout(() => this.endBriefing('The wait ran out.'), BRIEFING_MAX_SECONDS * 1000);
+  }
+  checkBriefing() {
+    if (this.briefing && !this.briefingWaiting().length && this.players.some((p) => !p.isBot && p.connected)) this.endBriefing('Everyone is ready.');
+  }
+  /** Start the first night's clock. */
+  endBriefing(why: string) {
+    if (!this.briefing) return;
+    this.briefing = false;
+    if (this.briefTimer) clearTimeout(this.briefTimer);
+    this.briefTimer = null;
+    if (this.phase === 'night' && this.briefLeft > 0) {
+      this.endsAt = Date.now() + this.briefLeft;
+      if (!this.paused) this.timer = setTimeout(() => this.advance(), this.briefLeft);
+      else this.pausedLeft = this.briefLeft;
+    }
+    this.briefLeft = 0;
+    if (this.phase !== 'ended') this.sys(`${why} Night 1 begins.`, 'main', 'event');
+    this.checkAllReady();
+    this.changed();
   }
 
   // ---------- pause by vote ----------
@@ -1100,9 +1142,15 @@ export class Game {
     if (phase === 'ended' || phase === 'lobby' || secs <= 0) this.endsAt = null;
     else {
       const ms = Math.max(5, secs) * 1000;
-      this.endsAt = Date.now() + ms;
-      if (!this.paused) this.timer = setTimeout(() => this.advance(), ms);
-      else this.pausedLeft = ms;
+      if (this.briefing) {
+        // held: the clock starts when the walkthroughs are done
+        this.endsAt = null;
+        this.briefLeft = ms;
+      } else {
+        this.endsAt = Date.now() + ms;
+        if (!this.paused) this.timer = setTimeout(() => this.advance(), ms);
+        else this.pausedLeft = ms;
+      }
     }
     if (phase === 'night' && this.trade) {
       if (this.trade.status === 'voting') {
@@ -1142,6 +1190,7 @@ export class Game {
       case 'volunteer':
         this.assignRoles();
         this.round = 1;
+        this.startBriefing();
         this.beginPhase('night');
         break;
       case 'night':
@@ -1220,6 +1269,7 @@ export class Game {
   /** Move on once everyone still at the party (and still connected) has acted. */
   checkAllReady() {
     if (this.autoTimer) clearTimeout(this.autoTimer);
+    if (this.briefing) return void this.checkBriefing(); // nothing moves until the walkthroughs are done
     const ph = this.phase;
     if (!['volunteer', 'night', 'morning', 'talk', 'pick', 'bowl', 'plan'].includes(ph)) return;
     const who = (ph === 'volunteer' ? this.players : this.party).filter((p) => p.isBot || p.connected);
@@ -1900,6 +1950,9 @@ export class Game {
   finish() {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
+    if (this.briefTimer) clearTimeout(this.briefTimer);
+    this.briefTimer = null;
+    this.briefing = false;
     const wall = this.wallPoints();
     const stash = this.stashPoints();
     const winners: string[] = [];
@@ -1964,6 +2017,11 @@ export class Game {
         p.volunteered = !!m.yes;
         p.ready = true;
         this.checkAllReady();
+        break;
+      case 'briefed':
+        // this player is past their role card and walkthrough
+        this.briefed.add(p.id);
+        this.checkBriefing();
         break;
       case 'turnKey':
         return this.turnKey(p, m.roomId, m.shape);
@@ -2277,8 +2335,12 @@ export class Game {
       }
       case 'start':
         return this.start();
+      case 'startNow':
+        this.endBriefing(`${by[0].toUpperCase() + by.slice(1)} started the game.`);
+        return null;
       case 'skip':
-        if (this.phase !== 'lobby' && this.phase !== 'ended') this.advance();
+        if (this.briefing) this.endBriefing(`${by[0].toUpperCase() + by.slice(1)} started the game.`);
+        else if (this.phase !== 'lobby' && this.phase !== 'ended') this.advance();
         return null;
       case 'pause':
         if (this.phase === 'lobby' || this.phase === 'ended') return null;
@@ -2537,6 +2599,7 @@ export class Game {
       greedyPoints: this.lite() ? this.stashPoints() : 0,
       tiersFound: this.lite() ? [1, 2, 3, 4, 5, 6].filter((f) => this.rooms.some((r) => r.floor === f && r.photos.length) && this.tierFound(f)) : [],
       pausedBy: this.paused ? this.pausedBy ?? 'host' : null,
+      briefing: this.briefing ? { waiting: this.briefingWaiting().map((p) => p.name), me: !!me && this.briefed.has(me.id) } : null,
       pauseVotes: this.pauseVoters().filter((q) => this.pauseVotes.has(q.id)).map((q) => q.name),
       pauseNeed: this.pauseNeed(),
       trade: this.lite() ? this.tradeView() : null,

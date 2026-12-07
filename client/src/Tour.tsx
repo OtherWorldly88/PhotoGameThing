@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useState } from 'react';
 import { LIFT_PICKS, ROLES, isGreedy, type GameView } from '../../shared/types.ts';
+import { send } from './net.ts';
 
 type Step = { target: string; title: string; text: string };
 
@@ -128,6 +129,26 @@ export function StartTour({ view, onDone }: { view: GameView; onDone: () => void
           )}
         </div>
       </div>
+    </div>
+  );
+}
+
+/** The opening hold: night 1 waits until everyone is past the walkthrough, or the host or party leader starts it. */
+export function BriefingBanner({ view }: { view: GameView }) {
+  const b = view.briefing;
+  if (!b) return null;
+  const canStart = view.you === 'host' || (!!view.me && view.me.id === view.leaderId);
+  return (
+    <div className="paused-banner briefing-banner" role="status">
+      ⏳ Night 1 starts when everyone has finished the walkthrough.{' '}
+      {b.waiting.length ? `Waiting for ${b.waiting.join(', ')}.` : 'Starting…'}
+      {canStart ? (
+        <button className="btn tiny" onClick={() => send({ t: 'startNow' })}>
+          Start now
+        </button>
+      ) : (
+        ` ${view.leaderId ? 'The party leader' : 'The host'} can start it sooner.`
+      )}
     </div>
   );
 }

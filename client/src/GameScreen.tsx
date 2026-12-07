@@ -18,6 +18,7 @@ import { YourActions } from './Actions.tsx';
 import { StartTour, tourWanted, tourPlayed } from './Tour.tsx';
 import { GoalBar, MorningSteps, RevealOverlay } from './Lite.tsx';
 import { HostTradeAsk, PauseVote, PausedBanner } from './Trade.tsx';
+import { BriefingBanner } from './Tour.tsx';
 
 type Tab = 'house' | 'living' | 'live';
 type Pop = 'notes' | 'give' | 'manage' | null;
@@ -85,6 +86,11 @@ export function GameScreen({ view }: { view: GameView }) {
   }, [me?.notebook]);
 
   const showRole = !isHost && me?.role && !seen.role && view.phase !== 'ended';
+  // the first night waits for everyone's walkthrough: tell the server once this player is past theirs
+  const briefDue = !!view.briefing && !view.briefing.me && !isHost && !!me?.role && !showRole && !tour;
+  useEffect(() => {
+    if (briefDue) send({ t: 'briefed' });
+  }, [briefDue]);
   const showMorning = !showRole && view.phase === 'morning' && seen.morning !== view.morningRound;
   const showReveal = !showRole && view.mode === 'lite' && view.phase === 'plan' && !!view.reveal && view.reveal.round === view.round && seen.reveal !== view.reveal.id;
   const roundLabel = view.mode === 'lite' ? `Day ${view.round} · until the master bedroom opens` : view.round >= ROUNDS ? 'The last night' : `Round ${view.round} · ends when the master bedroom opens`;
@@ -152,6 +158,7 @@ export function GameScreen({ view }: { view: GameView }) {
       </header>
 
       <PausedBanner view={view} />
+      <BriefingBanner view={view} />
       <Banner view={view} />
       <GoalBar view={view} />
 

@@ -753,3 +753,4 @@ body.board-open .side { padding-bottom: 190px; }
 .tour-card p { margin: 6px 0 10px; font-size: 14px; line-height: 1.4; }
 .tour-card .btn.ghost { color: var(--ink); }
 .tour-count { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; opacity: .6; }
+.briefing-banner .btn { margin-left: 10px; color: var(--ink); }
