@@ -313,7 +313,7 @@ function PickBoard({ view }: { view: GameView }) {
   );
 }
 
-function DoorBoard({ view }: { view: GameView }) {
+export function DoorBoard({ view }: { view: GameView }) {
   const me = view.me!;
   const party = view.players.filter((p) => !p.out);
   const need = Math.floor(party.length / 2) + 1;

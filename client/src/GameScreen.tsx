@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ROUNDS, type GameView, type LiveTile } from '../../shared/types.ts';
 import { leaveSeat, send } from './net.ts';
 import { HouseView } from './HouseView.tsx';
-import { LivingRoom } from './LivingRoom.tsx';
+import { LivingRoom, deskOn } from './LivingRoom.tsx';
 import { PhotoViewer } from './Gallery.tsx';
 import { FloatingBoard, PhotoBoard } from './PhotoBoard.tsx';
 import { DockedChat, FloatingChat, useNarrow } from './Chat.tsx';
@@ -194,7 +194,7 @@ export function GameScreen({ view }: { view: GameView }) {
             me && (
               <>
                 <YourActions view={view} />
-                <PhaseActions view={view} />
+                {!(tab === 'living' && deskOn(view)) && <PhaseActions view={view} />}
                 <Pockets view={view} />
                 <RoleCard view={view} />
               </>
@@ -227,7 +227,7 @@ export function GameScreen({ view }: { view: GameView }) {
           }}
         />
       )}
-      {!showRole && !tour && !showMorning && !showReveal && !photoId && !roomId && <PhaseTip view={view} enabled={tips} onDisable={() => toggleTips(false)} />}
+      {!showRole && !tour && !showMorning && !showReveal && !photoId && !roomId && tab !== 'living' && <PhaseTip view={view} enabled={tips} onDisable={() => toggleTips(false)} />}
       {showRole && (
         <RoleReveal
           view={view}

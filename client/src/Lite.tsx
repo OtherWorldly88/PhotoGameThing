@@ -341,7 +341,7 @@ function Said({ view, r }: { view: GameView; r: RoomView }) {
 }
 
 /** Tell the table what you saw at a door. It goes in the chat and on the door's card, so it can be checked later. */
-function TellTable({ view, r }: { view: GameView; r: RoomView }) {
+export function TellTable({ view, r }: { view: GameView; r: RoomView }) {
   const [shape, setShape] = useState<Shape | null>(null);
   const mine = view.me?.notebook.some((n) => n.roomId === r.id && n.text.startsWith('You peeked'));
   return (
