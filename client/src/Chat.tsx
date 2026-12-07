@@ -137,7 +137,7 @@ export function Chat({ view, tab, setTab, unread }: { view: GameView; tab: Chann
 
   const msgs = view.chat.filter((m) => m.channel === tab);
   const ref = useAutoScroll(msgs.length + tab);
-  const night = view.phase === 'night';
+  const night = view.phase === 'night' && view.round > 1;
   let disabled = '';
   if (tab === 'main') {
     if (night && !isHost) disabled = me?.out ? 'The main chat is quiet at night.' : 'The main chat goes quiet at night.';

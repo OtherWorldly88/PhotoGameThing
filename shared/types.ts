@@ -23,7 +23,7 @@ export const LITE_ROUNDS = 40;
 /** Most uploaded photos a party can hold, and most per tier the quick-party house uses (the master bedroom takes up to 10). */
 export const MAX_UPLOADS = 60;
 export const LITE_MAX_PER_TIER = 6;
-export const LITE_PHASE_SECONDS: Partial<Record<Phase, number>> = { night: 90, morning: 150, pick: 75, plan: 75 };
+export const LITE_PHASE_SECONDS: Partial<Record<Phase, number>> = { night: 180, morning: 180, pick: 150, plan: 150 };
 /** Lite: the Guests win when the master bedroom opens if their board holds at least this many times the Greedy board's points. */
 export const LITE_GUEST_FACTOR = 2;
 /** Lite difficulty by tier (floor 1..6). Locks grow steeply: keyholes per honest player, and how many are picky. */
@@ -292,6 +292,7 @@ export interface RevealView {
   nobody: string[];
   held: string[]; // chose to hold their keys today
   empty: boolean; // the door opened on an empty room
+  gag?: GagId; // what jumps out of an empty room
   completed: boolean; // the last piece of a photo
 }
 

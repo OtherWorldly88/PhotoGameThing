@@ -8,12 +8,15 @@ import { setTourWanted, tourWanted } from './Tour.tsx';
  * Front door: the age-check and consent gate (stubbed for the prototype), then host or join.
  * Real age verification, the host's selfie check and upload screening plug in where the stubs are.
  */
-export function Landing({ kicked }: { kicked: boolean }) {
+export function Landing({ kicked, lost }: { kicked: boolean; lost?: boolean }) {
   const [gate, setGate] = useState(false);
   const [consent, setConsent] = useState(false);
   const [tour, setTour] = useState(tourWanted);
   const [name, setName] = useState('');
-  const [code, setCode] = useState(new URLSearchParams(location.search).get('code') ?? '');
+  const linkCode = (new URLSearchParams(location.search).get('code') ?? '').toUpperCase().slice(0, 4);
+  const [code, setCode] = useState(linkCode);
+  // someone who followed a party link only needs the join steps, not the hosting options
+  const [invited, setInvited] = useState(linkCode.length === 4);
   const [avatar, setAvatar] = useState<Avatar>(AVATARS[Math.floor(Math.random() * AVATARS.length)]);
 
   return (
@@ -22,6 +25,23 @@ export function Landing({ kicked }: { kicked: boolean }) {
         <h1 className="title">Behind Closed Doors</h1>
         <p className="subtitle">A late-night house party. Locked rooms. Keys to share. Not everyone can be trusted.</p>
         {kicked && <p className="bad">The host removed you from that party.</p>}
+        {lost && !kicked && <p className="bad">That party is gone: the game server restarted, which ends every party in progress. Nobody removed you. Start or join a new one.</p>}
+        {invited && (
+          <div className="welcome">
+            <b>You're invited to party {code}!</b>
+            <p>
+              It's a party game for friends, a bit like Mafia. The house is full of locked rooms with the host's photos behind them. Everyone gets a secret role and a few keys. Each night you peek
+              through keyholes, each day you talk it over, vote for a door and turn your keys together to win its photo for everyone. But a few guests are secretly Greedy and steal photos for
+              themselves, so work out who to trust.
+            </p>
+            <ol>
+              <li className={gate ? 'done' : 'now'}>Tick the box below and press "Step inside".</li>
+              <li className={!gate ? '' : name.trim() ? 'done' : 'now'}>Type the name the others will see.</li>
+              <li className={gate && name.trim() ? 'now' : ''}>Pick a character, then press "Knock on the door". The party code is already filled in.</li>
+              <li>Wait in the lobby until the host starts. A short walkthrough then shows you your role and what to do.</li>
+            </ol>
+          </div>
+        )}
 
         {!gate ? (
           <Panel title="Before you come in">
@@ -43,15 +63,15 @@ export function Landing({ kicked }: { kicked: boolean }) {
             </button>
           </Panel>
         ) : (
-          <div className="landing-split">
-            <Panel title="Join a party">
+          <div className={`landing-split ${invited ? 'invited' : ''}`}>
+            <Panel title={invited ? `Join party ${code}` : 'Join a party'}>
               <label className="field">
                 Party code
                 <input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} maxLength={4} placeholder="ABCD" />
               </label>
               <label className="field">
                 Your name
-                <input value={name} onChange={(e) => setName(e.target.value)} maxLength={18} placeholder="Eli" />
+                <input value={name} onChange={(e) => setName(e.target.value)} maxLength={18} placeholder="Eli" autoFocus={invited} />
               </label>
               <div className="field">
                 Pick your look
@@ -83,7 +103,12 @@ export function Landing({ kicked }: { kicked: boolean }) {
               <button className="btn primary" disabled={code.length !== 4 || !name.trim()} onClick={() => send({ t: 'joinGame', code, name, avatar })}>
                 Knock on the door
               </button>
-              <div className="solo">
+              {invited && (
+                <button className="btn ghost tiny" onClick={() => setInvited(false)}>
+                  I want to host or start my own party instead
+                </button>
+              )}
+              {!invited && <div className="solo">
                 <span className="muted small">No party yet? Start one as a guest with a bot homeowner. Friends join with your code, and bots fill the empty seats.</span>
                 <div className="row wrap">
                   <button className="btn primary" disabled={!name.trim()} onClick={() => send({ t: 'partyGame', name, avatar })}>
@@ -93,9 +118,9 @@ export function Landing({ kicked }: { kicked: boolean }) {
                     Play alone with bots
                   </button>
                 </div>
-              </div>
+              </div>}
             </Panel>
-            <Panel title="Host a party">
+            {!invited && <Panel title="Host a party">
               <p className="muted">You're the Homeowner. You set up the house, ask questions and keep an eye on your photos. You don't win or lose.</p>
               <label className="field">
                 Your host name
@@ -108,7 +133,7 @@ export function Landing({ kicked }: { kicked: boolean }) {
               <button className="btn" onClick={() => send({ t: 'createGame', name })}>
                 Open the house
               </button>
-            </Panel>
+            </Panel>}
           </div>
         )}
       </div>

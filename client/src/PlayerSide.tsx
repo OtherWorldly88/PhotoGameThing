@@ -38,7 +38,8 @@ const HOWTO: Record<string, string[]> = {
 /** Your role, always on screen: what it does, how to use it, and tonight's controls. */
 export function RoleCard({ view }: { view: GameView }) {
   const me = view.me!;
-  const [open, setOpen] = useState(true);
+  // folded by default: the walkthrough and the "What you can do" list cover the basics, so the long rules are one tap away
+  const [open, setOpen] = useState(false);
   if (!me.role) return null;
   const role = ROLES[me.role];
   const greedy = role.side !== 'party';
@@ -51,8 +52,9 @@ export function RoleCard({ view }: { view: GameView }) {
           <span className="muted small">Your secret role</span>
           <b className="role-name">{role.name}</b>
         </span>
-        <span className="muted small grow-right">{open ? 'Hide' : 'How to play'}</span>
+        <span className="muted small grow-right">{open ? 'Hide ▴' : 'Full rules ▾'}</span>
       </button>
+      {!open && <span className="small muted">{role.blurb}</span>}
       {open && (
         <ul className="role-howto small">
           {((view.mode === 'lite' ? LITE_HOWTO[me.role] : HOWTO[me.role]) ?? [role.blurb]).map((t, i) => (

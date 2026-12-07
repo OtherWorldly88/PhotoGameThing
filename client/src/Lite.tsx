@@ -1,6 +1,6 @@
 // Lite mode pieces: lock meters, blurred teasers, door toasts, the nightly prize and the party goal.
 import { useEffect, useRef, useState } from 'react';
-import { LITE_BLURBS, LITE_GUEST_FACTOR, SHAPES, type FeedItem, type GameView, type RoomView, type Shape } from '../../shared/types.ts';
+import { GAGS, LITE_BLURBS, LITE_GUEST_FACTOR, SHAPES, type FeedItem, type GameView, type RoomView, type Shape } from '../../shared/types.ts';
 import { ReadyButton } from './PlayerSide.tsx';
 import { send } from './net.ts';
 import { KeyIcon, Modal, PhotoCard, art, boing, roomPlaceName, sfx } from './ui.tsx';
@@ -446,6 +446,7 @@ export function RevealOverlay({ view, muted, onClose }: { view: GameView; muted:
       <div className={`morning-stage ${finished ? (rv.opened ? 'opened' : 'stuck') : 'suspense'}`}>
         {finished && rv.opened && <div className="burst" />}
         <img className="morning-door" src={art(finished && rv.opened ? 'door_open' : 'door_closed')} alt="" />
+        {finished && rv.gag && <img className="gag-pop" src={art(`gag_${rv.gag}`)} alt="" />}
       </div>
       <div className="reveal-meter">
         {Array.from({ length: rv.total }, (_, i) => (
@@ -476,7 +477,7 @@ export function RevealOverlay({ view, muted, onClose }: { view: GameView; muted:
             : 'The keys go in one by one…'
           : rv.opened
             ? rv.empty
-              ? 'It opens... on an empty room!'
+              ? `It opens... on an empty room, and ${rv.gag ? GAGS[rv.gag].toLowerCase() : 'nothing is inside.'}`
               : rv.completed
                 ? 'It opens, and the photo is COMPLETE! Double points!'
                 : 'It opens! A new photo goes on the board.'

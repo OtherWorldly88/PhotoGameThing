@@ -65,6 +65,7 @@ export function LivingRoom({ view, onPhoto }: { view: GameView; onPhoto: (id: st
         )}
       </div>
       <WallBoard view={view} onPhoto={onPhoto} />
+      {view.you === 'host' && <WallBoard view={view} onPhoto={onPhoto} greedy />}
       {view.question && (
         <div className="question-card">
           <span className="muted small">{view.hostName} asks</span>
@@ -80,22 +81,29 @@ export function LivingRoom({ view, onPhoto }: { view: GameView; onPhoto: (id: st
   );
 }
 
-/** The cork board on the living-room wall: every photo the party has won, pinned up. Tap one to open it. */
-function WallBoard({ view, onPhoto }: { view: GameView; onPhoto: (id: string) => void }) {
+/**
+ * The cork board on the living-room wall: every photo the party has won, pinned up. Tap one to open it.
+ * The host gets a second board beside it: the Greedy board, with everything stolen or lifted so far.
+ */
+function WallBoard({ view, onPhoto, greedy }: { view: GameView; onPhoto: (id: string) => void; greedy?: boolean }) {
   const hung = view.rooms.filter((r) => r.frame !== undefined && r.frame !== null).sort((a, b) => (a.frame ?? 0) - (b.frame ?? 0));
   const pins: { key: string; photoId?: string; room: string; gone?: boolean; hue?: number; photo?: Parameters<typeof PhotoCard>[0]['photo'] }[] = [];
-  for (const r of hung) {
-    if (r.where === 'wall' && r.photos?.length) {
-      for (const ph of r.photos) if (!pins.some((x) => x.key === ph.id)) pins.push({ key: ph.id, photoId: ph.id, room: r.name, photo: ph });
+  if (greedy) {
+    for (const r of view.rooms)
+      if ((r.where === 'greedy' || r.where === 'lifted') && r.photos?.length)
+        for (const ph of r.photos) if (!pins.some((x) => x.key === ph.id)) pins.push({ key: ph.id, photoId: ph.id, room: r.name, photo: ph });
+  } else
+    for (const r of hung) {
+      if (r.where === 'wall' && r.photos?.length) {
+        for (const ph of r.photos) if (!pins.some((x) => x.key === ph.id)) pins.push({ key: ph.id, photoId: ph.id, room: r.name, photo: ph });
+      } else pins.push({ key: `${r.id}-gone`, room: r.name, gone: true });
     }
-    else pins.push({ key: `${r.id}-gone`, room: r.name, gone: true });
-  }
   const shown = pins.slice(-12);
   return (
-    <div className="wall-board" style={{ backgroundImage: `url(${art('panel_cork')})` }}>
+    <div className={`wall-board ${greedy ? 'greedy' : ''}`} style={{ backgroundImage: `url(${art('panel_cork')})` }} title={greedy ? 'Only you and the Greedies can see this board' : undefined}>
       <div className="wall-board-head">
-        <b>Photo board</b>
-        <span>{view.wallPoints} pts</span>
+        <b>{greedy ? '🕵 Greedy board' : 'Photo board'}</b>
+        <span>{greedy ? `${pins.length} stolen` : `${view.wallPoints} pts`}</span>
       </div>
       <div className="wall-pins">
         {shown.map((p, i) =>
@@ -109,7 +117,7 @@ function WallBoard({ view, onPhoto }: { view: GameView; onPhoto: (id: string) =>
             </button>
           ),
         )}
-        {!shown.length && <span className="wall-empty">Nothing pinned up yet. Open a door and its photos go here.</span>}
+        {!shown.length && <span className="wall-empty">{greedy ? 'Nothing stolen yet. Only you and the Greedies see this board.' : 'Nothing pinned up yet. Open a door and its photos go here.'}</span>}
       </div>
     </div>
   );

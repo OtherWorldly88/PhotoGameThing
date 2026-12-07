@@ -46,7 +46,7 @@ export function TradeCard({ view, pinned = true }: { view: GameView; pinned?: bo
   const [picking, setPicking] = useState(false);
   const [sel, setSel] = useState<string[]>([]);
   // the rules stay pinned open until you fold them
-  const [rulesOpen, setRulesOpen] = useState(() => localStorage.getItem('bcd-trade-rules') !== '0');
+  const [rulesOpen, setRulesOpen] = useState(() => localStorage.getItem('bcd-trade-rules') === '1');
   if (view.mode !== 'lite' || ['lobby', 'volunteer', 'ended'].includes(view.phase)) return null;
   const list = tradeable(view);
   const chosen = list.filter((x) => sel.includes(x.photo.id));

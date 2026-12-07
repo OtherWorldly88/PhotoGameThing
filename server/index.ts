@@ -128,14 +128,14 @@ function allow(key: string, max: number, ms: number) {
   return b.n <= max;
 }
 
-/** Forget parties nobody has been at for a while, and finished ones after a few hours. */
+/** Forget a party only once nobody at all has been connected to it for 45 minutes. A finished party stays open like any other. */
 setInterval(() => {
   const now = Date.now();
   for (const [code, game] of games) {
     const here = [...seats.values()].some((s) => s.game === game);
     if (here) game.emptySince = null;
     else game.emptySince ??= now;
-    const idle = game.emptySince !== null && now - game.emptySince > (game.phase === 'ended' ? 10 : 45) * 60_000;
+    const idle = game.emptySince !== null && now - game.emptySince > 45 * 60_000;
     if (idle) {
       game.dispose();
       games.delete(code);
@@ -326,6 +326,10 @@ io.on('connection', (socket) => {
     broadcast(seat.game);
   });
 });
+
+// One bad move in one party must not take every party down with it: log it and keep serving.
+process.on('uncaughtException', (e) => console.error('uncaughtException', e));
+process.on('unhandledRejection', (e) => console.error('unhandledRejection', e));
 
 http.listen(PORT, () => {
   const lan = Object.values(networkInterfaces())

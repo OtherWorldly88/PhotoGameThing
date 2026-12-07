@@ -91,10 +91,10 @@ export function YourActions({ view }: { view: GameView }) {
     <Panel className="your-actions" title={`What you can do ${PHASE_NAME[view.phase] ?? 'now'}${view.me.out ? '' : ` · ${role}`}`}>
       {main.length > 0 && <ul className="act-list">{main.map(row)}</ul>}
       {extra.length > 0 && (
-        <>
-          {main.length > 0 && <div className="act-sub">Any time this phase</div>}
+        <details className="act-more" open={!main.length}>
+          <summary className="act-sub">Also, any time this phase ({extra.length})</summary>
           <ul className="act-list extra">{extra.map(row)}</ul>
-        </>
+        </details>
       )}
     </Panel>
   );

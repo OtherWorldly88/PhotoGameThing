@@ -36,6 +36,23 @@ function stepsFor(view: GameView): Step[] {
           ' By day, the party votes for one door here and everyone turns a key in it.'
         : 'Every door is a locked room. At night, tap a door to try a key in it or study its lock. By day, the party votes for a door here and everyone turns keys in it.',
     },
+    ...(lite && !greedy
+      ? [
+          {
+            target: '.stage-view',
+            title: 'Scout, then tell your team',
+            text: `Some rooms are empty, so scout first: peek a different door from your friends each night to find the rooms with photos. In the morning tap the door and press "Tell the table", and say it in the chat too. ${role === 'locksmith' ? 'You are the Locksmith: your peek also reads the lock, so tell everyone which keys it needs.' : 'Ask the Locksmith to check the lock of a room with a photo: they learn which keys it needs.'} Then everyone votes for that door and turns the right keys. This is a social game: the party that talks wins.`,
+          },
+        ]
+      : lite
+        ? [
+            {
+              target: '.stage-view',
+              title: 'What the guests are doing',
+              text: 'The guests scout by peeking, tell each other which rooms hold photos, and ask the Locksmith which keys a lock needs. Join in so you blend in: share a peek (true or not), vote with them, and steer them away from the doors you are picking.',
+            },
+          ]
+        : []),
     {
       target: '.banner',
       title: 'What is happening now',
@@ -49,7 +66,7 @@ function stepsFor(view: GameView): Step[] {
     {
       target: '.chat-dock, .chat-float, .chat-bubble',
       title: 'The chat',
-      text: `Talk here by day: share what you peeked and argue about who to trust. It goes quiet at night.${greedy ? ' The Greedy Chat tab is only for you and the other Greedies, and it works at night too.' : ''}`,
+      text: `Talk here by day: share what you peeked, agree on a door and argue about who to trust. It is open on the first night so you can ask questions, then goes quiet at night.${greedy ? ' The Greedy Chat tab is only for you and the other Greedies, and it works at night too.' : ''}`,
     },
     {
       target: '.board-float, .board-pill, .photo-board',
@@ -59,7 +76,7 @@ function stepsFor(view: GameView): Step[] {
     {
       target: '.role-card',
       title: 'Your role card',
-      text: `Your role and how to play it stay here all game. ${!lite ? '' : greedy ? 'You win if, when the master bedroom opens, the guest board holds less than twice the points of the Greedy board.' : 'The Guests win if, when the master bedroom opens, their board holds at least twice the points of the Greedy board, or at once by voting every Lockpicker out.'} You can replay this tour from "How to play" in the top bar.`,
+      text: `Your role stays here all game. Tap it for the full rules. ${!lite ? '' : greedy ? 'You win if, when the master bedroom opens, the guest board holds less than twice the points of the Greedy board.' : 'The Guests win if, when the master bedroom opens, their board holds at least twice the points of the Greedy board, or at once by voting every Lockpicker out.'} You can replay this tour from "How to play" in the top bar.`,
     },
   ];
   return steps;
