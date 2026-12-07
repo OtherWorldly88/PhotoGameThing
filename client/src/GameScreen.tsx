@@ -14,6 +14,7 @@ import { HostControls, LiveView } from './HostSide.tsx';
 import { EndScreen, MorningOverlay, RoleReveal } from './Overlays.tsx';
 import { CopyButton, KeyIcon, Modal } from './ui.tsx';
 import { PhaseTip, setTipsOn, tipsOn } from './Tips.tsx';
+import { YourActions } from './Actions.tsx';
 import { GoalBar, MorningSteps, RevealOverlay } from './Lite.tsx';
 import { HostTradeAsk, PauseVote, PausedBanner } from './Trade.tsx';
 
@@ -173,6 +174,7 @@ export function GameScreen({ view }: { view: GameView }) {
           ) : (
             me && (
               <>
+                <YourActions view={view} />
                 <RoleCard view={view} />
                 <Pockets view={view} />
                 <PhaseActions view={view} />

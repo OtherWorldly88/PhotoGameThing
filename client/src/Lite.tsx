@@ -392,7 +392,7 @@ export function DoorOfDayVote({ view }: { view: GameView }) {
           </button>
         );
       })}
-      <ReadyButton view={view} label="Done talking" />
+      <ReadyButton view={view} label="Skip my vote" />
       <TradeCard view={view} />
     </div>
   );

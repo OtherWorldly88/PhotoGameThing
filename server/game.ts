@@ -2074,6 +2074,11 @@ export class Game {
                 ? `${p.name} will lock ${this.player(g.targetId)?.name} in their room tonight.`
                 : `${p.name} will plant a fake note: the ${r!.name} lock takes ${g.count ? plural(g.count, g.shape) : `no ${g.shape}s`}.`;
         this.pushChat({ id: uid('m'), channel: 'side', from: 'system', fromName: 'Plan', text, ts: Date.now() });
+        // picking or lifting is the Lockpicker's whole night, so that is their choice made
+        if (g.kind === 'pick' || g.kind === 'lift') {
+          p.ready = true;
+          this.checkAllReady();
+        }
         break;
       }
       case 'collect': {
@@ -2135,10 +2140,9 @@ export class Game {
         }
         if (this.lite() && m.roomId !== 'none' && this.sealedFor(this.room(m.roomId)!)) return 'The master bedroom is still sealed.';
         p.pickVote = m.roomId;
-        if (!this.lite()) {
-          p.ready = true;
-          this.checkAllReady();
-        }
+        // a vote is the choice for this phase: once everyone has voted, the day moves on (the clock is the backstop)
+        p.ready = true;
+        this.checkAllReady();
         break;
       }
       case 'bowl': {
@@ -2180,6 +2184,8 @@ export class Game {
           if (!t || t.out) return 'Pick a player still at the party.';
         }
         p.doorVote = m.playerId;
+        p.ready = true; // voting (for someone or for nobody) is the choice for this phase
+        this.checkAllReady();
         break;
       }
       case 'screen':
