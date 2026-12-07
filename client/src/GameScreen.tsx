@@ -15,6 +15,7 @@ import { EndScreen, MorningOverlay, RoleReveal } from './Overlays.tsx';
 import { CopyButton, KeyIcon, Modal } from './ui.tsx';
 import { PhaseTip, setTipsOn, tipsOn } from './Tips.tsx';
 import { YourActions } from './Actions.tsx';
+import { StartTour, tourWanted, tourPlayed } from './Tour.tsx';
 import { GoalBar, MorningSteps, RevealOverlay } from './Lite.tsx';
 import { HostTradeAsk, PauseVote, PausedBanner } from './Trade.tsx';
 
@@ -32,6 +33,7 @@ export function GameScreen({ view }: { view: GameView }) {
   const [notesSeen, setNotesSeen] = useState(0);
   const [muted, setMuted] = useState(() => localStorage.getItem('bcd-muted') === '1');
   const [tips, setTips] = useState(tipsOn);
+  const [tour, setTour] = useState(false);
   const toggleTips = (v: boolean) => {
     setTipsOn(v);
     setTips(v);
@@ -123,9 +125,16 @@ export function GameScreen({ view }: { view: GameView }) {
         )}
         <PauseVote view={view} />
         {me && (
+          <>
+          {me?.role && (
+            <button className="btn tiny ghost" title="A quick tour of your role and where everything is" onClick={() => { setRoomId(null); setPhotoId(null); setPop(null); setTour(true); }}>
+              How to play
+            </button>
+          )}
           <button className="btn tiny ghost" title="Pop-up tips about what to do each phase" onClick={() => toggleTips(!tips)}>
             {tips ? 'Tips on' : 'Tips off'}
           </button>
+          </>
         )}
         <button
           className="btn tiny ghost"
@@ -206,8 +215,25 @@ export function GameScreen({ view }: { view: GameView }) {
           }}
         />
       )}
-      {!showRole && !showMorning && !showReveal && !photoId && !roomId && <PhaseTip view={view} enabled={tips} onDisable={() => toggleTips(false)} />}
-      {showRole && <RoleReveal view={view} onClose={() => markSeen({ role: true })} />}
+      {!showRole && !tour && !showMorning && !showReveal && !photoId && !roomId && <PhaseTip view={view} enabled={tips} onDisable={() => toggleTips(false)} />}
+      {showRole && (
+        <RoleReveal
+          view={view}
+          onClose={() => markSeen({ role: true })}
+          auto={tourWanted()}
+          onTour={() => {
+            markSeen({ role: true });
+            setTour(true);
+          }}
+        />
+      )}
+      {tour && !showRole && me?.role && view.phase !== 'ended' && <StartTour
+          view={view}
+          onDone={() => {
+            tourPlayed();
+            setTour(false);
+          }}
+        />}
       {showMorning && (view.mode === 'lite' ? <MorningSteps view={view} muted={muted} onClose={() => markSeen({ morning: view.morningRound })} /> : <MorningOverlay view={view} muted={muted} onClose={() => markSeen({ morning: view.morningRound })} />)}
       {showReveal && <RevealOverlay view={view} muted={muted} onClose={() => markSeen({ reveal: view.reveal!.id })} />}
       {view.phase === 'ended' && <EndScreen view={view} />}

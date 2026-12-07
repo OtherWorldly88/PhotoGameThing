@@ -258,3 +258,8 @@ gives each a lockpick; one more wrong show-out than there are Lockpickers and th
 
 - **A phase moves on when everyone has chosen, or when its clock runs out.** Voting for the door of the day, voting at the front door (for someone or for Nobody) and a Lockpicker's pick or lift now count as that player's choice, the same as a peek, a stay, a turned key or a hold. The Ready button stays as "Skip my vote".
 - **What you can do.** The top of the side panel lists every action your role has in the current phase (peek, stay, guard, pick a lock, lift, tell the table, vote, turn or hold, trade-in, give a key, comment), with a tick on what you have done and a reason next to anything you can't do right now. It also covers players on the porch.
+
+## Opening walkthrough (2026-12-07)
+
+- After the role card, a 7-stop tour puts a spotlight on the real screen and says, for your role, what you can do there and how: the "What you can do" list, the house, the banner and clock, your keys, the chat, the photo board and your role card. Back, Next and "Skip the tour" on every stop; Esc closes it.
+- The main menu has a "Start with the walkthrough" tick box. It is on for a first play and turns itself off once the tour has been seen; tick it again any time. "How to play" in the top bar replays the tour mid-game.
