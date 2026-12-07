@@ -4,6 +4,13 @@ import { send } from './net.ts';
 import { AvatarImg, Modal, Panel, art } from './ui.tsx';
 import { setTourWanted, tourWanted } from './Tour.tsx';
 
+const OWN_STEPS = [
+  'Tick the "I\'m 18 or over" box and press "Step inside".',
+  'Type the name the others will see and pick a character.',
+  'Choose how to play. Got a code from a friend? Type it and press "Knock on the door". No party yet? "Start a party with friends" gives you a code to share, and bots fill the empty seats. "Play alone with bots" is the quickest way to learn. To share your own photos, use "Open the house" under Host a party.',
+  'When the party starts, a short walkthrough shows you your role and what to do.',
+];
+
 const STEPS = [
   'Tick the "I\'m 18 or over" box and press "Step inside".',
   'Type the name the others will see.',
@@ -33,6 +40,9 @@ export function Landing({ kicked, lost }: { kicked: boolean; lost?: boolean }) {
   const [avatar, setAvatar] = useState<Avatar>(AVATARS[Math.floor(Math.random() * AVATARS.length)]);
 
   const step = !gate ? 0 : !name.trim() ? 1 : 2;
+  const steps = invited ? STEPS : OWN_STEPS;
+  // people without a link get the step banner on their first visit only; the link under the title brings the steps back
+  const [firstVisit] = useState(welcome);
   return (
     <div className="landing" style={{ backgroundImage: `url(${art('bg_house')})` }}>
       <div className="landing-card">
@@ -40,17 +50,22 @@ export function Landing({ kicked, lost }: { kicked: boolean; lost?: boolean }) {
         <p className="subtitle">A late-night house party. Locked rooms. Keys to share. Not everyone can be trusted.</p>
         {kicked && <p className="bad">The host removed you from that party.</p>}
         {lost && !kicked && <p className="bad">That party is gone: the game server restarted, which ends every party in progress. Nobody removed you. Start or join a new one.</p>}
-        {invited && welcome && (
+        {!welcome && !invited && !firstVisit && (
+          <button className="btn tiny ghost how-link" onClick={() => setWelcomeOpen(true)}>
+            New here? How to play and join
+          </button>
+        )}
+        {welcome && (
           <Modal onClose={() => setWelcome(false)} className="welcome-modal">
-            <h2 className="center">You're invited to party {code}!</h2>
+            <h2 className="center">{invited ? `You're invited to party ${code}!` : 'Welcome to Behind Closed Doors!'}</h2>
             <p>
               It's a party game for friends, a bit like Mafia. The house is full of locked rooms with the host's photos behind them. Everyone gets a secret role and a few keys. Each night you peek
               through keyholes, each day you talk it over, vote for a door and turn your keys together to win its photo for everyone. But a few guests are secretly Greedy and steal photos for
               themselves, so work out who to trust.
             </p>
-            <h3>How to join</h3>
+            <h3>{invited ? 'How to join' : 'How to get started'}</h3>
             <ol className="welcome-steps">
-              {STEPS.map((t, i) => (
+              {steps.map((t, i) => (
                 <li key={i}>
                   <span className="welcome-n">{i + 1}</span>
                   {t}
@@ -59,16 +74,16 @@ export function Landing({ kicked, lost }: { kicked: boolean; lost?: boolean }) {
             </ol>
             <div className="center">
               <button className="btn primary big" onClick={() => setWelcome(false)}>
-                Got it, let's join
+                {invited ? "Got it, let's join" : "Got it, let's play"}
               </button>
             </div>
           </Modal>
         )}
-        {invited && !welcome && (
+        {!welcome && (invited || firstVisit) && (
           <div className="welcome-now" role="status">
             <span className="welcome-n">{step + 1}</span>
             <span>
-              <b>Step {step + 1} of 3.</b> {STEPS[step]}
+              <b>Step {step + 1} of 3.</b> {steps[step]}
             </span>
             <button className="btn tiny ghost" onClick={() => setWelcome(true)}>
               Show all steps
