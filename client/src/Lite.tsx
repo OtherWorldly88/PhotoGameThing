@@ -289,7 +289,7 @@ export function LiteRoomModal({ view, r, onClose, onPhoto }: { view: GameView; r
           ))}
         </div>
       )}
-      {isHost && r.photos && r.photos.length > 0 && r.where !== 'pulled' && (
+      {(isHost || (!!me && me.id === view.leaderId && r.status !== 'locked')) && r.photos && r.photos.length > 0 && r.where !== 'pulled' && (
         <div className="room-actions">
           <button className="btn danger" onClick={() => send({ t: 'pull', roomId: r.id })}>
             Pull these photos for everyone

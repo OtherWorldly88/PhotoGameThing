@@ -202,7 +202,8 @@ export class Game {
   morning: MorningItem[] = [];
   morningRound = 0;
   live = new Map<string, LiveTile>();
-  viewLog = new Map<string, { playerId: string; photoId: string; opens: number; ms: number; openedAt: number | null }>();
+  /** Who looked at what. opens/ms come from the player's browser; served is counted here, each time the full-size photo is sent to them. */
+  viewLog = new Map<string, { playerId: string; photoId: string; opens: number; ms: number; openedAt: number | null; served: number; servedAt: number | null }>();
   saveAttempts: SaveAttempt[] = [];
   downloads: DownloadRequest[] = [];
   comments: PhotoComment[] = [];
@@ -1922,8 +1923,8 @@ export class Game {
   }
 
   // ---------- actions ----------
-  act(actor: { kind: 'host' } | { kind: 'player'; p: Player }, m: ClientMsg): string | null {
-    if (actor.kind === 'host') return this.hostAct(m);
+  act(actor: { kind: 'host' } | { kind: 'player'; p: Player }, m: ClientMsg, by = 'the host'): string | null {
+    if (actor.kind === 'host') return this.hostAct(m, by);
     const p = actor.p;
     if (p.banned) return 'You were removed from this party.';
     const inParty = !p.out;
@@ -2157,7 +2158,7 @@ export class Game {
       case 'photoOpen': {
         if (!this.canSeePhoto(p, m.photoId)) return null;
         const key = `${p.id}|${m.photoId}`;
-        const row = this.viewLog.get(key) ?? { playerId: p.id, photoId: m.photoId, opens: 0, ms: 0, openedAt: null };
+        const row = this.viewLog.get(key) ?? { playerId: p.id, photoId: m.photoId, opens: 0, ms: 0, openedAt: null, served: 0, servedAt: null };
         if (m.open && row.openedAt === null) {
           row.opens++;
           row.openedAt = Date.now();
@@ -2179,7 +2180,7 @@ export class Game {
     return null;
   }
 
-  private hostAct(m: ClientMsg): string | null {
+  private hostAct(m: ClientMsg, by = 'the host'): string | null {
     switch (m.t) {
       case 'settings':
         this.setSettings(m.settings);
@@ -2222,7 +2223,7 @@ export class Game {
         else {
           if (!p.out) this.showOut(p);
           for (const [k, row] of this.viewLog) if (row.playerId === p.id && row.openedAt !== null) this.viewLog.set(k, { ...row, openedAt: null });
-          this.sys(`${p.name} was removed by the host.`);
+          this.sys(`${p.name} was removed by ${by}.`);
           this.checkGreediesGone();
           if (this.phase !== 'ended') this.checkAllReady();
         }
@@ -2250,7 +2251,7 @@ export class Game {
         for (const ph of r.photos) for (const [k, row] of this.viewLog) if (row.photoId === ph.id && row.openedAt !== null) this.viewLog.set(k, { ...row, openedAt: null });
         r.holder = 'pulled';
         if (r.status === 'locked') r.status = 'opened';
-        this.sys(`The Homeowner pulled the ${r.name} photos. They count as if they were on the wall.`);
+        this.sys(`${by === 'the host' ? 'The Homeowner' : by[0].toUpperCase() + by.slice(1)} pulled the ${r.name} photos. They count as if they were on the wall.`);
         this.changed();
         return null;
       }
@@ -2336,7 +2337,7 @@ export class Game {
    * An image for the browser holding this key, or null if they may not have it. 'p' is a photo (watermarked with the
    * viewer's name, unfound pieces fogged); 't' is the blurred teaser behind a locked door.
    */
-  image(key: string, kind: string, id: string, clean: boolean): Promise<Buffer> | null {
+  image(key: string, kind: string, id: string, clean: boolean, small = false): Promise<Buffer> | null {
     const isHost = key === this.hostImgKey;
     const me = isHost ? null : this.players.find((x) => x.imgKey === key);
     if (!isHost && (!me || me.banned)) return null;
@@ -2346,7 +2347,17 @@ export class Game {
       if (!room || !ph) return null;
       if (me && !this.canSeePhoto(me, id)) return null;
       const approved = !!me && clean && this.downloads.some((d) => d.playerId === me.id && d.photoId === id && d.status === 'approved');
-      return viewImage(ph.src, { pieces: this.piecesFor(id, me ?? null), watermark: isHost || approved ? null : `${me!.name} · ${this.code}` });
+      const thumb = small && !approved && !isHost;
+      if (me && !thumb) {
+        // the server's own record: a full-size copy went to this player's browser, whatever their browser reports
+        const k = `${me.id}|${id}`;
+        const row = this.viewLog.get(k) ?? { playerId: me.id, photoId: id, opens: 0, ms: 0, openedAt: null, served: 0, servedAt: null };
+        row.served++;
+        row.servedAt = Date.now();
+        this.viewLog.set(k, row);
+        this.changed();
+      }
+      return viewImage(ph.src, { pieces: this.piecesFor(id, me ?? null), watermark: isHost || approved ? null : `${me!.name} · ${this.code}`, small: thumb });
     }
     if (kind === 'u') return isHost && this.uploads.some((u) => u.id === id) ? uploadThumb(id) : null;
     if (kind === 't') {
@@ -2525,7 +2536,7 @@ export class Game {
       host: isHost
         ? {
             live: this.players.map((p) => this.live.get(p.id) ?? { playerId: p.id, screen: p.isBot ? 'house' : 'away', since: Date.now() }),
-            viewLog: [...this.viewLog.values()].map((v) => ({ playerId: v.playerId, photoId: v.photoId, opens: v.opens, ms: v.ms + (v.openedAt ? Date.now() - v.openedAt : 0), open: v.openedAt !== null })),
+            viewLog: [...this.viewLog.values()].map((v) => ({ playerId: v.playerId, photoId: v.photoId, opens: v.opens, ms: v.ms + (v.openedAt ? Date.now() - v.openedAt : 0), open: v.openedAt !== null, served: v.served, servedAt: v.servedAt })),
             saveAttempts: this.saveAttempts.slice(-60),
             downloads: this.downloads.slice(-40),
             roles: this.players.map((p) => ({ playerId: p.id, role: p.role, out: p.out })),

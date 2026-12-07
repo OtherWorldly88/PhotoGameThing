@@ -230,3 +230,14 @@ gives each a lockpick; one more wrong show-out than there are Lockpickers and th
 - Trade-ins: by day, any guest puts 2 whole board photos (below ★★★★★) to a vote. A majority yes takes them off the board and the host gets a pop-up to upload a brand-new photo one tier above the higher one, or use a spare upload or a placeholder (filled by itself after `TRADE_HOST_SECONDS`; at once in bot-hosted parties). The new photo counts as finding its tier. One trade a day. The rules are pinned on the photo board and in the vote panels (`client/src/Trade.tsx`).
 - Pause: the host's Pause timer button, or a vote by most of the people still at the party (bots don't count). The same goes for resuming.
 - Simulated (bots, 150 games): about 8 days a game instead of 6; Guests win 73% / 45% / 55% at 5 / 9 / 13 players; about 0.6 trade-ins a game.
+
+## Server view log and party-leader moderation (2026-12-07)
+
+- **Views counted on the server.** The host's view log has a new "Sent" column: how many times the server handed that
+  player a full-size copy of the photo. It doesn't depend on the player's browser, so a changed browser can't skip it. A
+  red number means the full photo was fetched without the viewer being opened. Board thumbnails are now small copies
+  (`&s=1`, 420px wide, same watermark) and don't count, so the full photo only travels when someone opens it.
+- **Guest-led parties have a moderator.** The guest who started the party (bot homeowner) gets a "Manage party" button in
+  the top bar to remove a player at any time, and can pull a photo they can see (on the board or in their own pocket)
+  from its door card. They can't pull anything behind a locked door, can't remove themselves, and still see only a
+  player's view: no roles, no view log.

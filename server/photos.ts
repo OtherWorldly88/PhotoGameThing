@@ -10,6 +10,8 @@ import { join } from 'node:path';
 const ART = fileURLToPath(new URL('../client/public/art/', import.meta.url));
 export const W = 1200;
 export const H = 900;
+/** Width of the small copies used for thumbnails on the board. */
+export const THUMB_W = 420;
 
 /** Where a photo's pixels come from: a placeholder, or a photo the host uploaded (kept in memory only, never on disk). */
 export type PhotoSource = { kind: 'fake'; tier: number; variant: number } | { kind: 'upload'; id: string };
@@ -140,8 +142,10 @@ function fogSvg(of: number, shown: number[]) {
 }
 
 /** The photo as one viewer may see it: missing pieces fogged, their name burned in (unless the host approved a clean copy). */
-export function viewImage(src: PhotoSource, opts: { pieces?: { of: number; shown: number[] }; watermark: string | null }) {
+export function viewImage(src: PhotoSource, opts: { pieces?: { of: number; shown: number[] }; watermark: string | null; small?: boolean }): Promise<Buffer> {
   const key = `view|${srcKey(src)}|${opts.pieces ? `${opts.pieces.of}:${[...opts.pieces.shown].sort().join('')}` : 'all'}|${opts.watermark ?? ''}`;
+  // thumbnails are a shrunken copy of the same watermarked picture, so the full-size photo only travels when someone opens it
+  if (opts.small) return remember(`${key}|small`, async () => sharp(await viewImage(src, { ...opts, small: false })).resize(THUMB_W).webp({ quality: 72 }).toBuffer());
   return remember(key, async () => {
     const layers: Layer[] = [];
     if (opts.pieces && opts.pieces.shown.length < opts.pieces.of) layers.push({ input: fogSvg(opts.pieces.of, opts.pieces.shown) });
