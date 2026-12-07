@@ -24,7 +24,12 @@ export function Landing({ kicked, lost }: { kicked: boolean; lost?: boolean }) {
   const [code, setCode] = useState(linkCode);
   // someone who followed a party link only needs the join steps, not the hosting options
   const [invited, setInvited] = useState(linkCode.length === 4);
-  const [welcome, setWelcome] = useState(true);
+  // once someone has pressed "Got it", the pop-up stays away on later visits; the step banner still guides them
+  const [welcome, setWelcomeOpen] = useState(() => localStorage.getItem('bcd-welcome-seen') !== '1');
+  const setWelcome = (v: boolean) => {
+    if (!v) localStorage.setItem('bcd-welcome-seen', '1');
+    setWelcomeOpen(v);
+  };
   const [avatar, setAvatar] = useState<Avatar>(AVATARS[Math.floor(Math.random() * AVATARS.length)]);
 
   const step = !gate ? 0 : !name.trim() ? 1 : 2;
