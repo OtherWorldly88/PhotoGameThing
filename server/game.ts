@@ -510,7 +510,9 @@ export class Game {
     if (this.lite()) {
       // locks grow steeply with the tier: about half the party's keys on the ground floor, two days' worth at the top
       const h = Math.max(2, n - rolesFor(n, 'lite').greedy.length);
-      this.lockSizes = LITE_LOCK_SHARE.map((x, i) => Math.max(i === 5 ? 3 : 2, Math.round(h * x)));
+      // a small party has few keys a day and little slack for a wrong one, so its locks are eased further
+      const ease = h <= 4 ? 0.7 : h === 5 ? 0.8 : h === 6 ? 0.9 : 1;
+      this.lockSizes = LITE_LOCK_SHARE.map((x, i) => Math.max(i === 5 ? 3 : 2, Math.round(h * x * ease)));
       return;
     }
     const honest = Math.max(2, n - rolesFor(n).greedy.length);
