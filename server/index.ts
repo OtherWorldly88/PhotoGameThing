@@ -298,7 +298,7 @@ io.on('connection', (socket) => {
         return !!r && r.status !== 'locked' && seat.game.roomVisibleTo(r, player!);
       };
       const asLeader =
-        leads && (m.t === 'kick' ? m.playerId !== player!.id : m.t === 'pull' ? pullable() : seat.game.phase === 'lobby' && LEADER_MSGS.has(m.t));
+        leads && (m.t === 'kick' ? m.playerId !== player!.id : m.t === 'startNow' ? true : m.t === 'pull' ? pullable() : seat.game.phase === 'lobby' && LEADER_MSGS.has(m.t));
       const err =
         seat.kind === 'host' || asLeader
           ? seat.game.act({ kind: 'host' }, m, asLeader ? 'the party leader' : 'the host')

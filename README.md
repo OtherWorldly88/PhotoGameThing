@@ -263,3 +263,4 @@ gives each a lockpick; one more wrong show-out than there are Lockpickers and th
 
 - After the role card, a 7-stop tour puts a spotlight on the real screen and says, for your role, what you can do there and how: the "What you can do" list, the house, the banner and clock, your keys, the chat, the photo board and your role card. Back, Next and "Skip the tour" on every stop; Esc closes it.
 - The main menu has a "Start with the walkthrough" tick box. It is on for a first play and turns itself off once the tour has been seen; tick it again any time. "How to play" in the top bar replays the tour mid-game.
+- Night 1 is held, with no clock, until every connected player has closed their role card and finished or skipped the walkthrough. A banner names who the game is waiting for. The host (or the party leader in a hostless party) can press "Start now", and the hold gives up on its own after 5 minutes (`BRIEFING_MAX_SECONDS`).

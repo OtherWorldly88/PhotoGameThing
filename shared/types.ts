@@ -39,6 +39,8 @@ export const TRADE_BONUS = 1;
 export const TRADE_MAX_TIER = 5;
 /** Seconds the host has to add the traded-for photo before the house fills in a placeholder. */
 export const TRADE_HOST_SECONDS = 180;
+/** The longest the first night waits for walkthroughs before it starts anyway (so one idle tab can't hold a party forever). */
+export const BRIEFING_MAX_SECONDS = 300;
 /** Lite role text, where it differs from the advanced game. */
 export const LITE_BLURBS: Partial<Record<RoleId, string>> = {
   guest: 'Peek at locks at night (you see one picky keyhole), pool clues in the morning, vote for the door of the day, then turn a key in it or hold yours. Keyholes stay turned. A little prize every night.',
@@ -515,6 +517,8 @@ export interface GameView {
   tiersFound: number[]; // lite: tiers with a photo found (on either board)
   turned: Record<string, string>; // lite: who turned a key (room id) or held ('hold') today. Public.
   pausedBy: 'host' | 'party' | null; // who paused the game
+  /** The opening hold: night 1 waits for these players to finish their walkthrough. me = this viewer is done. */
+  briefing: { waiting: string[]; me: boolean } | null;
   pauseVotes: string[]; // names asking to pause (or, while paused, to resume)
   pauseNeed: number; // votes it takes: most of the people still at the party
   trade: TradeView | null; // lite: today's trade-in
@@ -542,6 +546,7 @@ export type ClientMsg =
   | { t: 'kick'; playerId: string }
   | { t: 'start' }
   | { t: 'skip' }
+  | { t: 'startNow' } // host or party leader: end the opening hold and start night 1
   | { t: 'pause'; paused: boolean }
   | { t: 'endGame' }
   | { t: 'pull'; roomId: string }
@@ -570,6 +575,7 @@ export type ClientMsg =
   | { t: 'claim'; roomId: string; full: boolean; shape: Shape | null }
   | { t: 'tradePropose'; photoIds: string[] }
   | { t: 'tradeVote'; yes: boolean }
+  | { t: 'briefed' } // this player is past their role card and walkthrough
   | { t: 'pauseVote' } // ask to pause (or resume); a majority of the people at the party flips it
   | { t: 'tradeFill'; id: string; uploadId: string | null }; // host: use a spare upload (or a placeholder) for a trade-in
 
