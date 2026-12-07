@@ -919,3 +919,12 @@ body.board-open .side { padding-bottom: 190px; }
   .chat-bubble.has-new { animation: chip-glow 1.2s ease-in-out infinite; }
   .chat-bubble .chat-peek { color: var(--ink); }
 }
+
+/* phone living room, tighter: the sign first, small guests, one slim strip of talk */
+.pl-guests { grid-template-columns: repeat(5, 1fr); gap: 2px; padding: 6px 4px; }
+.pl-guest { padding: 2px 0; }
+.pl-guest .avatar, .pl-guest img { height: 44px; }
+.pl-guest b { font-size: 11px; line-height: 1.1; }
+.pl-talk { position: absolute; top: 0; right: 4px; font-size: 14px; animation: pop .25s ease-out; }
+.pl-lines { background: #fffaf0; color: var(--ink); border: 2px solid var(--ink); border-radius: 10px; padding: 5px 9px; display: flex; flex-direction: column; gap: 2px; font-size: 13px; line-height: 1.25; }
+.phone-living .room-news.inline { border-color: var(--amber); }

@@ -38,7 +38,7 @@ export function LivingRoom({ view, onPhoto }: { view: GameView; onPhoto: (id: st
   if (phone)
     return (
       <div className="phone-living">
-        {!deskOn(view) && <RoomNews view={view} inline />}
+        <RoomNews view={view} inline />
         {view.question && (
           <div className="pl-question">
             <span className="muted small">{view.hostName} asks</span>
@@ -58,21 +58,34 @@ export function LivingRoom({ view, onPhoto }: { view: GameView; onPhoto: (id: st
                 disabled={!can}
                 onClick={can ? () => send({ t: 'doorVote', playerId: p.id }) : undefined}
               >
-                <AvatarImg avatar={p.avatar} size={64} />
+                <AvatarImg avatar={p.avatar} size={44} />
                 <b>
                   {p.name}
                   {me ? ' (you)' : ''}
                 </b>
                 {votes > 0 && <span className="guest-votes">🚪 {votes}</span>}
                 {p.inBowl && <span className="pl-dot" title="Turned keys in the lock">●</span>}
-                {said && <span className="pl-said" key={said}>{said.length > 70 ? said.slice(0, 68) + '…' : said}</span>}
+                {said && <span className="pl-talk" title="Just spoke">💬</span>}
               </button>
             );
           })}
         </div>
         {voting && <p className="small muted center">Tap a guest to vote them out, or use the vote box below.</p>}
+        {(() => {
+          // the last two things said, in one slim strip, instead of a bubble over every head
+          const lines = view.chat.filter((m) => m.channel === 'main' && m.from !== 'system').slice(-2);
+          return lines.length ? (
+            <div className="pl-lines">
+              {lines.map((m) => (
+                <span key={m.id}>
+                  <b>{m.fromName}:</b> {m.text.length > 90 ? m.text.slice(0, 88) + '…' : m.text}
+                </span>
+              ))}
+            </div>
+          ) : null;
+        })()}
         {view.players.some((p) => p.out) && <div className="pl-porch">On the front porch: {view.players.filter((p) => p.out).map((p) => p.name).join(', ')}</div>}
-        {deskOn(view) && <DayDesk view={view} />}
+        {deskOn(view) && <DayDesk view={view} noNews />}
       </div>
     );
   return (
@@ -147,7 +160,7 @@ export function deskOn(view: GameView) {
 }
 
 /** Everything a guest does by day, in the living room itself: share a peek, vote for a door, turn keys, vote someone out. */
-function DayDesk({ view }: { view: GameView }) {
+function DayDesk({ view, noNews }: { view: GameView; noNews?: boolean }) {
   const me = view.me!;
   const locked = view.rooms.filter((r) => r.status === 'locked' && r.holes);
   const peeked = [...me.notebook].reverse().find((n) => n.roomId && n.text.startsWith('You peeked') && locked.some((r) => r.id === n.roomId))?.roomId;
@@ -156,7 +169,7 @@ function DayDesk({ view }: { view: GameView }) {
   return (
     <div className="day-desk">
       <div className="day-desk-inner">
-      <RoomNews view={view} inline />
+      {!noNews && <RoomNews view={view} inline />}
       {view.phase === 'morning' && (
         <>
           <div className="panel desk-share">
