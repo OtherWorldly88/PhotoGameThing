@@ -42,10 +42,13 @@ function shuffle<T>(a: T[]): T[] {
 }
 
 export const DEFAULT_TIER_PHOTOS = [3, 3, 2, 2, 1, 1];
-/** Lite default: one photo per floor and two in the master bedroom keeps the house to 13 doors. */
+/** Lite default: one photo per floor and two in the master bedroom. With a door in every doorway that is 17 doors. */
 export const LITE_TIER_PHOTOS = [1, 1, 1, 1, 1, 2];
 /** Doors on each floor, ground floor first: more doors the higher you climb. */
 export const DOORS_PER_FLOOR = [3, 3, 4, 4, 5, 5];
+
+/** Painted doorways on floors 1 to 5 of the house picture. The quick-party house puts a door in every one. */
+export const LITE_DOORWAYS = [3, 3, 3, 4, 3];
 
 /** One floor per tier, sized by how many photos the host put in that tier: 1 or 2 photos a room, plus empty rooms with gags. */
 export function buildHouseFromTiers(tierPhotos: number[]): RoomSetup[] {
@@ -75,7 +78,7 @@ export function buildHouseFromTiers(tierPhotos: number[]): RoomSetup[] {
 
 /**
  * Lite house. Each photo sits whole behind its own door, except on floors 4 and 5, where the first photo is cut in half and
- * the halves hide behind two doors on that floor. Every floor with photos also has one empty door, so peeking matters.
+ * the halves hide behind two doors on that floor. Empty doors fill the floor's other painted doorways, so peeking matters.
  * The master bedroom sits alone on top with the whole top tier.
  */
 export function buildLiteHouse(tierPhotos: number[]): RoomSetup[] {
@@ -97,7 +100,9 @@ export function buildLiteHouse(tierPhotos: number[]): RoomSetup[] {
       left--;
     }
     for (; left > 0; left--) floorRooms.push({ id: rid(), floor: f, name: '', plate: '', photos: 1, gag: 'random' });
-    floorRooms.push({ id: rid(), floor: f, name: '', plate: '', photos: 0, gag: 'random' });
+    // empty doors fill the rest of the floor's painted doorways, so no arch stands bare (always at least one)
+    const empties = Math.max(1, LITE_DOORWAYS[f - 1] - floorRooms.length);
+    for (let i = 0; i < empties; i++) floorRooms.push({ id: rid(), floor: f, name: '', plate: '', photos: 0, gag: 'random' });
     shuffle(floorRooms).forEach((r, i) => rooms.push({ ...r, name: names[i % names.length], plate: plates[i % plates.length] }));
   }
   return rooms;

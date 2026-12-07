@@ -1049,7 +1049,7 @@ export class Game {
     this.tiersDone = new Set();
     this.trade = null;
     this.updateTiers(true);
-    this.sys(this.lite() ? `The set is locked. ${plural(this.rooms.length, 'door')}; each floor has one empty door.` : `The set is locked. ${plural(this.rooms.length, 'door')} on six floors. Some rooms are empty.`);
+    this.sys(this.lite() ? `The set is locked. ${plural(this.rooms.length, 'door')}; every floor below the top has empty doors.` : `The set is locked. ${plural(this.rooms.length, 'door')} on six floors. Some rooms are empty.`);
     this.beginPhase('volunteer');
     return null;
   }
@@ -2326,7 +2326,9 @@ export class Game {
         if (!this.giveKey(p, shape, HAND_MAX, "host's favourite comment")) return `${p.name}'s hands are full.`;
         c.favourite = true;
         const room = this.rooms.find((r) => r.photos.some((ph) => ph.id === c.photoId));
-        this.pushChat({ id: uid('m'), channel: 'main', from: 'host', fromName: this.hostName, text: `loved ${p.name}'s comment on the ${room?.name ?? 'photo'} and gave them a key.`, ts: Date.now(), kind: 'award' });
+        // a favourite on a stolen photo is announced in the Greedy Chat only: the main chat would name a Greedy to the room
+        const hidden = !!room && room.holder !== 'wall';
+        this.pushChat({ id: uid('m'), channel: hidden ? 'side' : 'main', from: 'host', fromName: this.hostName, text: `loved ${p.name}'s comment on the ${room?.name ?? 'photo'} and gave them a key.`, ts: Date.now(), kind: 'award' });
         this.note(p, `The Homeowner loved your comment "${c.text.slice(0, 60)}" and gave you a ${shape} key.`, 'good');
         this.changed();
         return null;

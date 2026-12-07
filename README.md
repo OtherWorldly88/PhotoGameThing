@@ -248,3 +248,8 @@ gives each a lockpick; one more wrong show-out than there are Lockpickers and th
 - **Lobby chat.** On a wide screen the chat sits in the bottom-left of the room picture, so it never covers the setup panel or the start button. On narrow screens the panel gets room to scroll clear of it.
 - **Phones.** The top bar and the banner wrap, and the house keeps a readable size and pans sideways.
 - **Trade-ins pay.** The new photo is worth every point given up plus its tier's points (`TRADE_BONUS`), the vote card shows that number, and a trade-in photo is pinned: Lockpickers can't lift it. Bots (600 games): Guests win 72%, 78%, 53% and 59% at 5, 7, 9 and 13 players, about the same as with trade-ins switched off, with a bigger guest board.
+
+## Host's Greedy board and a door in every doorway (2026-12-07)
+
+- **The host sees stolen photos.** The host's photo board lists photos on the Greedy board with a dashed red frame and a "🕵 n stolen" count. The host can open them, read the Greedies' comments and see who is looking, like any other photo. A favourite picked on a stolen photo is announced in the Greedy Chat only, so it doesn't name a Greedy to the room.
+- **A door in every doorway.** The quick-party house fills each floor's painted doorways (3, 3, 3, 4, 3, then the master bedroom) with empty doors: 17 doors by default instead of 13. Bots (400 games): Guests win 71%, 74%, 52% and 54% at 5, 7, 9 and 13 players; games run about half a day longer.

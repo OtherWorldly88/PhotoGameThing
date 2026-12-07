@@ -376,6 +376,8 @@ details.fold:not([open]) { gap: 0; }
 .board-thumb .photo-label { display: none; }
 .board-thumb i { font-style: normal; font-size: 11px; color: #fbf1dc; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 1px 2px; background: #2a1f3f; }
 .board-thumb.mine { border-color: #9b6bff; }
+.board-thumb.stolen { border-color: #e2473a; border-style: dashed; }
+.board-stolen { font-size: 12px; font-weight: 600; color: #ffb3a8; white-space: nowrap; }
 .board-thumb.open { border-color: var(--amber); box-shadow: 0 0 0 3px rgba(243, 192, 68, .5); }
 .board-thumb.gone { cursor: default; height: 96px; border-style: dashed; border-color: #6b5a8a; align-items: center; justify-content: center; color: #f6b3a5; font-weight: 600; font-size: 13px; }
 .board-thumb.gone i { background: none; color: #8f80b0; }

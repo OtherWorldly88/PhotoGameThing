@@ -79,7 +79,7 @@ function GuestWait({ view }: { view: GameView }) {
             <li><b>The door of the day.</b> Turn one key in it, or hold your keys. The keys are revealed one by one, with who turned each.</li>
             <li><b>The front door.</b> Suspect a Lockpicker? Vote them out. Catch every one and the party takes a victory lap through every door.</li>
           </ol>
-          <p className="muted small">One photo behind each door; on floors 4 and 5 a photo is cut in half behind two doors. Each floor has one empty door. No timers and no day limit: the master bedroom unseals once a photo from every tier is found, and opening it ends the party.</p>
+          <p className="muted small">One photo behind each door; on floors 4 and 5 a photo is cut in half behind two doors. Empty doors fill the other doorways on each floor. No timers and no day limit: the master bedroom unseals once a photo from every tier is found, and opening it ends the party.</p>
         </Panel>
       ) : (
       <Panel title="How a round goes">
