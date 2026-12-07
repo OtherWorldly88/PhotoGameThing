@@ -69,8 +69,8 @@ export function Banner({ view }: { view: GameView }) {
       case 'morning':
         if (view.mode === 'lite') {
           big = 'Morning: pool your clues and pick the door of the day';
-          small = 'Tap the door you peeked at and tell the table what you saw, then vote for a door on the right. No clock: the day moves on when everyone is done.';
-          action = <ReadyButton view={view} label="Done talking" />;
+          small = 'Tap the door you peeked at and tell the table what you saw, then vote for a door on the right. The day moves on once everyone has voted, or when the clock runs out.';
+          action = <ReadyButton view={view} label="Skip my vote" />;
           break;
         }
         big = 'Good morning! See what happened';
@@ -99,8 +99,8 @@ export function Banner({ view }: { view: GameView }) {
         break;
       case 'plan':
         big = 'Plan tonight';
-        small = 'Agree who checks which door. Suspect someone? Vote them out.';
-        action = <ReadyButton view={view} label="Ready for the night" />;
+        small = 'Agree who checks which door. Suspect someone? Vote them out, or vote for nobody. Night falls once everyone has voted, or when the clock runs out.';
+        action = <ReadyButton view={view} label="Skip my vote" />;
         break;
     }
   }

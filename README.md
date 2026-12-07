@@ -253,3 +253,8 @@ gives each a lockpick; one more wrong show-out than there are Lockpickers and th
 
 - **The host sees stolen photos.** The host's photo board lists photos on the Greedy board with a dashed red frame and a "🕵 n stolen" count. The host can open them, read the Greedies' comments and see who is looking, like any other photo. A favourite picked on a stolen photo is announced in the Greedy Chat only, so it doesn't name a Greedy to the room.
 - **A door in every doorway.** The quick-party house fills each floor's painted doorways (3, 3, 3, 4, 3, then the master bedroom) with empty doors: 17 doors by default instead of 13. Bots (400 games): Guests win 71%, 74%, 52% and 54% at 5, 7, 9 and 13 players; games run about half a day longer.
+
+## Rounds that move on, and "What you can do" (2026-12-07)
+
+- **A phase moves on when everyone has chosen, or when its clock runs out.** Voting for the door of the day, voting at the front door (for someone or for Nobody) and a Lockpicker's pick or lift now count as that player's choice, the same as a peek, a stay, a turned key or a hold. The Ready button stays as "Skip my vote".
+- **What you can do.** The top of the side panel lists every action your role has in the current phase (peek, stay, guard, pick a lock, lift, tell the table, vote, turn or hold, trade-in, give a key, comment), with a tick on what you have done and a reason next to anything you can't do right now. It also covers players on the porch.

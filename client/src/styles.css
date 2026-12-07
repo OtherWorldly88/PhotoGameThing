@@ -730,3 +730,14 @@ body.board-open .side { padding-bottom: 190px; }
   .tabs { flex-wrap: wrap; }
   .modal { max-width: calc(100vw - 16px); }
 }
+
+/* "What you can do now": every role's options for the current phase, ticked off as they are done */
+.your-actions { border-color: var(--amber); }
+.act-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; font-size: 14px; }
+.act-list li { display: flex; gap: 8px; align-items: flex-start; }
+.act-mark { flex: none; width: 18px; height: 18px; display: grid; place-items: center; border-radius: 50%; background: rgba(0,0,0,.08); font-size: 12px; font-weight: 700; margin-top: 1px; }
+.act-list li.done { color: #2c6b2f; }
+.act-list li.done .act-mark { background: #2c6b2f; color: #fff; }
+.act-list li.off:not(.done) { opacity: .55; }
+.act-list.extra { font-size: 13px; opacity: .9; }
+.act-sub { margin: 8px 0 4px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; opacity: .6; }
