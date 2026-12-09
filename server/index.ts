@@ -186,7 +186,7 @@ function wire(game: Game) {
   game.onTrade = () => botsOnTrade(game);
   // keep host live-view timers ticking
   const tick = setInterval(() => {
-    if (!games.has(game.code)) return clearInterval(tick);
+    if (game.disposed) return clearInterval(tick);
     if (game.phase !== 'lobby' && game.phase !== 'ended') broadcast(game);
   }, 5000);
 }

@@ -3,6 +3,10 @@
 // - Teasers behind locked doors are blurred here, so the browser only ever gets the blur.
 // - Every copy a player sees has their name burned into the pixels, and pieces they haven't found are fogged out.
 import sharp from 'sharp';
+// The free host has 512 MB for everything. libvips keeps its own cache of decoded images and runs a thread per core;
+// neither pays off here (we cache the finished pictures ourselves), and both let memory pile up between requests.
+sharp.cache(false);
+sharp.concurrency(1);
 type Layer = NonNullable<Parameters<ReturnType<typeof sharp>['composite']>[0]>[number];
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
@@ -20,23 +24,31 @@ const uploads = new Map<string, Buffer>();
 /** Forget an uploaded photo (the host removed it, or the party is over). */
 export function dropUpload(id: string) {
   uploads.delete(id);
-  for (const k of [...cache.keys()]) if (k.includes(`|u:${id}|`)) cache.delete(k);
+  for (const k of [...cache.keys()]) if (k.includes(`|u:${id}|`)) forget(k);
 }
 /**
  * Take the host's upload and make it a 1200×900 picture: the whole photo, uncropped, over a blurred copy of itself.
  * Returns null if it isn't an image. EXIF (location, camera) is dropped.
  */
-export async function acceptUpload(id: string, bytes: Buffer): Promise<Buffer | null> {
+export function acceptUpload(id: string, bytes: Buffer): Promise<Buffer | null> {
+  // one photo at a time: a phone photo decodes to ~100 MB, so several at once would run the server out of memory
+  const job = uploadLine.then(() => makeUpload(id, bytes));
+  uploadLine = job.catch(() => null);
+  return job;
+}
+let uploadLine: Promise<unknown> = Promise.resolve();
+async function makeUpload(id: string, bytes: Buffer): Promise<Buffer | null> {
   try {
-    const src = sharp(bytes, { limitInputPixels: 60_000_000 }).rotate();
-    const meta = await src.metadata();
-    if (!meta.width || !meta.height) return null;
-    const flat = await src.toBuffer();
-    const back = await sharp(flat).resize(W, H, { fit: 'cover' }).blur(30).modulate({ brightness: 0.6 }).toBuffer();
-    const front = await sharp(flat).resize(W, H, { fit: 'inside' }).toBuffer();
-    const fm = await sharp(front).metadata();
+    // shrink while decoding (JPEG and WebP decode straight at a smaller size), so the full-size photo is never held in memory
+    const { data, info } = await sharp(bytes, { limitInputPixels: 60_000_000 })
+      .rotate()
+      .resize(W, H, { fit: 'inside' })
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    const raw = { raw: { width: info.width, height: info.height, channels: info.channels } };
+    const back = await sharp(data, raw).resize(W, H, { fit: 'cover' }).blur(30).modulate({ brightness: 0.6 }).png({ compressionLevel: 0 }).toBuffer();
     const out = await sharp(back)
-      .composite([{ input: front, left: Math.round((W - (fm.width ?? W)) / 2), top: Math.round((H - (fm.height ?? H)) / 2) }])
+      .composite([{ input: data, ...raw, left: Math.round((W - info.width) / 2), top: Math.round((H - info.height) / 2) }])
       .webp({ quality: 86 })
       .toBuffer();
     uploads.set(id, out);
@@ -61,6 +73,18 @@ const TINTS = ['#3b6fd6', '#2fa38a', '#d69a2f', '#d6602f', '#c2306b', '#7a2fd6']
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const cache = new Map<string, Promise<Buffer>>();
+const sizes = new Map<string, number>();
+let cachedBytes = 0;
+/** Finished pictures are kept up to this many bytes in all; the least recently used go first. */
+const CACHE_BYTES = 48 * 1024 * 1024;
+function forget(key: string) {
+  cache.delete(key);
+  cachedBytes -= sizes.get(key) ?? 0;
+  sizes.delete(key);
+}
+function trim(max: number) {
+  while (cache.size > 1 && (cache.size > max || cachedBytes > CACHE_BYTES)) forget(cache.keys().next().value!);
+}
 function remember(key: string, make: () => Promise<Buffer>, max = 300) {
   const hit = cache.get(key);
   if (hit) {
@@ -68,12 +92,22 @@ function remember(key: string, make: () => Promise<Buffer>, max = 300) {
     cache.set(key, hit); // keep recently used ones
     return hit;
   }
-  const p = make().catch((e) => {
-    cache.delete(key);
-    throw e;
-  });
+  const p = make().then(
+    (b) => {
+      if (cache.get(key) === p) {
+        sizes.set(key, b.length);
+        cachedBytes += b.length;
+        trim(max);
+      }
+      return b;
+    },
+    (e) => {
+      if (cache.get(key) === p) forget(key);
+      throw e;
+    },
+  );
   cache.set(key, p);
-  if (cache.size > max) cache.delete(cache.keys().next().value!);
+  trim(max);
   return p;
 }
 
