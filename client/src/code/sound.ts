@@ -3,7 +3,7 @@ import type { CodeView, Mark } from '../../../shared/code.ts';
 import { thinkingMusic } from './music.ts';
 
 // Every sound is made in the browser from simple tones, so there are no files to load or license.
-export type SoundName = 'pick' | 'done' | 'join' | 'chat' | 'start' | 'tick' | 'round' | 'hurry' | 'win' | 'lose' | Mark;
+export type SoundName = 'pick' | 'done' | 'join' | 'chat' | 'send' | 'start' | 'tick' | 'round' | 'hurry' | 'win' | 'lose' | Mark;
 
 interface Note {
   /** seconds after the sound starts */
@@ -29,6 +29,7 @@ const SOUNDS: Record<SoundName, Note[]> = {
     { at: 0, hz: 1175, len: 0.09, vol: 0.5 },
     { at: 0.08, hz: 1568, len: 0.2, vol: 0.45 },
   ],
+  send: [{ at: 0, hz: 880, to: 1320, len: 0.09, vol: 0.4, wave: 'triangle' }],
   start: [
     { at: 0, hz: 262, len: 0.16, vol: 0.4, wave: 'triangle' },
     { at: 0.13, hz: 392, len: 0.16, vol: 0.4, wave: 'triangle' },
@@ -215,7 +216,10 @@ export function useGameSounds(view: CodeView) {
     else if (view.members.length > was.members.length) play('join');
     else {
       const seen = was.chat[was.chat.length - 1]?.id ?? 0;
-      if (view.chat.some((c) => c.id > seen && c.by && c.by !== view.you)) play('chat');
+      const said = (p: CodeView['prizes'][number]) => p.comments?.[p.comments.length - 1]?.id ?? 0;
+      const before = new Map(was.prizes.map((p) => [p.id, said(p)]));
+      const comment = view.prizes.some((p) => p.comments?.some((c) => c.id > (before.get(p.id) ?? said(p)) && c.by !== view.you));
+      if (comment || view.chat.some((c) => c.id > seen && c.by && c.by !== view.you)) play('chat');
     }
   }, [view]);
 }

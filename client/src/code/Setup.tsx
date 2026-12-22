@@ -37,16 +37,29 @@ export function Setup({ view }: { view: CodeView }) {
 
   return (
     <>
-      <Panel title="1. Choose your code">
+      <Panel title="1. Choose the code">
+        <div className="cc-choice" role="radiogroup" aria-label="Whose code">
+          <button role="radio" aria-checked={!s.mystery} className={s.mystery ? '' : 'on'} onClick={() => set({ mystery: false })}>
+            <b>My own code</b>
+            <span>You pick it and the room guesses it. You watch and run the game.</span>
+          </button>
+          <button role="radio" aria-checked={s.mystery} className={s.mystery ? 'on' : ''} onClick={() => set({ mystery: true })}>
+            <b>Guess the word</b>
+            <span>The computer picks a secret 5-letter word. Nobody knows it, so you guess along with the room.</span>
+          </button>
+        </div>
+        {!s.mystery && (
         <label className="field">
           Paste a code from the chart page, or pick squares below
           <input value={pasted} onChange={(e) => paste(e.target.value)} placeholder="A | Body HCMG | Breast HKNC" maxLength={200} autoComplete="off" spellCheck={false} />
         </label>
-        {pasteNote && (
+        )}
+        {!s.mystery && pasteNote && (
           <p className={`small ${pasteNote.ok ? '' : 'bad'}`} role="status">
             {pasteNote.text}
           </p>
         )}
+        {!s.mystery && (
         <div className="row wrap">
           {CHART_IDS.map((c) => (
             <button
@@ -63,7 +76,10 @@ export function Setup({ view }: { view: CodeView }) {
             Use the optional 4th letter
           </label>
         </div>
-        <Picker key={slots.length + s.charts.join()} slots={slots} draft={draft} onChange={setDraft} />
+        )}
+        {s.mystery && <p>The word is picked when you press Start. It stays hidden from everyone, you included, until the room gets it or you show it.</p>}
+        {!s.mystery && <Picker key={slots.length + s.charts.join()} slots={slots} draft={draft} onChange={setDraft} />}
+        {!s.mystery && (
         <div className="row wrap">
           <button className="btn small" onClick={() => setDraft(draft.map((l) => l ?? pick([...LETTERS])))} disabled={full}>
             Fill the rest at random
@@ -72,7 +88,8 @@ export function Setup({ view }: { view: CodeView }) {
             Clear
           </button>
         </div>
-        {s.charts.includes('body') && (
+        )}
+        {!s.mystery && s.charts.includes('body') && (
           <div className="cc-figure-row">
             <Figure letters={draft.slice(0, s.fourth ? 4 : 3)} />
             <ul className="cc-reads small" aria-label="What the figure shows">
@@ -87,25 +104,29 @@ export function Setup({ view }: { view: CodeView }) {
             </p>
           </div>
         )}
-        <p className="small muted">Nobody sees your code until they crack it or you show it.</p>
+        {!s.mystery && <p className="small muted">Nobody sees your code until they crack it or you show it.</p>}
       </Panel>
       <PhotoStep view={view} />
-      <ClueStep view={view} body={draft.slice(0, s.fourth ? 4 : 3)} />
+      {!s.mystery && <ClueStep view={view} body={draft.slice(0, s.fourth ? 4 : 3)} />}
       <Panel title="4. How hard?">
+        {s.mystery ? (
+          <p>Green is a right letter, yellow is a letter in the word but in another place, and grey is not in the word.</p>
+        ) : (
         <div className="cc-choice" role="radiogroup" aria-label="Clues">
           <button role="radio" aria-checked={s.clues === 'steps'} className={s.clues === 'steps' ? 'on' : ''} onClick={() => set({ clues: 'steps' })}>
             <b>Warmer or colder</b>
-            <span>Each wrong letter shows how many squares away it is on its chart. Works the same for every chart. Best for most games.</span>
+            <span>Each wrong letter also shows how many squares away the right one is on its chart. Best for most games.</span>
           </button>
           <button role="radio" aria-checked={s.clues === 'exact'} className={s.clues === 'exact' ? 'on' : ''} onClick={() => set({ clues: 'exact' })}>
-            <b>Right letters only</b>
-            <span>Each round only shows which letters are correct. A long game, with one guess in 25 at first.</span>
+            <b>No extra hints</b>
+            <span>Only green for a right letter and yellow for a letter that belongs in another place. A long game.</span>
           </button>
           <button role="radio" aria-checked={s.clues === 'warm'} className={s.clues === 'warm' ? 'on' : ''} onClick={() => set({ clues: 'warm' })}>
-            <b>Row and column hints too</b>
-            <span>Also shows when a letter is in the right row or column of its chart, but not how far.</span>
+            <b>Row and column hints</b>
+            <span>Also shows when a wrong letter is in the right row or column of its chart, but not how far.</span>
           </button>
         </div>
+        )}
         <div className="row wrap">
           <span>Rounds</span>
           <button className="btn small" aria-label="Fewer rounds" disabled={rounds <= MIN_ROUNDS} onClick={() => set({ rounds: rounds - 1 })}>
@@ -135,10 +156,10 @@ export function Setup({ view }: { view: CodeView }) {
         </label>
       </Panel>
       <div className="cc-go">
-        <button className="btn primary big" disabled={!full || !others} onClick={() => send({ t: 'start', secret: draft.join('') })}>
+        <button className="btn primary big" disabled={(!full && !s.mystery) || !others} onClick={() => send({ t: 'start', secret: s.mystery ? '' : draft.join('') })}>
           Start the game
         </button>
-        <span>{!full ? `${draft.filter((l) => !l).length} letters still to pick.` : !others ? `Send the invite link. Room ${view.code} is waiting for players.` : `${others} ready to guess.`}</span>
+        <span>{!full && !s.mystery ? `${draft.filter((l) => !l).length} letters still to pick.` : !others ? `Send the invite link. Room ${view.code} is waiting for players.` : `${others} ready to guess.`}</span>
       </div>
     </>
   );
@@ -203,7 +224,7 @@ function PhotoStep({ view }: { view: CodeView }) {
           <div className="cc-previews">
             <figure>
               <img src={view.myPhoto} alt="Your prize photo" />
-              <figcaption>Your photo</figcaption>
+              <figcaption>{view.animated ? 'Your animation (first frame)' : 'Your photo'}</figcaption>
             </figure>
             {view.teaser && (
               <figure>
@@ -213,7 +234,16 @@ function PhotoStep({ view }: { view: CodeView }) {
             )}
           </div>
           <div>
-            <p>If the room cracks your code, everyone guessing gets this photo. Until then they see:</p>
+            {view.animated && <p className="small">This one is animated. Winners see it move when they open it, unless you give the blurred version, which is a still picture.</p>}
+            <p>If the room cracks the code, everyone guessing wins:</p>
+            <div className="row wrap" role="radiogroup" aria-label="What the winners get">
+              {(['clear', 'blurred'] as const).map((r) => (
+                <button key={r} role="radio" aria-checked={view.settings.reward === r} className={`btn small ${view.settings.reward === r ? 'on' : ''}`} onClick={() => send({ t: 'setup', settings: { reward: r } })}>
+                  {r === 'clear' ? 'The actual photo' : 'Only a blurred version'}
+                </button>
+              ))}
+            </div>
+            <p>Until then they see:</p>
             <div className="row wrap" role="radiogroup" aria-label="How the photo looks until it is won">
               {(['blur', 'silhouette'] as const).map((c) => (
                 <button key={c} role="radio" aria-checked={view.settings.cover === c} className={`btn small ${view.settings.cover === c ? 'on' : ''}`} onClick={() => send({ t: 'setup', settings: { cover: c } })}>
@@ -259,7 +289,7 @@ function PhotoStep({ view }: { view: CodeView }) {
           <input
             ref={input}
             type="file"
-            accept="image/*"
+            accept="image/*,.gif,.webp"
             hidden
             onChange={(e) => {
               upload(e.target.files?.[0]);

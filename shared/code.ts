@@ -143,12 +143,17 @@ export const CHARTS: Record<ChartId, Chart> = {
 export const CHART_IDS = Object.keys(CHARTS) as ChartId[];
 
 /**
- * 'exact' only marks letters that are right. 'warm' also marks a letter in the right row or column of its chart. 'steps'
- * tells how many squares a wrong letter is from the right one, which works the same on every chart.
+ * Every guess marks each letter as in Wordle: right, in the code but in another place, or not there. On top of that the
+ * host picks an extra hint for wrong letters: 'steps' tells how many squares away the right one is, 'warm' tells when it is
+ * in the same row or column of its chart, and 'exact' gives none.
  */
 export type Clues = 'steps' | 'warm' | 'exact';
 export const CLUES: Clues[] = ['steps', 'warm', 'exact'];
+/** 'near' = this letter is in the code, but in another place. */
 export type Mark = 'hit' | 'near' | 'miss';
+/** The guess-the-word game uses the whole alphabet and a real word. */
+export const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+export const WORD_LENGTH = 5;
 export interface CodeSettings {
   charts: ChartId[];
   /** Use the optional fourth letter of each chart. */
@@ -164,51 +169,81 @@ export interface CodeSettings {
   cover: 'blur' | 'silhouette';
   /** The silhouette the room gets as a clue: made from the Body letters, or drawn by hand over the photo. */
   clue: 'none' | 'figure' | 'drawn';
+  /** Guess the word: the computer picks a real word, so nobody knows it and the host guesses with the room. */
+  mystery: boolean;
+  /** What winners get: the real photo, or only a blurred version of it. */
+  reward: 'clear' | 'blurred';
 }
+/** Emojis for the room chat and the chat on a prize photo. One sent on its own shows large, like a sticker. */
+export const EMOJIS = ['😀', '😂', '😍', '😘', '😏', '😮', '🥵', '🙈', '😈', '🤔', '😭', '👏', '👍', '👀', '🙌', '🔥', '❤️', '💯', '🎉', '🏆', '💋', '🍑', '🍆', '✨'];
 export const MIN_ROUNDS = 1;
 export const MAX_ROUNDS = 25;
 /**
  * Rounds that make a close game. The room makes one guess per round, however many people vote, so this depends only on the
- * clues. In 1,500 simulated games, half were cracked by round 5 or 6 with row and column hints, and by round 21 to 24 without, and by round
- * 4 or 5 with the number of squares away.
+ * clues. The word game gets Wordle's six.
  */
-export const suggestRounds = (clues: Clues) => ({ steps: 5, warm: 6, exact: 20 })[clues];
+export const suggestRounds = (s: Pick<CodeSettings, 'clues' | 'mystery'>) => (s.mystery ? 6 : { steps: 5, warm: 6, exact: 20 }[s.clues]);
 /** Choices for the round timer, in seconds. 0 = no timer. */
 export const TIMERS = [30, 60, 90, 120, 180, 0];
 
 export interface Slot {
-  chart: ChartId;
+  /** 'word' = a letter of the word in the guess-the-word game */
+  chart: ChartId | 'word';
   /** 0 to 3: which grid of the chart */
   n: number;
 }
-export const slotsOf = (s: Pick<CodeSettings, 'charts' | 'fourth'>): Slot[] =>
-  CHART_IDS.filter((c) => s.charts.includes(c)).flatMap((chart) => Array.from({ length: s.fourth ? 4 : 3 }, (_, n) => ({ chart, n })));
-export const gridOf = (s: Slot) => CHARTS[s.chart].grids[s.n];
+export const lettersOf = (s: Pick<CodeSettings, 'mystery'>) => (s.mystery ? ALPHABET : LETTERS);
+export const slotsOf = (s: Pick<CodeSettings, 'charts' | 'fourth' | 'mystery'>): Slot[] =>
+  s.mystery
+    ? Array.from({ length: WORD_LENGTH }, (_, n) => ({ chart: 'word' as const, n }))
+    : CHART_IDS.filter((c) => s.charts.includes(c)).flatMap((chart) => Array.from({ length: s.fourth ? 4 : 3 }, (_, n) => ({ chart, n })));
+/** Only for a chart's letters, not for the word game. */
+export const gridOf = (s: Slot) => CHARTS[s.chart as ChartId].grids[s.n];
 export const describe = (s: Slot, letter: string) => {
+  if (s.chart === 'word') return letter;
   const g = gridOf(s);
   return `${g.rows[rowOf(letter)][0]} / ${g.cols[colOf(letter)][0]}`;
 };
 
 /** Squares between two letters on a chart, counting across plus down. 0 to 8. */
 export const stepsBetween = (a: string, b: string) => Math.abs(rowOf(a) - rowOf(b)) + Math.abs(colOf(a) - colOf(b));
-/** A wrong letter this close counts as warm. */
-export const CLOSE_STEPS = 2;
+export const sameLine = (a: string, b: string) => rowOf(a) === rowOf(b) || colOf(a) === colOf(b);
 
-export function markLetter(guess: string, answer: string, clues: Clues): Mark {
-  if (guess === answer) return 'hit';
-  if (clues === 'steps') return stepsBetween(guess, answer) <= CLOSE_STEPS ? 'near' : 'miss';
-  return clues === 'warm' && (rowOf(guess) === rowOf(answer) || colOf(guess) === colOf(answer)) ? 'near' : 'miss';
+/** Wordle's marks. A letter that is in the code twice can be marked twice, and no more often than that. */
+export function markGuess(guess: string, code: string): Mark[] {
+  const marks: Mark[] = [...guess].map((l, i) => (l === code[i] ? 'hit' : 'miss'));
+  const spare = [...code].filter((_, i) => marks[i] !== 'hit');
+  [...guess].forEach((l, i) => {
+    const at = marks[i] === 'hit' ? -1 : spare.indexOf(l);
+    if (at < 0) return;
+    spare.splice(at, 1);
+    marks[i] = 'near';
+  });
+  return marks;
 }
-export const markGuess = (guess: string, code: string, clues: Clues) => [...guess].map((l, i) => markLetter(l, code[i], clues));
-export const stepsOf = (guess: string, code: string) => [...guess].map((l, i) => stepsBetween(l, code[i]));
+/** The extra hint for each letter of a guess, as the settings ask. The word game has none. */
+export function hintsOf(guess: string, code: string, s: Pick<CodeSettings, 'clues' | 'mystery'>): Pick<CodeGuess, 'steps' | 'lines'> {
+  if (s.mystery || s.clues === 'exact') return {};
+  const pairs = [...guess].map((l, i) => [l, code[i]] as const);
+  return s.clues === 'steps' ? { steps: pairs.map(([a, b]) => stepsBetween(a, b)) } : { lines: pairs.map(([a, b]) => a !== b && sameLine(a, b)) };
+}
 
 /** The letters that still fit every clue so far, for one place in the code. */
-export function stillPossible(slot: number, guesses: { letters: string; marks: Mark[]; steps?: number[] }[], clues: Clues): string[] {
-  return [...LETTERS].filter((l) =>
-    guesses.every((g) => (g.steps ? stepsBetween(g.letters[slot], l) === g.steps[slot] : markLetter(g.letters[slot], l, clues) === g.marks[slot])),
+export function stillPossible(slot: number, guesses: Pick<CodeGuess, 'letters' | 'marks' | 'steps' | 'lines'>[], alphabet = LETTERS): string[] {
+  return [...alphabet].filter((l) =>
+    guesses.every((g) => {
+      const x = g.letters[slot];
+      if (g.marks[slot] === 'hit') return l === x;
+      if (l === x) return false;
+      if (g.steps && stepsBetween(x, l) !== g.steps[slot]) return false;
+      if (g.lines && sameLine(x, l) !== g.lines[slot]) return false;
+      // a letter that was guessed and only ever came up grey is nowhere in the code
+      const at = [...g.letters].flatMap((c, i) => (c === l ? [i] : []));
+      return !at.length || at.some((i) => g.marks[i] !== 'miss');
+    }),
   );
 }
-export const validCode = (s: unknown, length: number): s is string => typeof s === 'string' && s.length === length && [...s].every((l) => LETTERS.includes(l));
+export const validCode = (s: unknown, length: number, alphabet = LETTERS): s is string => typeof s === 'string' && s.length === length && [...s].every((l) => alphabet.includes(l));
 
 export interface CodeMember {
   id: string;
@@ -221,6 +256,8 @@ export interface CodeMember {
   done: boolean;
   /** has a letter in every place, or said they're done */
   voted: boolean;
+  /** After a game: has asked to host the next one. */
+  wantsHost: boolean;
 }
 /** The room's guess for one round: the letter with the most votes in each place. */
 export interface CodeGuess {
@@ -229,6 +266,8 @@ export interface CodeGuess {
   marks: Mark[];
   /** With the 'steps' clues: how many squares each letter is from the right one. */
   steps?: number[];
+  /** With the 'warm' clues: a wrong letter whose right one is in the same row or column. */
+  lines?: boolean[];
   /** Votes behind each letter. 0 means nobody voted there and it was picked at random. */
   votes: number[];
 }
@@ -239,8 +278,21 @@ export interface CodePrize {
   thumb: string;
   /** null until you claim it */
   full: string | null;
+  /** winners only ever get a blurred version of this one */
+  blurred: boolean;
+  /** it moves when opened */
+  animated: boolean;
+  /** The photo's own chat, for its owner and the winners who have claimed it. null until you may read it. */
+  comments: CodeChat[] | null;
   /** Only the photo's owner gets this. */
   winners?: PrizeWinner[];
+}
+export interface CodeChat {
+  id: number;
+  name: string;
+  avatar: Avatar | null;
+  text: string;
+  by: string | null;
 }
 export interface Voter {
   name: string;
@@ -270,10 +322,12 @@ export interface CodeView {
   /** The letters winning right now; null where nobody has voted. */
   leading: (string | null)[];
   myVote: (string | null)[] | null;
-  chat: { id: number; name: string; avatar: Avatar | null; text: string; by: string | null }[];
+  chat: CodeChat[];
   hasPhoto: boolean;
   /** The hidden prize while the code is still locked. The code holder also sees it while setting up. */
   teaser: string | null;
+  /** how the hidden prize is drawn, so it can be framed differently from a clue */
+  teaserKind: 'blur' | 'silhouette' | null;
   /** The silhouette the photo's owner drew as a clue. The code holder also sees it while setting up. */
   drawnClue: string | null;
   /** The silhouette drawn from the Body code, if it is part of the game. */
@@ -284,6 +338,8 @@ export interface CodeView {
   drawOn: string | null;
   /** the photo's black and white cover uses a proper outline of the person */
   outlined: boolean;
+  /** the code holder's photo is an animation, and winners will see it move */
+  animated: boolean;
   uploadUrl?: string;
   /** The keeper sees the code; everyone does once it is cracked or the keeper shows it. */
   secret: string | null;
@@ -301,9 +357,11 @@ export type CodeMsg =
   | { t: 'vote'; letters: (string | null)[]; done: boolean }
   | { t: 'chat'; text: string }
   | { t: 'handover' | 'kick'; id: string }
+  | { t: 'volunteer'; on: boolean }
+  | { t: 'comment'; id: string; text: string }
   | { t: 'pull' | 'claimPrize'; id: string }
   | { t: 'viewing'; id: string | null }
-  | { t: 'reveal' | 'moreTime' | 'extra' | 'stop' | 'showCode' | 'showPhoto' | 'again' | 'claim' | 'removePhoto' | 'dropDrawing' | 'leave' };
+  | { t: 'reveal' | 'moreTime' | 'extra' | 'stop' | 'showCode' | 'showPhoto' | 'again' | 'claim' | 'removePhoto' | 'dropDrawing' | 'handoverRandom' | 'leave' };
 
 export interface PastedCode {
   /** Up to 4 letters for each chart that had any. */

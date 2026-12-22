@@ -201,3 +201,37 @@
 .cc-voters b { font-size: 11px; padding: 0 3px; border-radius: 8px; background: var(--parch); color: var(--ink); }
 .cc-reads { list-style: none; margin: 8px 0; padding: 0; }
 .cc-reads b { display: inline-block; width: 1.3em; }
+
+/* a guess's label sits on its own line, so long scores are never cut off */
+.cc-guess { flex-direction: column; align-items: flex-start; gap: 3px; }
+.cc-by { flex: none; overflow: visible; white-space: normal; }
+/* the hidden prize and the clue never look alike: the prize is a gold shape on a dark gift card, the clue black on white */
+.cc-teaser { position: relative; }
+.cc-tag { position: absolute; z-index: 1; top: 8px; left: 8px; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; background: var(--ink); color: #fff; }
+.cc-hidden .cc-tag { background: var(--amber); color: var(--ink); }
+.cc-hidden.silhouette { border-radius: 10px; background: repeating-linear-gradient(135deg, #f2b632 0 14px, #ffd978 14px 28px); }
+.cc-hidden.silhouette img { filter: invert(1) contrast(4); mix-blend-mode: multiply; background: #000; }
+.cc-hidden.silhouette figcaption { background: var(--parch); margin-top: 0; padding-top: 6px; }
+.cc-photo-cols { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 14px; align-items: start; }
+.cc-photo-chat h3 { margin: 0 0 6px; font-size: 16px; }
+.cc-photo-chat .cc-lines { height: min(46vh, 380px); }
+.cc-stickers { display: flex; flex-wrap: wrap; gap: 2px; margin: 6px 0; }
+.cc-stickers button { border: 0; background: none; font-size: 20px; line-height: 1; padding: 4px; border-radius: 8px; cursor: pointer; }
+.cc-stickers button:hover, .cc-stickers button:focus-visible { background: rgba(0, 0, 0, .1); }
+.cc-sticker { font-size: 38px; line-height: 1.1; display: block; }
+@media (max-width: 760px) {
+  .cc-photo-cols { grid-template-columns: 1fr; }
+  .cc-photo-chat .cc-lines { height: 150px; }
+}
+.cc-tile.nw { border-color: var(--ink); }
+.cc-keys { display: grid; gap: 6px; margin: 10px 0; }
+.cc-keys > div { display: flex; justify-content: center; gap: 5px; }
+.cc-key-btn { position: relative; flex: 1 1 0; max-width: 54px; min-width: 0; height: 52px; border-radius: 9px; border: 2px solid var(--ink); background: #fffaf0; color: var(--ink); font: inherit; font-weight: 700; font-size: 17px; cursor: pointer; padding: 0; }
+.cc-key-btn.hit { background: var(--good); color: #fff; }
+.cc-key-btn.near { background: var(--amber); }
+.cc-key-btn.miss { background: #cdbfa6; color: #5a4a3e; }
+.cc-key-btn.out:not(.hit):not(.near) { background: #ece0c8; border-color: transparent; color: #8a7965; text-decoration: line-through; }
+.cc-key-btn.on { outline: 3px solid var(--amber); outline-offset: 1px; }
+.cc-key-btn .cc-voters { right: -4px; bottom: -6px; }
+.cc-key-btn .cc-voters .cc-face { width: 18px !important; height: 18px !important; }
+.cc-talk form .cc-emoji { padding: 0 8px; min-height: 0; font-size: 18px; }

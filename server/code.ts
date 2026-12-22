@@ -12,13 +12,15 @@ import {
   MAX_ROUNDS,
   MIN_ROUNDS,
   markGuess,
-  stepsOf,
+  hintsOf,
+  lettersOf,
   slotsOf,
   stillPossible,
   suggestRounds,
   TIMERS,
   validCode,
   type Clues,
+  type CodeChat,
   type CodeGuess,
   type CodeMsg,
   type CodeSettings,
@@ -26,7 +28,8 @@ import {
   type PrizeWinner,
   type Voter,
 } from '../shared/code.ts';
-import { acceptUpload, dropUpload, teaserImage, uploadThumb, viewImage, type PhotoSource } from './photos.ts';
+import { acceptUpload, blurredImage, dropUpload, hasMotion, motionImage, teaserImage, uploadThumb, viewImage, type PhotoSource } from './photos.ts';
+import { WORDS } from './words.ts';
 import { codeSilhouette, drawnSilhouette, readShape, shapeSilhouette, silhouetteSource, type Shape } from './silhouette.ts';
 
 const MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
@@ -76,6 +79,8 @@ interface Prize extends Photo {
   claimed: Map<string, Voter>;
   /** member ids with the full photo on screen right now */
   viewing: Set<string>;
+  blurred: boolean;
+  comments: CodeChat[];
 }
 
 export class CodeRoom {
@@ -86,7 +91,7 @@ export class CodeRoom {
   /** null only in solo play, where the computer holds the code */
   keeperId: string | null = null;
   phase: CodeView['phase'] = 'lobby';
-  settings: CodeSettings = { charts: ['body'], fourth: true, clues: 'steps', rounds: null, timer: 90, tease: true, cover: 'blur', clue: 'none' };
+  settings: CodeSettings = { charts: ['body'], fourth: true, clues: 'steps', rounds: null, timer: 90, tease: true, cover: 'blur', clue: 'none', mystery: false, reward: 'clear' };
   rounds = 0;
   round = 1;
   secret = '';
@@ -112,6 +117,8 @@ export class CodeRoom {
   prizes: Prize[] = [];
   chat: CodeView['chat'] = [];
   banned = new Set<string>();
+  /** people who asked to host the next game */
+  volunteers = new Set<string>();
   uploading = false;
   emptySince: number | null = null;
   private chatId = 0;
@@ -125,13 +132,14 @@ export class CodeRoom {
     return this.members.find((m) => m.id === id);
   }
   guessers() {
-    return this.members.filter((m) => m.id !== this.keeperId);
+    // with a mystery code nobody knows it, so the host guesses too
+    return this.members.filter((m) => this.settings.mystery || m.id !== this.keeperId);
   }
   get slots() {
     return slotsOf(this.settings);
   }
   get suggested() {
-    return suggestRounds(this.settings.clues);
+    return suggestRounds(this.settings);
   }
   say(text: string, by: Member | null = null) {
     this.chat.push({ id: ++this.chatId, name: by?.name ?? '', avatar: by?.avatar ?? null, text, by: by?.id ?? null });
@@ -163,7 +171,7 @@ export class CodeRoom {
   }
 
   startSolo() {
-    this.settings = { charts: ['body'], fourth: true, clues: 'steps', rounds: null, timer: 0, tease: true, cover: 'blur', clue: 'none' };
+    this.settings = { charts: ['body'], fourth: true, clues: 'steps', rounds: null, timer: 0, tease: true, cover: 'blur', clue: 'none', mystery: false, reward: 'clear' };
     this.dropPhoto();
     this.photo = { id: key('p'), src: { kind: 'fake', tier: randomInt(1, 7), variant: randomInt(0, 6) }, ownerId: '', from: 'the computer' };
     this.begin(this.slots.map(() => LETTERS[randomInt(LETTERS.length)]).join(''));
@@ -176,11 +184,12 @@ export class CodeRoom {
     this.won = null;
     this.codeShown = false;
     this.photoShown = false;
-    this.figureId = this.settings.clue === 'figure' && this.settings.charts.includes('body') ? key('p') : '';
+    this.figureId = this.settings.clue === 'figure' && this.settings.charts.includes('body') && !this.settings.mystery ? key('p') : '';
     this.figureImage = null;
+    this.volunteers.clear();
     this.phase = 'play';
     this.openRound();
-    this.say(`The code is set. ${this.rounds} round${this.rounds === 1 ? '' : 's'} to crack it.`);
+    this.say(`${this.settings.mystery ? 'The word is picked' : 'The code is set'}. ${this.rounds} round${this.rounds === 1 ? '' : 's'} to crack it.`);
   }
 
   private clock(seconds: number) {
@@ -253,20 +262,20 @@ export class CodeRoom {
     const letters = this.leading()
       .map((l, i) => {
         if (l) return l;
-        const open = stillPossible(i, this.guesses, this.settings.clues);
+        const open = stillPossible(i, this.guesses, lettersOf(this.settings));
         return open[randomInt(open.length)];
       })
       .join('');
     const votes = [...letters].map((l, i) => tally[i].get(l)?.who.length ?? 0);
-    this.guesses.push({ round: this.round, letters, marks: markGuess(letters, this.secret, this.settings.clues), ...(this.settings.clues === 'steps' ? { steps: stepsOf(letters, this.secret) } : {}), votes });
+    this.guesses.push({ round: this.round, letters, marks: markGuess(letters, this.secret), ...hintsOf(letters, this.secret, this.settings), votes });
     if (letters === this.secret) {
       this.finish(true);
       this.codeShown = true;
-      this.say('The code is cracked!');
+      this.say(this.settings.mystery ? `The word was ${this.secret}. You got it!` : 'The code is cracked!');
       this.awardPhoto();
     } else if (this.round >= this.rounds) {
       this.finish(false);
-      this.say('Out of rounds. The code holds.');
+      this.say(this.settings.mystery ? 'Out of rounds. The word stays secret.' : 'Out of rounds. The code holds.');
     } else {
       this.round++;
       this.openRound();
@@ -281,7 +290,7 @@ export class CodeRoom {
   /** The photo becomes a prize for everyone who was guessing. */
   private awardPhoto() {
     if (!this.photo) return;
-    this.prizes.push({ ...this.photo, small: undefined, silhouette: undefined, outline: undefined, winners: new Set(this.guessers().map((m) => m.id)), claimed: new Map(), viewing: new Set() });
+    this.prizes.push({ ...this.photo, small: undefined, silhouette: undefined, outline: undefined, winners: new Set(this.guessers().map((m) => m.id)), claimed: new Map(), viewing: new Set(), blurred: this.settings.reward === 'blurred', comments: [] });
     this.photo = null;
     this.photoShown = true;
     if (this.prizes.length > MAX_PRIZES) this.dropPrize(this.prizes[0]);
@@ -299,6 +308,7 @@ export class CodeRoom {
     if (this.photo && this.photo.ownerId !== m.id) this.dropPhoto(); // never leave someone's photo in another person's hands
     if (!this.photo) this.drawnClue = null; // it belonged to a photo that has been won
     this.keeperId = m.id;
+    this.volunteers.clear();
     this.phase = 'lobby';
     this.settings = { ...this.settings, fourth: true }; // every new code starts with the 4th letter on
     this.clock(0);
@@ -310,6 +320,7 @@ export class CodeRoom {
   remove(m: Member) {
     this.members = this.members.filter((x) => x !== m);
     this.ballots.delete(m.id);
+    this.volunteers.delete(m.id);
     // their photos leave with them
     for (const p of this.prizes.filter((x) => x.ownerId === m.id)) this.dropPrize(p);
     if (this.photo?.ownerId === m.id) this.dropPhoto();
@@ -348,23 +359,25 @@ export class CodeRoom {
         if (typeof s.tease === 'boolean') next.tease = s.tease;
         if (s.cover === 'blur' || s.cover === 'silhouette') next.cover = s.cover;
         if (s.clue === 'none' || s.clue === 'figure' || s.clue === 'drawn') next.clue = s.clue;
+        if (typeof s.mystery === 'boolean') next.mystery = s.mystery;
+        if (s.reward === 'clear' || s.reward === 'blurred') next.reward = s.reward;
         this.settings = next;
         return null;
       }
       case 'start': {
         if (!keeper) return needKeeper;
         if (this.phase !== 'lobby') return 'The game has started.';
-        if (!validCode(m.secret, this.slots.length)) return 'Pick a square for every letter of your code.';
+        if (!this.settings.mystery && !validCode(m.secret, this.slots.length)) return 'Pick a square for every letter of your code.';
         if (this.uploading) return 'Your photo is still uploading.';
-        if (!this.guessers().some((x) => x.connected)) return 'Wait for at least one other player.';
-        this.begin(m.secret);
+        if (!this.members.some((x) => x !== me && x.connected)) return 'Wait for at least one other player.';
+        this.begin(this.settings.mystery ? WORDS[randomInt(WORDS.length)] : m.secret);
         return null;
       }
       case 'vote': {
         if (this.phase !== 'play') return 'There is no code to guess right now.';
-        if (keeper) return 'You already know the code.';
+        if (keeper && !this.settings.mystery) return 'You already know the code.';
         const picks = m.letters;
-        if (!Array.isArray(picks) || picks.length !== this.slots.length || !picks.every((l) => l === null || validCode(l, 1))) return "That vote didn't work. Try again.";
+        if (!Array.isArray(picks) || picks.length !== this.slots.length || !picks.every((l) => l === null || validCode(l, 1, lettersOf(this.settings)))) return "That vote didn't work. Try again.";
         if (!picks.some(Boolean)) {
           this.ballots.delete(me.id);
           this.checkRound();
@@ -463,6 +476,31 @@ export class CodeRoom {
         this.setKeeper(to);
         return null;
       }
+      case 'volunteer': {
+        if (this.solo || this.phase !== 'over' || keeper) return null;
+        if (m.on === true && !this.volunteers.has(me.id)) {
+          this.volunteers.add(me.id);
+          this.say(`${me.name} would like to host the next game.`);
+        } else if (m.on !== true) this.volunteers.delete(me.id);
+        return null;
+      }
+      case 'handoverRandom': {
+        if (!keeper) return needKeeper;
+        if (this.phase === 'play') return 'Finish this code first.';
+        const keen = this.members.filter((x) => x.connected && this.volunteers.has(x.id));
+        if (!keen.length) return 'Nobody has asked to host yet.';
+        this.setKeeper(keen[randomInt(keen.length)]);
+        return null;
+      }
+      case 'comment': {
+        const p = this.prizes.find((x) => x.id === m.id);
+        if (!p || (p.ownerId !== me.id && !p.claimed.has(me.id))) return 'Claim the photo first.';
+        const text = String(m.text ?? '').trim().slice(0, 200);
+        if (!text) return null;
+        p.comments.push({ id: ++this.chatId, name: me.name, avatar: me.avatar, text, by: me.id });
+        if (p.comments.length > 100) p.comments.shift();
+        return null;
+      }
       case 'claim': {
         if (this.solo) return null;
         if (this.phase === 'play') return 'Finish this code first.';
@@ -471,11 +509,9 @@ export class CodeRoom {
         return null;
       }
       case 'kick': {
-        if (!keeper && me.id !== this.ownerId) return needKeeper;
+        if (!keeper) return 'Only the current host can remove people.';
         const who = this.member(m.id);
         if (!who || who === me) return null;
-        if (who.id === this.ownerId) return "You can't remove the person who opened the room.";
-        if (who.id === this.keeperId && this.phase === 'play') return 'Finish this code first.';
         if (who.device) this.banned.add(who.device);
         this.remove(who);
         this.say(`${who.name} was removed.`);
@@ -509,6 +545,7 @@ export class CodeRoom {
         owner: m.id === this.ownerId,
         done: !!this.ballots.get(m.id)?.done,
         voted: this.hasVoted(m.id),
+        wantsHost: this.phase === 'over' && this.volunteers.has(m.id),
       })),
       guesses: this.guesses,
       closing: this.phase === 'play' && !!this.closing,
@@ -519,13 +556,15 @@ export class CodeRoom {
       chat: this.chat,
       hasPhoto: !!this.photo,
       teaser: this.photo && (keeper || this.phase !== 'lobby') ? img('t', this.photo.id, `?l=${this.teaseLevel()}${this.settings.cover}${this.photo.redrawn ?? ''}`) : null,
+      teaserKind: this.photo && (keeper || this.phase !== 'lobby') ? (this.settings.cover === 'silhouette' && this.photo.outline ? 'silhouette' : 'blur') : null,
       drawnClue: this.drawnClue && (this.phase === 'lobby' ? keeper : this.settings.clue === 'drawn') ? img('c', this.drawnClue.id) : null,
       figure: this.figureId && this.phase !== 'lobby' ? img('f', this.figureId) : null,
       outlined: keeper && !!this.photo?.outline,
+      animated: keeper && !!this.photo && hasMotion(this.photo.src),
       drawOn: keeper && this.phase === 'lobby' && this.photo?.small ? img('o', this.photo.id) : null,
       myPhoto: keeper ? (this.photo ? img('m', this.photo.id) : null) : undefined,
       uploadUrl: keeper ? `/upload/crack/${this.code}/${me.imgKey}` : undefined,
-      secret: this.phase !== 'lobby' && (keeper || this.codeShown) ? this.secret : null,
+      secret: this.phase !== 'lobby' && ((keeper && !this.settings.mystery) || this.codeShown) ? this.secret : null,
       codeShown: this.codeShown,
       won: this.won,
       photoShown: this.photoShown,
@@ -538,6 +577,9 @@ export class CodeRoom {
           thumb: img('p', p.id, '?s=1'),
           full: p.ownerId === me.id || p.claimed.has(me.id) ? img('p', p.id) : null,
           winners: p.ownerId === me.id ? this.whoSaw(p) : undefined,
+          blurred: p.blurred,
+          animated: hasMotion(p.src) && !(p.blurred && p.ownerId !== me.id),
+          comments: p.ownerId === me.id || p.claimed.has(me.id) ? p.comments : null,
         })),
     };
   }
@@ -590,10 +632,14 @@ export class CodeRoom {
     }
     const p = this.prizes.find((x) => x.id === id);
     if (kind !== 'p' || !p || (p.ownerId !== me.id && !p.winners.has(me.id))) return null;
-    if (p.ownerId === me.id) return viewImage(p.src, { watermark: null, small });
+    const moving = !small && hasMotion(p.src);
+    if (p.ownerId === me.id) return moving ? motionImage(p.src, null) : viewImage(p.src, { watermark: null, small });
     // the small copy stays blurred for winners, so the photo is only ever clear while it is open and its owner can see that
     if (small) return teaserImage(p.src, 0.5, 0);
-    return p.claimed.has(me.id) ? viewImage(p.src, { watermark: `${me.name} · ${this.code}` }) : null;
+    if (!p.claimed.has(me.id)) return null;
+    const watermark = `${me.name} · ${this.code}`;
+    // a blurred prize stays a still picture
+    return p.blurred ? blurredImage(p.src, watermark) : moving ? motionImage(p.src, watermark) : viewImage(p.src, { watermark });
   }
 }
 
@@ -673,7 +719,7 @@ export function crackTheCode(io: Server, { allow, clientIp, page }: Deps) {
     socket.on('msg', (m: CodeMsg) => {
       try {
         if (!m || typeof m !== 'object') return;
-        if (!allow(`cc|${socket.id}`, 40, 5_000) || (m.t === 'chat' && !allow(`ccchat|${socket.id}`, 8, 10_000))) return err('Slow down a little.');
+        if (!allow(`cc|${socket.id}`, 40, 5_000) || ((m.t === 'chat' || m.t === 'comment') && !allow(`ccchat|${socket.id}`, 8, 10_000))) return err('Slow down a little.');
         if (m.t === 'create' || m.t === 'solo' || m.t === 'join') {
           if (!allow(`ccnew|${ip}`, 20, 60_000)) return err('Too many tries. Wait a minute.');
           const device = typeof m.device === 'string' ? m.device.slice(0, 40) : null;
@@ -778,7 +824,7 @@ export function crackTheCode(io: Server, { allow, clientIp, page }: Deps) {
           return reply(200);
         }
         const id = key('u');
-        if (!(await acceptUpload(id, bytes))) return reply(415, "That file isn't a photo we can read.");
+        if (!(await acceptUpload(id, bytes, { motion: true }))) return reply(415, "That file isn't a photo we can read.");
         const small = await silhouetteSource(bytes);
         // the room may have moved on, or closed, while the photo was coming in
         if (!ready() || rooms.get(room.code) !== room || !room.member(me.id)) {

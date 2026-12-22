@@ -21,18 +21,28 @@ export const THUMB_W = 420;
 export type PhotoSource = { kind: 'fake'; tier: number; variant: number } | { kind: 'upload'; id: string };
 
 const uploads = new Map<string, Buffer>();
+/** The moving version of an animated GIF or WebP upload, as a small animated WebP. Its still first frame is in `uploads`. */
+const motions = new Map<string, Buffer>();
+const MOTION_SIDE = 480;
+const MOTION_FRAMES = 60;
+export const hasMotion = (src: PhotoSource) => src.kind === 'upload' && motions.has(src.id);
 /** Forget an uploaded photo (the host removed it, or the party is over). */
 export function dropUpload(id: string) {
   uploads.delete(id);
+  motions.delete(id);
   for (const k of [...cache.keys()]) if (k.includes(`|u:${id}|`)) forget(k);
 }
 /**
  * Take the host's upload and make it a 1200×900 picture: the whole photo, uncropped, over a blurred copy of itself.
  * Returns null if it isn't an image. EXIF (location, camera) is dropped.
  */
-export function acceptUpload(id: string, bytes: Buffer): Promise<Buffer | null> {
+export function acceptUpload(id: string, bytes: Buffer, opts: { motion?: boolean } = {}): Promise<Buffer | null> {
   // one photo at a time: a phone photo decodes to ~100 MB, so several at once would run the server out of memory
-  const job = uploadLine.then(() => makeUpload(id, bytes));
+  const job = uploadLine.then(async () => {
+    const still = await makeUpload(id, bytes);
+    if (still && opts.motion) await makeMotion(id, bytes);
+    return still;
+  });
   uploadLine = job.catch(() => null);
   return job;
 }
@@ -56,6 +66,36 @@ async function makeUpload(id: string, bytes: Buffer): Promise<Buffer | null> {
   } catch {
     return null;
   }
+}
+/**
+ * Keeps an animated upload moving: up to 60 frames, shrunk to fit 480 pixels, so it stays small in memory. If it can't be
+ * read as an animation the still picture is used on its own.
+ */
+async function makeMotion(id: string, bytes: Buffer) {
+  try {
+    const { pages = 1 } = await sharp(bytes).metadata();
+    if (pages < 2) return;
+    const out = await sharp(bytes, { animated: true, pages: Math.min(pages, MOTION_FRAMES), limitInputPixels: 24_000_000 })
+      .resize(MOTION_SIDE, MOTION_SIDE, { fit: 'inside', withoutEnlargement: true })
+      .webp({ quality: 68, effort: 2 })
+      .toBuffer();
+    if (uploads.has(id)) motions.set(id, out);
+  } catch {
+    /* too big or not a real animation: the still stands in */
+  }
+}
+/** An animated upload as one viewer may see it, with their name across every frame. */
+export function motionImage(src: PhotoSource, watermark: string | null): Promise<Buffer> {
+  const b = src.kind === 'upload' ? motions.get(src.id) : undefined;
+  if (!b) return Promise.reject(new Error('no animation'));
+  if (!watermark) return Promise.resolve(b);
+  return remember(`motion|${srcKey(src)}|${watermark}`, async () => {
+    const { width = MOTION_SIDE, pageHeight = MOTION_SIDE } = await sharp(b).metadata();
+    return sharp(b, { animated: true })
+      .composite([{ input: watermarkSvg(watermark, width, pageHeight, 0.4), tile: true, gravity: 'northwest' }])
+      .webp({ quality: 68, effort: 2 })
+      .toBuffer();
+  });
 }
 /** A small preview of an upload for the host's lobby. */
 export function uploadThumb(id: string) {
@@ -154,12 +194,12 @@ export function baseImage(src: PhotoSource): Promise<Buffer> {
 }
 
 /** Text tiled across the picture, burned into the pixels. */
-function watermarkSvg(text: string, w: number, h: number) {
+function watermarkSvg(text: string, w: number, h: number, scale = 1) {
   const t = esc(text.slice(0, 40));
   const rows: string[] = [];
-  for (let y = -h; y < h * 2; y += 150) for (let x = -w; x < w * 2; x += 420) rows.push(`<text x="${x}" y="${y}">${t}</text>`);
+  for (let y = -h; y < h * 2; y += 150 * scale) for (let x = -w; x < w * 2; x += 420 * scale) rows.push(`<text x="${x}" y="${y}">${t}</text>`);
   return Buffer.from(
-    `<svg width="${w}" height="${h}"><g transform="rotate(-24 ${w / 2} ${h / 2})" font-family="sans-serif" font-size="34" font-weight="bold" fill="#fff" stroke="#000" stroke-width="1" opacity="0.22">${rows.join('')}</g></svg>`,
+    `<svg width="${w}" height="${h}"><g transform="rotate(-24 ${w / 2} ${h / 2})" font-family="sans-serif" font-size="${34 * scale}" font-weight="bold" fill="#fff" stroke="#000" stroke-width="1" opacity="0.22">${rows.join('')}</g></svg>`,
   );
 }
 
@@ -186,6 +226,14 @@ export function viewImage(src: PhotoSource, opts: { pieces?: { of: number; shown
     if (opts.watermark) layers.push({ input: watermarkSvg(opts.watermark, W, H) });
     const base = await baseImage(src);
     return layers.length ? sharp(base).composite(layers).webp({ quality: 82 }).toBuffer() : base;
+  });
+}
+
+/** The whole photo, blurred enough that it stays a tease. For prizes whose owner only gives a blurred version. */
+export function blurredImage(src: PhotoSource, watermark: string | null) {
+  return remember(`blurred|${srcKey(src)}|${watermark ?? ''}`, async () => {
+    const base = sharp(await baseImage(src)).blur(16);
+    return (watermark ? base.composite([{ input: watermarkSvg(watermark, W, H) }]) : base).webp({ quality: 70 }).toBuffer();
   });
 }
 
