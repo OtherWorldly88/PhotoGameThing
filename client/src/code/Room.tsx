@@ -116,7 +116,6 @@ export function Room({ view }: { view: CodeView }) {
               <div className="cc-full-wrap">
                 <img className="cc-full" src={prize.full} alt={`Photo from ${prize.from}`} draggable={false} onContextMenu={(e) => e.preventDefault()} />
                 {/* an animation keeps its frames clean, so the viewer's name is one layer over the top */}
-                {prize.animated && !prize.mine && <span className="cc-mark" aria-hidden="true" style={{ backgroundImage: nameLayer(`${view.members.find((m) => m.id === view.you)?.name ?? ''} · ${view.code}`) }} />}
               </div>
               <p className="small muted">
                 {prize.mine
@@ -134,12 +133,6 @@ export function Room({ view }: { view: CodeView }) {
   );
 }
 
-/** The viewer's name, tiled at a slant, as a CSS background. */
-function nameLayer(text: string) {
-  const safe = text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="220" height="110"><text x="110" y="62" text-anchor="middle" transform="rotate(-24 110 55)" font-family="sans-serif" font-size="17" font-weight="bold" fill="#fff" stroke="#000" stroke-width="0.6" opacity="0.3">${safe}</text></svg>`;
-  return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
-}
 
 /** Only this player sees it: last round they had a letter right, and the room's guess went another way. */
 function Outvoted({ view }: { view: CodeView }) {

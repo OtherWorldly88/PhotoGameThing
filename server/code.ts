@@ -351,11 +351,12 @@ export class CodeRoom {
    */
   private warmPrize() {
     const src = (this.photo ?? this.prizes[this.prizes.length - 1])?.src;
-    if (!src || hasMotion(src)) return;
+    if (!src) return;
     const blurred = this.settings.reward === 'blurred';
+    const moving = hasMotion(src);
     const names = this.guessers().map((m) => `${m.name} · ${this.code}`);
     void (async () => {
-      for (const watermark of names) await (blurred ? blurredImage(src, watermark) : viewImage(src, { watermark })).catch(() => null);
+      for (const watermark of names) await (blurred ? blurredImage(src, watermark) : moving ? motionImage(src, watermark) : viewImage(src, { watermark })).catch(() => null);
     })();
   }
   private dropPrize(p: Prize) {
@@ -755,7 +756,7 @@ export class CodeRoom {
     if (!p.claimed.has(me.id)) return null;
     const watermark = `${me.name} · ${this.code}`;
     // a blurred prize stays a still picture
-    return p.blurred ? blurredImage(p.src, watermark) : moving ? motionImage(p.src) : viewImage(p.src, { watermark });
+    return p.blurred ? blurredImage(p.src, watermark) : moving ? motionImage(p.src, watermark) : viewImage(p.src, { watermark });
   }
 }
 
