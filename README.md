@@ -69,7 +69,7 @@ The screens are simpler and more animated:
 - A "what to do now" banner with one main button for each phase. The side panel shows only the current action and the chat. "My role", "My notes" and "Give a key" are buttons in the top bar.
 - An always-visible photo board under the house. Tap a thumbnail for the full photo. The host sees avatars on each photo someone has open (a red ring means zoomed in) and a "Looking now: names → room" line. Bots sometimes open photos so you can test this alone.
 - Animations: phase title cards, your character walking to your chosen door, the picked door glowing, keys flying to the door with a clink, the morning door shaking then opening or rattling shut, gags popping out, photos flying onto the board, and idle bobbing and chat bubbles in the living room.
-- 18 guest characters (the second sheet is `art-source/sheet_characters2.png`).
+- 55 guest characters, cut from `art-source/sheet_characters*.png` by `tools/slice_art.py`. Sheets 8 and 9 (otters, a kangaroo, three witches, a holiday goblin) were made with ComfyUI on the PC, using the older sheets as style references.
 
 ## Keys, pockets and downloads (2026-12-06)
 

@@ -188,6 +188,15 @@ export const AVATARS = [
   'pink_pig',
   'sunny_bunny',
   'latex_wolf',
+  'cozy_otter',
+  'sailor_otter',
+  'glam_otter',
+  'tux_otter',
+  'kangaroo',
+  'autumn_witch',
+  'moon_witch',
+  'swamp_witch',
+  'holiday_goblin',
 ] as const;
 export type Avatar = (typeof AVATARS)[number];
 

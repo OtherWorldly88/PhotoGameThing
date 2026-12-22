@@ -49,6 +49,15 @@ const HEAD: Record<Avatar, [number, number, number]> = {
   pink_pig: [0.224, 0.264, 0.552],
   sunny_bunny: [0.203, 0.069, 0.59],
   latex_wolf: [0.182, 0.145, 0.54],
+  cozy_otter: [0.2, 0.15, 0.5],
+  sailor_otter: [0.18, 0.15, 0.5],
+  glam_otter: [0.26, 0.03, 0.42],
+  tux_otter: [0.36, 0.05, 0.4],
+  kangaroo: [0.28, 0.11, 0.5],
+  autumn_witch: [0.22, 0.22, 0.5],
+  moon_witch: [0.2, 0.25, 0.5],
+  swamp_witch: [0.23, 0.2, 0.5],
+  holiday_goblin: [0.21, 0.145, 0.56],
 };
 const HEIGHT = 4 / 3; // every character picture is 3 wide by 4 high
 
