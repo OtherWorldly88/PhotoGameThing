@@ -125,3 +125,15 @@
 .cc-seen { display: flex; flex-direction: column; align-items: flex-start; overflow-wrap: anywhere; }
 .modal.cc-photo { width: min(960px, calc(100vw - 24px)); max-width: none; min-width: 0; box-sizing: border-box; padding-top: 46px; }
 @media (max-width: 520px) { .cc-bar .brand { font-size: 17px; } .cc-bar { gap: 6px; } }
+
+/* silhouettes */
+.cc-figure-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.cc-figure-row > div { flex: 1 1 240px; }
+.cc-figure { height: 150px; background: #fff; border: 2px solid var(--ink); border-radius: 10px; }
+.cc-figure path { fill: #000; }
+.cc-clue img { aspect-ratio: auto; max-height: 260px; object-fit: contain; background: #fff; }
+.cc-previews { flex: 1 1 100%; display: flex; gap: 12px; flex-wrap: wrap; }
+.cc-previews figure { margin: 0; }
+.cc-previews figcaption { font-size: 13px; margin-top: 2px; }
+.cc-previews img { display: block; width: 200px; height: 150px; object-fit: cover; }
+@media (max-width: 520px) { .cc-previews figure { flex: 1 1 0; } .cc-previews img { width: 100%; height: auto; aspect-ratio: 4 / 3; } }

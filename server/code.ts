@@ -19,6 +19,7 @@ import {
   type CodeView,
 } from '../shared/code.ts';
 import { acceptUpload, dropUpload, teaserImage, uploadThumb, viewImage, type PhotoSource } from './photos.ts';
+import { codeSilhouette, photoSilhouette, silhouetteSource } from './silhouette.ts';
 
 const MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
 const MAX_MEMBERS = 40;
@@ -45,6 +46,9 @@ interface Photo {
   src: PhotoSource;
   ownerId: string;
   from: string;
+  /** a small copy to make silhouettes from; practice photos have none */
+  small?: Buffer;
+  silhouettes?: Map<number, Promise<Buffer>>;
 }
 interface Prize extends Photo {
   winners: Set<string>;
@@ -59,7 +63,7 @@ export class CodeRoom {
   /** null only in solo play, where the computer holds the code */
   keeperId: string | null = null;
   phase: CodeView['phase'] = 'lobby';
-  settings: CodeSettings = { charts: ['body'], fourth: false, clues: 'exact', rounds: null, tease: true };
+  settings: CodeSettings = { charts: ['body'], fourth: false, clues: 'exact', rounds: null, tease: true, cover: 'blur', figure: false };
   rounds = 0;
   round = 1;
   secret = '';
@@ -67,6 +71,9 @@ export class CodeRoom {
   won: boolean | null = null;
   crackedBy: string | null = null;
   codeShown = false;
+  /** a fresh name for each game's body silhouette, so browsers never show an old one */
+  figureId = '';
+  private figureImage: Promise<Buffer> | null = null;
   photo: Photo | null = null;
   photoShown = false;
   prizes: Prize[] = [];
@@ -123,7 +130,7 @@ export class CodeRoom {
   }
 
   startSolo() {
-    this.settings = { charts: ['body'], fourth: false, clues: 'warm', rounds: null, tease: true };
+    this.settings = { charts: ['body'], fourth: false, clues: 'warm', rounds: null, tease: true, cover: 'blur', figure: false };
     this.dropPhoto();
     this.photo = { id: key('p'), src: { kind: 'fake', tier: randomInt(1, 7), variant: randomInt(0, 6) }, ownerId: '', from: 'the computer' };
     this.begin(this.slots.map(() => LETTERS[randomInt(LETTERS.length)]).join(''));
@@ -137,6 +144,8 @@ export class CodeRoom {
     this.crackedBy = null;
     this.codeShown = false;
     this.photoShown = false;
+    this.figureId = this.settings.figure && this.settings.charts.includes('body') ? key('p') : '';
+    this.figureImage = null;
     this.phase = 'play';
     this.say(`The code is set. ${this.rounds} round${this.rounds === 1 ? '' : 's'} to crack it.`);
   }
@@ -169,7 +178,7 @@ export class CodeRoom {
   /** The photo becomes a prize for everyone who was guessing. */
   private awardPhoto() {
     if (!this.photo) return;
-    this.prizes.push({ ...this.photo, winners: new Set(this.guessers().map((m) => m.id)), seenBy: new Set() });
+    this.prizes.push({ ...this.photo, small: undefined, silhouettes: undefined, winners: new Set(this.guessers().map((m) => m.id)), seenBy: new Set() });
     this.photo = null;
     this.photoShown = true;
     if (this.prizes.length > MAX_PRIZES) this.dropPrize(this.prizes[0]);
@@ -226,6 +235,8 @@ export class CodeRoom {
         if (s.rounds === null) next.rounds = null;
         else if (Number.isInteger(s.rounds)) next.rounds = Math.max(MIN_ROUNDS, Math.min(MAX_ROUNDS, s.rounds!));
         if (typeof s.tease === 'boolean') next.tease = s.tease;
+        if (s.cover === 'blur' || s.cover === 'silhouette') next.cover = s.cover;
+        if (typeof s.figure === 'boolean') next.figure = s.figure;
         this.settings = next;
         return null;
       }
@@ -359,7 +370,8 @@ export class CodeRoom {
       guesses: this.guesses,
       chat: this.chat,
       hasPhoto: !!this.photo,
-      teaser: this.photo && this.phase !== 'lobby' ? img('t', this.photo.id, `?l=${this.teaseLevel()}`) : null,
+      teaser: this.photo && (keeper || this.phase !== 'lobby') ? img('t', this.photo.id, `?l=${this.teaseLevel()}${this.settings.cover}`) : null,
+      figure: this.figureId && this.phase !== 'lobby' ? img('f', this.figureId) : null,
       myPhoto: keeper ? (this.photo ? img('m', this.photo.id) : null) : undefined,
       uploadUrl: keeper ? `/upload/crack/${this.code}/${me.imgKey}` : undefined,
       secret: this.phase !== 'lobby' && (keeper || this.codeShown) ? this.secret : null,
@@ -382,18 +394,33 @@ export class CodeRoom {
 
   /** 0 (all blur) to 3, by the share of letters anyone has found. Never clear, however far they get. */
   teaseLevel() {
-    if (!this.settings.tease || !this.secret) return 0;
+    if (!this.settings.tease || !this.secret || this.phase === 'lobby') return 0;
     const n = this.slots.length;
     let found = 0;
     for (let i = 0; i < n; i++) if (this.guesses.some((g) => g.marks?.[i] === 'hit')) found++;
     return Math.min(3, Math.floor((found / n) * 4));
   }
 
+  private cover(photo: Photo): Promise<Buffer> {
+    const level = this.teaseLevel();
+    if (this.settings.cover !== 'silhouette' || !photo.small) return teaserImage(photo.src, 0.5, level);
+    photo.silhouettes ??= new Map();
+    let made = photo.silhouettes.get(level);
+    if (!made) photo.silhouettes.set(level, (made = photoSilhouette(photo.small, level)));
+    return made;
+  }
+
   image(imgKey: string, kind: string, id: string, small: boolean): { body: Promise<Buffer>; seen: boolean } | null {
     const me = this.members.find((m) => m.imgKey === imgKey);
     if (!me) return null;
+    if (kind === 'f') {
+      if (!this.figureId || id !== this.figureId || this.phase === 'lobby') return null;
+      // Body is always the first chart in a code
+      this.figureImage ??= codeSilhouette(this.secret.slice(0, this.settings.fourth ? 4 : 3));
+      return { body: this.figureImage, seen: false };
+    }
     if (this.photo?.id === id) {
-      if (kind === 't' && this.phase !== 'lobby') return { body: teaserImage(this.photo.src, 0.5, this.teaseLevel()), seen: false };
+      if (kind === 't' && (this.phase !== 'lobby' || this.photo.ownerId === me.id)) return { body: this.cover(this.photo), seen: false };
       if (kind === 'm' && this.photo.ownerId === me.id && this.photo.src.kind === 'upload') {
         const body = uploadThumb(this.photo.src.id);
         return body ? { body, seen: false } : null;
@@ -545,21 +572,23 @@ export function crackTheCode(io: Server, { allow, clientIp }: Deps) {
           chunks.push(c as Buffer);
         }
         const id = key('u');
-        if (!(await acceptUpload(id, Buffer.concat(chunks)))) return reply(415, "That file isn't a photo we can read.");
+        const bytes = Buffer.concat(chunks);
+        if (!(await acceptUpload(id, bytes))) return reply(415, "That file isn't a photo we can read.");
+        const small = await silhouetteSource(bytes);
         // the room may have moved on, or closed, while the photo was coming in
         if (!ready() || rooms.get(room.code) !== room || !room.member(me.id)) {
           dropUpload(id);
           return reply(409, 'Too late, the game moved on.');
         }
         room.dropPhoto();
-        room.photo = { id: key('p'), src: { kind: 'upload', id }, ownerId: me.id, from: me.name };
+        room.photo = { id: key('p'), src: { kind: 'upload', id }, ownerId: me.id, from: me.name, small };
         return reply(200);
       } finally {
         room.uploading = false;
         send(room);
       }
     }
-    const im = url.pathname.match(/^\/img\/crack\/([A-Z]{4})\/(k[a-f0-9]+)\/([ptm])\/(p[a-f0-9]+)\.webp$/);
+    const im = url.pathname.match(/^\/img\/crack\/([A-Z]{4})\/(k[a-f0-9]+)\/([ptmf])\/(p[a-f0-9]+)\.webp$/);
     if (!im) return false;
     if (!allow(`img|${clientIp(req.headers, req.socket.remoteAddress)}`, 120, 10_000)) {
       res.writeHead(429).end();

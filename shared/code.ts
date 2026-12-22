@@ -152,8 +152,12 @@ export interface CodeSettings {
   clues: Clues;
   /** null = suggested for the number of players when the game starts */
   rounds: number | null;
-  /** The blurred prize clears a little as letters are found. */
+  /** The hidden prize shows a little more as letters are found. */
   tease: boolean;
+  /** How the prize photo looks while it is locked. */
+  cover: 'blur' | 'silhouette';
+  /** Show the room a silhouette drawn from the Body code, as a clue. */
+  figure: boolean;
 }
 export const MIN_ROUNDS = 1;
 export const MAX_ROUNDS = 25;
@@ -233,8 +237,10 @@ export interface CodeView {
   guesses: CodeGuess[];
   chat: { id: number; name: string; text: string; by: string | null }[];
   hasPhoto: boolean;
-  /** The blurred prize while the code is still locked. */
+  /** The hidden prize while the code is still locked. The code holder also sees it while setting up. */
   teaser: string | null;
+  /** The silhouette drawn from the Body code, if it is part of the game. */
+  figure: string | null;
   /** The keeper's own preview of the photo, and where to upload it. */
   myPhoto?: string | null;
   uploadUrl?: string;

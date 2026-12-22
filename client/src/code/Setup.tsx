@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { CHARTS, CHART_IDS, LETTERS, MAX_ROUNDS, MIN_ROUNDS, slotsOf, type CodeSettings, type CodeView } from '../../../shared/code.ts';
 import { Panel } from '../ui.tsx';
 import { send } from './net.ts';
+import { Figure } from './Figure.tsx';
 import { Picker, pick, type Draft } from './Picker.tsx';
 
 /** The code holder's side of the lobby: which charts, the code itself, the photo, and how hard it is. */
@@ -46,6 +47,18 @@ export function Setup({ view }: { view: CodeView }) {
             Clear
           </button>
         </div>
+        {s.charts.includes('body') && (
+          <div className="cc-figure-row">
+            <Figure letters={draft.slice(0, s.fourth ? 4 : 3)} />
+            <div>
+              <label className="check">
+                <input type="checkbox" checked={s.figure} onChange={(e) => set({ figure: e.target.checked })} />
+                Show this silhouette to the room as a clue
+              </label>
+              <p className="small muted">Drawn from your Body letters. They see the shape from the first round, but not the letters.</p>
+            </div>
+          </div>
+        )}
         <p className="small muted">Nobody sees your code until they crack it or you show it.</p>
       </Panel>
       <PhotoStep view={view} />
@@ -109,12 +122,31 @@ function PhotoStep({ view }: { view: CodeView }) {
     <Panel title="2. Add a photo prize (optional)">
       {view.myPhoto ? (
         <div className="cc-mine">
-          <img src={view.myPhoto} alt="Your prize photo" />
+          <div className="cc-previews">
+            <figure>
+              <img src={view.myPhoto} alt="Your prize photo" />
+              <figcaption>Your photo</figcaption>
+            </figure>
+            {view.teaser && (
+              <figure>
+                <img src={view.teaser} alt="What the room sees at the start" />
+                <figcaption>What the room sees at first</figcaption>
+              </figure>
+            )}
+          </div>
           <div>
-            <p>If the room cracks your code, everyone guessing gets this photo. Until then they only see a blur.</p>
+            <p>If the room cracks your code, everyone guessing gets this photo. Until then they see:</p>
+            <div className="row wrap" role="radiogroup" aria-label="How the photo looks until it is won">
+              {(['blur', 'silhouette'] as const).map((c) => (
+                <button key={c} role="radio" aria-checked={view.settings.cover === c} className={`btn small ${view.settings.cover === c ? 'on' : ''}`} onClick={() => send({ t: 'setup', settings: { cover: c } })}>
+                  {c === 'blur' ? 'A blur' : 'A black and white silhouette'}
+                </button>
+              ))}
+            </div>
+            {view.settings.cover === 'silhouette' && <p className="small muted">Works best on a plain background. Check the preview, because an outline can show more than a blur does.</p>}
             <label className="check">
               <input type="checkbox" checked={view.settings.tease} onChange={(e) => send({ t: 'setup', settings: { tease: e.target.checked } })} />
-              Ease the blur a little as they find letters
+              Show a little more as they find letters
             </label>
             <button className="btn small" onClick={() => send({ t: 'removePhoto' })}>
               Remove photo

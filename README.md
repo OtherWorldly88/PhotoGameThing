@@ -301,6 +301,7 @@ A code-guessing game for the same rooms, at `/code.html` (http://localhost:5173/
 - Everyone else guesses at the same time. Once every guess is in, the clues show for all of them. One fully right guess wins for the whole room.
 - Clues: "Right letters only", or "Row and column hints too", which also marks a letter in the right row or column of its chart. Squares the clues rule out are crossed off.
 - The suggested number of rounds follows the number of players (`suggestRounds` in `shared/code.ts`). The code holder can change it, or add a round during the game.
-- Optional photo prize: blurred until the code is cracked, then given to everyone who was guessing, with their name across their copy. The owner sees who opened it and can take it back. Photos live in memory only.
+- Silhouettes: the locked photo can show as a black and white silhouette instead of a blur (`server/silhouette.ts`), and the code holder can show the room a figure drawn from the Body letters as a clue (`shared/figure.ts`).
+- Optional photo prize: hidden until the code is cracked, then given to everyone who was guessing, with their name across their copy. The owner sees who opened it and can take it back. Photos live in memory only.
 - After a game the same player goes again or hands the code to someone else. "Practise alone" plays against a random code with a placeholder photo.
 - Files: `shared/code.ts` (charts, clues, message shapes), `server/code.ts` (rooms), `client/src/code/` (screens). It has its own Socket.IO namespace, `/crack`, and shares only the photo code with the house party.
