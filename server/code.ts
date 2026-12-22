@@ -1,6 +1,7 @@
 // Crack the Code: one player sets a code from the anatomy charts, the rest of the room guesses it together.
 // The code and the clear photo stay on the server until the room has earned them.
 import { randomBytes, randomInt } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Server, Socket } from 'socket.io';
 import { AVATARS, type Avatar } from '../shared/types.ts';
@@ -592,11 +593,19 @@ export class CodeRoom {
 
 interface Deps {
   allow: (key: string, max: number, ms: number) => boolean;
+  /** the built page, to tell open tabs which version is current */
+  page: string;
   clientIp: (headers: Record<string, string | string[] | undefined>, fallback: string | undefined) => string | null;
 }
 
 /** Wires the game to its own Socket.IO namespace. Returns the handler for its photo requests (true = handled). */
-export function crackTheCode(io: Server, { allow, clientIp }: Deps) {
+export function crackTheCode(io: Server, { allow, clientIp, page }: Deps) {
+  let version: string | null = null;
+  try {
+    version = readFileSync(page, 'utf8').match(/\/assets\/code-[\w-]+\.js/)?.[0] ?? null;
+  } catch {
+    /* not built: in development Vite reloads pages by itself */
+  }
   const nsp = io.of('/crack');
   const rooms = new Map<string, CodeRoom>();
   const seats = new Map<string, { room: CodeRoom; memberId: string }>();
@@ -643,6 +652,7 @@ export function crackTheCode(io: Server, { allow, clientIp }: Deps) {
   nsp.on('connection', (socket: Socket) => {
     const ip = clientIp(socket.handshake.headers, socket.handshake.address);
     const err = (text: string) => socket.emit('err', text);
+    if (version) socket.emit('version', version);
     const sit = (room: CodeRoom, m: Member) => {
       const old = seats.get(socket.id);
       seats.set(socket.id, { room, memberId: m.id });

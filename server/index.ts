@@ -104,7 +104,9 @@ const http = createServer(async (req, res) => {
     const s = await stat(file).catch(() => null);
     if (!s || s.isDirectory()) file = join(DIST, 'index.html');
     const body = await readFile(file);
-    res.writeHead(200, { 'Content-Type': MIME[extname(file)] ?? 'application/octet-stream' });
+    // pages are checked for updates on every visit; built files have a new name whenever they change, so they can be kept
+    const keep = /[/\\]assets[/\\]/.test(file) ? 'public, max-age=31536000, immutable' : 'no-cache';
+    res.writeHead(200, { 'Content-Type': MIME[extname(file)] ?? 'application/octet-stream', 'Cache-Control': keep });
     res.end(body);
   } catch {
     res.writeHead(404, { 'Content-Type': 'text/plain' });
@@ -131,7 +133,7 @@ function allow(key: string, max: number, ms: number) {
 }
 
 // Crack the Code runs beside the house party on the same server, in its own Socket.IO namespace
-const crackHttp = crackTheCode(io, { allow, clientIp });
+const crackHttp = crackTheCode(io, { allow, clientIp, page: join(DIST, 'code.html') });
 
 /** Forget a party only once nobody at all has been connected to it for 45 minutes. A finished party stays open like any other. */
 setInterval(() => {
