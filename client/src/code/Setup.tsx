@@ -167,7 +167,20 @@ export function Setup({ view }: { view: CodeView }) {
         </div>
         {s.mystery && <AllowWord view={view} />}
         <label className="field inline">
-          Music while they guess
+          Time to vote each round
+          <select value={s.timer} onChange={(e) => set({ timer: Number(e.target.value) })}>
+            {TIMERS.map((t) => (
+              <option key={t} value={t}>
+                {t === 0 ? 'No timer' : t < 60 || t % 60 ? `${t} seconds` : `${t / 60} minute${t === 60 ? '' : 's'}`}
+              </option>
+            ))}
+          </select>
+        </label>
+      </Panel>
+      <Panel title={s.mystery ? '4. Music' : '5. Music'}>
+        <p className="small muted">Plays for everyone while they guess. Press Listen to hear it first.</p>
+        <label className="field inline">
+          Song
           <select value={s.music} onChange={(e) => { set({ music: e.target.value as Track }); if (hearing) auditionMusic(true, e.target.value as Track); }}>
             {TRACKS.map((t) => (
               <option key={t} value={t}>
@@ -178,16 +191,6 @@ export function Setup({ view }: { view: CodeView }) {
           <button type="button" className="btn small" aria-pressed={hearing} onClick={() => setHearing(!hearing)}>
             {hearing ? 'Stop' : 'Listen'}
           </button>
-        </label>
-        <label className="field inline">
-          Time to vote each round
-          <select value={s.timer} onChange={(e) => set({ timer: Number(e.target.value) })}>
-            {TIMERS.map((t) => (
-              <option key={t} value={t}>
-                {t === 0 ? 'No timer' : t < 60 || t % 60 ? `${t} seconds` : `${t / 60} minute${t === 60 ? '' : 's'}`}
-              </option>
-            ))}
-          </select>
         </label>
       </Panel>
       <div className="cc-go">
