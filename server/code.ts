@@ -57,8 +57,6 @@ interface Photo {
   /** a small copy to make silhouettes from; practice photos have none */
   small?: Buffer;
   silhouettes?: Map<number, Promise<Buffer>>;
-  /** the silhouette the owner drew, with a name that changes on every save */
-  drawn?: { id: string; image: Buffer };
 }
 interface Prize extends Photo {
   winners: Set<string>;
@@ -91,6 +89,8 @@ export class CodeRoom {
   figureId = '';
   private figureImage: Promise<Buffer> | null = null;
   photo: Photo | null = null;
+  /** A silhouette the owner drew over their photo, shown to the room as a clue. The id changes on every save. */
+  drawnClue: { id: string; image: Buffer; ownerId: string } | null = null;
   photoShown = false;
   prizes: Prize[] = [];
   chat: CodeView['chat'] = [];
@@ -248,7 +248,7 @@ export class CodeRoom {
   /** The photo becomes a prize for everyone who was guessing. */
   private awardPhoto() {
     if (!this.photo) return;
-    this.prizes.push({ ...this.photo, small: undefined, silhouettes: undefined, drawn: undefined, winners: new Set(this.guessers().map((m) => m.id)), seenBy: new Set() });
+    this.prizes.push({ ...this.photo, small: undefined, silhouettes: undefined, winners: new Set(this.guessers().map((m) => m.id)), seenBy: new Set() });
     this.photo = null;
     this.photoShown = true;
     if (this.prizes.length > MAX_PRIZES) this.dropPrize(this.prizes[0]);
@@ -260,9 +260,11 @@ export class CodeRoom {
   dropPhoto() {
     if (this.photo?.src.kind === 'upload') dropUpload(this.photo.src.id);
     this.photo = null;
+    this.drawnClue = null;
   }
   private setKeeper(m: Member) {
     if (this.photo && this.photo.ownerId !== m.id) this.dropPhoto(); // never leave someone's photo in another person's hands
+    if (!this.photo) this.drawnClue = null; // it belonged to a photo that has been won
     this.keeperId = m.id;
     this.phase = 'lobby';
     this.settings = { ...this.settings, fourth: true }; // every new code starts with the 4th letter on
@@ -278,6 +280,7 @@ export class CodeRoom {
     // their photos leave with them
     for (const p of this.prizes.filter((x) => x.ownerId === m.id)) this.dropPrize(p);
     if (this.photo?.ownerId === m.id) this.dropPhoto();
+    if (this.drawnClue?.ownerId === m.id) this.drawnClue = null;
     if (this.ownerId === m.id) this.ownerId = (this.members.find((x) => x.connected) ?? this.members[0])?.id ?? '';
     this.checkRound();
   }
@@ -388,12 +391,13 @@ export class CodeRoom {
       case 'dropDrawing':
         if (!keeper) return needKeeper;
         if (this.phase !== 'lobby') return 'The game has started.';
-        if (this.photo) this.photo.drawn = undefined;
+        this.drawnClue = null;
         return null;
       case 'pull': {
         const p = this.prizes.find((x) => x.id === m.id);
         if (!p || p.ownerId !== me.id) return 'You can only take back your own photo.';
         this.dropPrize(p);
+        if (!this.photo && this.drawnClue?.ownerId === me.id) this.drawnClue = null;
         this.say(`${me.name} took a photo back.`);
         return null;
       }
@@ -466,11 +470,10 @@ export class CodeRoom {
       myVote: this.ballots.get(me.id)?.letters ?? null,
       chat: this.chat,
       hasPhoto: !!this.photo,
-      teaser: this.photo && (keeper || this.phase !== 'lobby') ? img('t', this.photo.id, `?l=${this.teaseLevel()}${this.settings.cover}${this.photo.drawn?.id ?? ''}`) : null,
-      teaserFixed: this.settings.cover === 'silhouette' && !!this.photo?.drawn,
+      teaser: this.photo && (keeper || this.phase !== 'lobby') ? img('t', this.photo.id, `?l=${this.teaseLevel()}${this.settings.cover}`) : null,
+      drawnClue: this.drawnClue && (keeper || this.phase !== 'lobby') ? img('c', this.drawnClue.id) : null,
       figure: this.figureId && this.phase !== 'lobby' ? img('f', this.figureId) : null,
       drawOn: keeper && this.phase === 'lobby' && this.photo?.small ? img('o', this.photo.id) : null,
-      drawn: keeper && !!this.photo?.drawn,
       myPhoto: keeper ? (this.photo ? img('m', this.photo.id) : null) : undefined,
       uploadUrl: keeper ? `/upload/crack/${this.code}/${me.imgKey}` : undefined,
       secret: this.phase !== 'lobby' && (keeper || this.codeShown) ? this.secret : null,
@@ -501,7 +504,6 @@ export class CodeRoom {
 
   private cover(photo: Photo): Promise<Buffer> {
     const level = this.teaseLevel();
-    if (this.settings.cover === 'silhouette' && photo.drawn) return Promise.resolve(photo.drawn.image);
     if (this.settings.cover !== 'silhouette' || !photo.small) return teaserImage(photo.src, 0.5, level);
     photo.silhouettes ??= new Map();
     let made = photo.silhouettes.get(level);
@@ -517,6 +519,11 @@ export class CodeRoom {
       // Body is always the first chart in a code
       this.figureImage ??= codeSilhouette(this.secret.slice(0, this.settings.fourth ? 4 : 3));
       return { body: this.figureImage, seen: false };
+    }
+    if (kind === 'c') {
+      const clue = this.drawnClue;
+      if (!clue || clue.id !== id || (this.phase === 'lobby' && clue.ownerId !== me.id)) return null;
+      return { body: Promise.resolve(clue.image), seen: false };
     }
     if (this.photo?.id === id) {
       if (kind === 't' && (this.phase !== 'lobby' || this.photo.ownerId === me.id)) return { body: this.cover(this.photo), seen: false };
@@ -680,8 +687,7 @@ export function crackTheCode(io: Server, { allow, clientIp }: Deps) {
           const image = await drawnSilhouette(bytes);
           if (!image) return reply(415, 'Paint over some of the photo first.');
           if (!photo || room.photo !== photo || !ready()) return reply(409, 'Too late, the game moved on.');
-          photo.drawn = { id: key('d'), image };
-          room.settings = { ...room.settings, cover: 'silhouette' };
+          room.drawnClue = { id: key('p'), image, ownerId: me.id };
           return reply(200);
         }
         const id = key('u');
@@ -700,7 +706,7 @@ export function crackTheCode(io: Server, { allow, clientIp }: Deps) {
         send(room);
       }
     }
-    const im = url.pathname.match(/^\/img\/crack\/([A-Z]{4})\/(k[a-f0-9]+)\/([ptmfo])\/(p[a-f0-9]+)\.webp$/);
+    const im = url.pathname.match(/^\/img\/crack\/([A-Z]{4})\/(k[a-f0-9]+)\/([ptmfoc])\/(p[a-f0-9]+)\.webp$/);
     if (!im) return false;
     if (!allow(`img|${clientIp(req.headers, req.socket.remoteAddress)}`, 120, 10_000)) {
       res.writeHead(429).end();

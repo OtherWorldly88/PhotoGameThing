@@ -28,7 +28,7 @@ function paint(g: CanvasRenderingContext2D, s: Stroke) {
   g.stroke();
 }
 
-/** Paint a silhouette over your own photo. Only the painted shape is sent, never a new copy of the photo. */
+/** Paint a silhouette clue over your own photo. Only the painted shape is sent, never a new copy of the photo. */
 export function DrawShape({ photo, saveTo, onClose }: { photo: string; saveTo: string; onClose: () => void }) {
   const [tool, setTool] = useState<Tool>('outline');
   const [size, setSize] = useState(0.06);
@@ -89,7 +89,7 @@ export function DrawShape({ photo, saveTo, onClose }: { photo: string; saveTo: s
 
   return (
     <Modal onClose={onClose} className="cc-draw">
-      <h2>Draw your silhouette</h2>
+      <h2>Draw your clue</h2>
       <p className="small">Draw a line around the shape and let go to fill it in. Add more shapes, then tidy up with Paint and Erase.</p>
       <div className="row wrap">
         {TOOLS.map(([t, label]) => (
@@ -121,7 +121,7 @@ export function DrawShape({ photo, saveTo, onClose }: { photo: string; saveTo: s
       {error && <p className="bad">{error}</p>}
       <div className="row wrap">
         <button className="btn primary" disabled={!strokes.length || busy} onClick={save}>
-          {busy ? 'Saving…' : 'Use this silhouette'}
+          {busy ? 'Saving…' : 'Use this as the clue'}
         </button>
         <button className="btn" disabled={!strokes.length} onClick={() => setStrokes(strokes.slice(0, -1))}>
           Undo

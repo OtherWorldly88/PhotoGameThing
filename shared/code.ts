@@ -246,15 +246,14 @@ export interface CodeView {
   hasPhoto: boolean;
   /** The hidden prize while the code is still locked. The code holder also sees it while setting up. */
   teaser: string | null;
-  /** True when the owner drew the silhouette, which stays the same all game. */
-  teaserFixed: boolean;
+  /** The silhouette the photo's owner drew as a clue. The code holder also sees it while setting up. */
+  drawnClue: string | null;
   /** The silhouette drawn from the Body code, if it is part of the game. */
   figure: string | null;
   /** The keeper's own preview of the photo, and where to upload it. */
   myPhoto?: string | null;
-  /** The code holder's photo at drawing size, and whether they have drawn a silhouette for it. */
+  /** The code holder's photo at drawing size. */
   drawOn: string | null;
-  drawn: boolean;
   uploadUrl?: string;
   /** The keeper sees the code; everyone does once it is cracked or the keeper shows it. */
   secret: string | null;

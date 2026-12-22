@@ -178,30 +178,31 @@ function PhotoStep({ view }: { view: CodeView }) {
                 </button>
               ))}
             </div>
-            {view.settings.cover === 'silhouette' && (
-              <>
-                <p className="small muted">
-                  {view.drawn ? 'The room sees the shape you drew.' : 'The automatic shape works best on a plain background. If it looks wrong, draw your own.'}
-                </p>
-                <div className="row wrap">
-                  <button className="btn small" onClick={() => setDrawing(true)}>
-                    {view.drawn ? 'Draw it again' : 'Draw my own silhouette'}
-                  </button>
-                  {view.drawn && (
-                    <button className="btn small ghost" onClick={() => send({ t: 'dropDrawing' })}>
-                      Use the automatic one
-                    </button>
-                  )}
-                </div>
-              </>
-            )}
-            {!(view.drawn && view.settings.cover === 'silhouette') && <label className="check">
+            {view.settings.cover === 'silhouette' && <p className="small muted">Works best on a plain background. An outline can show more than a blur does.</p>}
+            <label className="check">
               <input type="checkbox" checked={view.settings.tease} onChange={(e) => send({ t: 'setup', settings: { tease: e.target.checked } })} />
               Show a little more as they find letters
-            </label>}
+            </label>
             <button className="btn small" onClick={() => send({ t: 'removePhoto' })}>
               Remove photo
             </button>
+          </div>
+          <div className="cc-clue-step">
+            <b>Your drawn clue (optional)</b>
+            {view.drawnClue && <img src={view.drawnClue} alt="The clue you drew" />}
+            <p className="small muted">
+              {view.drawnClue ? 'The room sees this shape from the first round.' : 'Trace the shape in your photo. The room sees it in black as a clue from the first round, and the photo itself stays hidden.'}
+            </p>
+            <div className="row wrap">
+              <button className="btn small" onClick={() => setDrawing(true)}>
+                {view.drawnClue ? 'Draw it again' : 'Draw a silhouette clue'}
+              </button>
+              {view.drawnClue && (
+                <button className="btn small ghost" onClick={() => send({ t: 'dropDrawing' })}>
+                  Remove the clue
+                </button>
+              )}
+            </div>
           </div>
         </div>
       ) : (

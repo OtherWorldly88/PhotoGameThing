@@ -40,14 +40,7 @@ export function Room({ view }: { view: CodeView }) {
           {view.phase === 'lobby' ? view.isKeeper ? <Setup view={view} /> : <Waiting view={view} /> : <Play view={view} />}
         </div>
         <aside className="cc-side">
-          {view.figure && (
-            <Panel title={view.phase === 'over' ? 'The silhouette' : 'Your clue'}>
-              <figure className="cc-teaser cc-clue">
-                <img src={view.figure} alt="A black silhouette of a standing figure" draggable={false} />
-                <figcaption>Drawn from the Body letters of the code. A taller code makes a taller figure.</figcaption>
-              </figure>
-            </Panel>
-          )}
+          <Clues view={view} />
           <Prizes view={view} onOpen={setOpen} />
           {!view.solo && <People view={view} />}
           {!view.solo && <Talk view={view} />}
@@ -299,6 +292,27 @@ function Ending({ view }: { view: CodeView }) {
   );
 }
 
+/** Everything the code holder chose to give away: the shape they drew, and the figure from their Body letters. */
+function Clues({ view }: { view: CodeView }) {
+  if (view.phase === 'lobby' || (!view.drawnClue && !view.figure)) return null;
+  return (
+    <Panel title={view.drawnClue && view.figure ? 'Clues' : 'Clue'}>
+      {view.drawnClue && (
+        <figure className="cc-teaser cc-clue">
+          <img src={view.drawnClue} alt="A black silhouette drawn by the code holder" draggable={false} />
+          <figcaption>Drawn by hand from the prize photo.</figcaption>
+        </figure>
+      )}
+      {view.figure && (
+        <figure className="cc-teaser cc-clue">
+          <img src={view.figure} alt="A black silhouette of a standing figure" draggable={false} />
+          <figcaption>Drawn from the Body letters of the code. A taller code makes a taller figure.</figcaption>
+        </figure>
+      )}
+    </Panel>
+  );
+}
+
 function Prizes({ view, onOpen }: { view: CodeView; onOpen: (id: string) => void }) {
   // while setting up, the code holder's preview sits next to the photo instead
   const teaser = view.phase === 'lobby' ? null : view.teaser;
@@ -308,7 +322,7 @@ function Prizes({ view, onOpen }: { view: CodeView; onOpen: (id: string) => void
       {teaser && (
         <figure className="cc-teaser">
           <img src={teaser} alt="The prize photo, hidden" draggable={false} onContextMenu={(e) => e.preventDefault()} />
-          <figcaption>{view.settings.tease && !view.teaserFixed ? 'Crack the code to win it. It shows a little more as you find letters.' : 'Crack the code to win it.'}</figcaption>
+          <figcaption>{view.settings.tease ? 'Crack the code to win it. It shows a little more as you find letters.' : 'Crack the code to win it.'}</figcaption>
         </figure>
       )}
       {teaser && view.prizes.length > 0 && <b>Photos</b>}
