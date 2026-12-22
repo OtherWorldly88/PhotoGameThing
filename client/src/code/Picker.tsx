@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { CHARTS, LETTERS, colOf, describe, gridOf, rowOf, type Mark, type Slot } from '../../../shared/code.ts';
+import { SquarePicture } from './Figure.tsx';
 
 export type Draft = (string | null)[];
 export const pick = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
@@ -35,7 +36,7 @@ export function byChart(slots: Slot[]) {
   return groups;
 }
 
-export function CodeRow({ slots, letters, marks }: { slots: Slot[]; letters: string; marks?: Mark[] | null }) {
+export function CodeRow({ slots, letters, marks, votes }: { slots: Slot[]; letters: string | (string | null)[]; marks?: Mark[] | null; votes?: number[] }) {
   const groups = byChart(slots);
   return (
     <span className="cc-row">
@@ -44,7 +45,10 @@ export function CodeRow({ slots, letters, marks }: { slots: Slot[]; letters: str
           {groups.length > 1 && <small>{g.name}</small>}
           <span className="cc-tiles">
             {g.items.map(({ slot, i }) => (
-              <Tile key={i} slot={slot} letter={letters[i] ?? null} mark={marks?.[i]} i={i} />
+              <span key={i} className="cc-voted">
+                <Tile slot={slot} letter={letters[i] ?? null} mark={marks?.[i]} i={i} />
+                {votes && <small>{votes[i] ? `${votes[i]} vote${votes[i] === 1 ? '' : 's'}` : 'random'}</small>}
+              </span>
             ))}
           </span>
         </span>
@@ -55,7 +59,7 @@ export function CodeRow({ slots, letters, marks }: { slots: Slot[]; letters: str
 
 /**
  * Pick a code: the letters along the top, and the 5×5 chart for the one you're on. Tapping a square fills the letter and
- * moves on. Typing works too. `possible` crosses out squares the clues rule out; `taken` names who is already trying one.
+ * moves on. Typing works too. `possible` crosses out squares the clues rule out; `votes` names who is voting for one.
  */
 export function Picker({
   slots,
@@ -63,14 +67,14 @@ export function Picker({
   onChange,
   onEnter,
   possible,
-  taken,
+  votes,
 }: {
   slots: Slot[];
   draft: Draft;
   onChange: (d: Draft) => void;
   onEnter?: () => void;
   possible?: string[][];
-  taken?: (slot: number, letter: string) => string[];
+  votes?: (slot: number, letter: string) => string[];
 }) {
   const [at, setAt] = useState(() => Math.max(0, draft.findIndex((l) => !l)));
   const active = Math.min(at, slots.length - 1);
@@ -148,17 +152,25 @@ export function Picker({
             </span>,
             ...[...LETTERS].slice(y * 5, y * 5 + 5).map((l) => {
               const out = possible && !possible[active].includes(l);
-              const who = taken?.(active, l) ?? [];
+              const who = votes?.(active, l) ?? [];
               return (
                 <button
                   key={l}
                   type="button"
-                  className={`cc-cell ${draft[active] === l ? 'on' : ''} ${out ? 'out' : ''}`}
+                  className={`cc-cell ${slot.chart === 'body' ? 'pic' : ''} ${draft[active] === l ? 'on' : ''} ${out ? 'out' : ''}`}
                   onClick={() => put(l)}
-                  aria-label={`${l}: ${grid.rows[rowOf(l)][0]}, ${grid.cols[colOf(l)][0]}${out ? ', ruled out' : ''}${who.length ? `, ${who.join(' and ')} is trying it` : ''}`}
+                  title={who.length ? `Votes: ${who.join(', ')}` : undefined}
+                  aria-label={`${l}: ${grid.rows[rowOf(l)][0]}, ${grid.cols[colOf(l)][0]}${out ? ', ruled out' : ''}${who.length ? `, votes: ${who.join(', ')}` : ''}`}
                 >
-                  {l}
-                  {who.length > 0 && <small>{who.length > 1 ? `${who.length} trying` : who[0]}</small>}
+                  {slot.chart === 'body' ? (
+                    <>
+                      <span className="cc-corner">{l}</span>
+                      <SquarePicture grid={slot.n} letter={l} />
+                    </>
+                  ) : (
+                    l
+                  )}
+                  {who.length > 0 && <small>{who.length > 1 ? `${who.length} votes` : who[0]}</small>}
                 </button>
               );
             }),

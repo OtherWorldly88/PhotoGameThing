@@ -297,11 +297,11 @@ gives each a lockpick; one more wrong show-out than there are Lockpickers and th
 ## Crack the Code (2026-12-22)
 
 A code-guessing game for the same rooms, at `/code.html` (http://localhost:5173/code.html in development).
-- One player picks a secret code from the anatomy charts: Body, Breast, Vulva and Penis, 3 letters each or 4 with the optional one. Each letter is a square of a 5×5 chart, described in words.
-- Everyone else guesses at the same time. Once every guess is in, the clues show for all of them. One fully right guess wins for the whole room.
-- Clues: "Right letters only", or "Row and column hints too", which also marks a letter in the right row or column of its chart. Squares the clues rule out are crossed off.
-- The suggested number of rounds follows the number of players (`suggestRounds` in `shared/code.ts`). The code holder can change it, or add a round during the game.
-- Silhouettes: the locked photo can show as a black and white silhouette instead of a blur (`server/silhouette.ts`), and the code holder can show the room a figure drawn from the Body letters as a clue (`shared/figure.ts`).
+- One player picks a secret code from the anatomy charts: Body, Breast, Vulva and Penis, 3 letters each or 4 with the optional one. Each letter is a square of a 5×5 chart, described in words. Body squares also have a picture.
+- The room makes one guess per round. Everyone votes on each letter, live, and the letter with the most votes goes in (a tie goes to the letter voted for first; a place with no votes gets a random letter that still fits). A round ends when its timer runs out or everyone is done. Getting the whole code right wins for the room.
+- Clues: "Row and column hints too" (the default), or "Right letters only", which is much longer. Hints also mark a letter in the right row or column of its chart. Squares the clues rule out are crossed off.
+- The suggested number of rounds depends on the clues (`suggestRounds` in `shared/code.ts`). The code holder can change it and the timer, and add a round or 30 seconds during the game.
+- Silhouettes: the locked photo can show as a black and white silhouette instead of a blur (`server/silhouette.ts`), found automatically or drawn over the photo by its owner (`client/src/code/DrawShape.tsx`), and the code holder can show the room a figure drawn from the Body letters as a clue (`shared/figure.ts`).
 - Optional photo prize: hidden until the code is cracked, then given to everyone who was guessing, with their name across their copy. The owner sees who opened it and can take it back. Photos live in memory only.
 - After a game the same player goes again or hands the code to someone else. "Practise alone" plays against a random code with a placeholder photo.
 - Files: `shared/code.ts` (charts, clues, message shapes), `server/code.ts` (rooms), `client/src/code/` (screens). It has its own Socket.IO namespace, `/crack`, and shares only the photo code with the house party.

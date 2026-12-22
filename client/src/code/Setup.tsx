@@ -1,7 +1,8 @@
 import { useMemo, useRef, useState } from 'react';
-import { CHARTS, CHART_IDS, LETTERS, MAX_ROUNDS, MIN_ROUNDS, slotsOf, type CodeSettings, type CodeView } from '../../../shared/code.ts';
+import { CHARTS, CHART_IDS, LETTERS, MAX_ROUNDS, MIN_ROUNDS, TIMERS, slotsOf, type CodeSettings, type CodeView } from '../../../shared/code.ts';
 import { Panel } from '../ui.tsx';
 import { send } from './net.ts';
+import { DrawShape } from './DrawShape.tsx';
 import { Figure } from './Figure.tsx';
 import { Picker, pick, type Draft } from './Picker.tsx';
 
@@ -66,11 +67,11 @@ export function Setup({ view }: { view: CodeView }) {
         <div className="cc-choice" role="radiogroup" aria-label="Clues">
           <button role="radio" aria-checked={s.clues === 'exact'} className={s.clues === 'exact' ? 'on' : ''} onClick={() => set({ clues: 'exact' })}>
             <b>Right letters only</b>
-            <span>Each round shows which letters are correct. Best with 3 or more guessing.</span>
+            <span>Each round only shows which letters are correct. A long game, with one guess in 25 at first.</span>
           </button>
           <button role="radio" aria-checked={s.clues === 'warm'} className={s.clues === 'warm' ? 'on' : ''} onClick={() => set({ clues: 'warm' })}>
             <b>Row and column hints too</b>
-            <span>Also shows when a letter is in the right row or column of its chart. Best with 1 or 2 guessing.</span>
+            <span>Also shows when a letter is in the right row or column of its chart. Best for most games.</span>
           </button>
         </div>
         <div className="row wrap">
@@ -83,13 +84,23 @@ export function Setup({ view }: { view: CodeView }) {
             +
           </button>
           {s.rounds === null ? (
-            <span className="small muted">Suggested for {Math.max(1, others)} guessing. It changes as people join.</span>
+            <span className="small muted">Suggested for these clues.</span>
           ) : (
             <button className="btn tiny ghost" onClick={() => set({ rounds: null })}>
               Use the suggested {view.suggested}
             </button>
           )}
         </div>
+        <label className="field inline">
+          Time to vote each round
+          <select value={s.timer} onChange={(e) => set({ timer: Number(e.target.value) })}>
+            {TIMERS.map((t) => (
+              <option key={t} value={t}>
+                {t === 0 ? 'No timer' : t < 60 || t % 60 ? `${t} seconds` : `${t / 60} minute${t === 60 ? '' : 's'}`}
+              </option>
+            ))}
+          </select>
+        </label>
       </Panel>
       <div className="cc-go">
         <button className="btn primary big" disabled={!full || !others} onClick={() => send({ t: 'start', secret: draft.join('') })}>
@@ -105,6 +116,7 @@ function PhotoStep({ view }: { view: CodeView }) {
   const [ok, setOk] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [drawing, setDrawing] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const upload = async (f: File | undefined) => {
     if (!f || !view.uploadUrl) return;
@@ -143,11 +155,27 @@ function PhotoStep({ view }: { view: CodeView }) {
                 </button>
               ))}
             </div>
-            {view.settings.cover === 'silhouette' && <p className="small muted">Works best on a plain background. Check the preview, because an outline can show more than a blur does.</p>}
-            <label className="check">
+            {view.settings.cover === 'silhouette' && (
+              <>
+                <p className="small muted">
+                  {view.drawn ? 'The room sees the shape you drew.' : 'The automatic shape works best on a plain background. If it looks wrong, draw your own.'}
+                </p>
+                <div className="row wrap">
+                  <button className="btn small" onClick={() => setDrawing(true)}>
+                    {view.drawn ? 'Draw it again' : 'Draw my own silhouette'}
+                  </button>
+                  {view.drawn && (
+                    <button className="btn small ghost" onClick={() => send({ t: 'dropDrawing' })}>
+                      Use the automatic one
+                    </button>
+                  )}
+                </div>
+              </>
+            )}
+            {!(view.drawn && view.settings.cover === 'silhouette') && <label className="check">
               <input type="checkbox" checked={view.settings.tease} onChange={(e) => send({ t: 'setup', settings: { tease: e.target.checked } })} />
               Show a little more as they find letters
-            </label>
+            </label>}
             <button className="btn small" onClick={() => send({ t: 'removePhoto' })}>
               Remove photo
             </button>
@@ -175,6 +203,7 @@ function PhotoStep({ view }: { view: CodeView }) {
           <p className="small muted">Kept only while this room is open. Each winner's copy has their name across it, and you can take it back. A screenshot can't be blocked.</p>
         </>
       )}
+      {drawing && view.drawOn && view.uploadUrl && <DrawShape photo={view.drawOn} saveTo={`${view.uploadUrl}?drawing=1`} onClose={() => setDrawing(false)} />}
       {error && <p className="bad">{error}</p>}
     </Panel>
   );

@@ -11,7 +11,9 @@ import {
   MIN_ROUNDS,
   markGuess,
   slotsOf,
+  stillPossible,
   suggestRounds,
+  TIMERS,
   validCode,
   type CodeGuess,
   type CodeMsg,
@@ -19,7 +21,7 @@ import {
   type CodeView,
 } from '../shared/code.ts';
 import { acceptUpload, dropUpload, teaserImage, uploadThumb, viewImage, type PhotoSource } from './photos.ts';
-import { codeSilhouette, photoSilhouette, silhouetteSource } from './silhouette.ts';
+import { codeSilhouette, drawnSilhouette, photoSilhouette, silhouetteSource } from './silhouette.ts';
 
 const MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
 const MAX_MEMBERS = 40;
@@ -41,6 +43,12 @@ interface Member {
   connected: boolean;
   awaySince: number;
 }
+interface Ballot {
+  letters: (string | null)[];
+  /** when each vote was cast, as a running number: in a tie, the letter that got a vote first wins */
+  at: number[];
+  done: boolean;
+}
 interface Photo {
   id: string;
   src: PhotoSource;
@@ -49,6 +57,8 @@ interface Photo {
   /** a small copy to make silhouettes from; practice photos have none */
   small?: Buffer;
   silhouettes?: Map<number, Promise<Buffer>>;
+  /** the silhouette the owner drew, with a name that changes on every save */
+  drawn?: { id: string; image: Buffer };
 }
 interface Prize extends Photo {
   winners: Set<string>;
@@ -63,13 +73,19 @@ export class CodeRoom {
   /** null only in solo play, where the computer holds the code */
   keeperId: string | null = null;
   phase: CodeView['phase'] = 'lobby';
-  settings: CodeSettings = { charts: ['body'], fourth: false, clues: 'exact', rounds: null, tease: true, cover: 'blur', figure: false };
+  settings: CodeSettings = { charts: ['body'], fourth: false, clues: 'warm', rounds: null, timer: 90, tease: true, cover: 'blur', figure: false };
   rounds = 0;
   round = 1;
   secret = '';
   guesses: CodeGuess[] = [];
   won: boolean | null = null;
-  crackedBy: string | null = null;
+  ballots = new Map<string, Ballot>();
+  /** when the round closes, or null while no timer is running */
+  endsAt: number | null = null;
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  private voteNo = 0;
+  /** called when the clock moves the game on, so everyone gets the news */
+  onTimer: () => void = () => {};
   codeShown = false;
   /** a fresh name for each game's body silhouette, so browsers never show an old one */
   figureId = '';
@@ -98,7 +114,7 @@ export class CodeRoom {
     return slotsOf(this.settings);
   }
   get suggested() {
-    return suggestRounds(this.guessers().filter((m) => m.connected).length, this.settings.clues);
+    return suggestRounds(this.settings.clues);
   }
   say(text: string, by: Member | null = null) {
     this.chat.push({ id: ++this.chatId, name: by?.name ?? '', text, by: by?.id ?? null });
@@ -130,7 +146,7 @@ export class CodeRoom {
   }
 
   startSolo() {
-    this.settings = { charts: ['body'], fourth: false, clues: 'warm', rounds: null, tease: true, cover: 'blur', figure: false };
+    this.settings = { charts: ['body'], fourth: false, clues: 'warm', rounds: null, timer: 0, tease: true, cover: 'blur', figure: false };
     this.dropPhoto();
     this.photo = { id: key('p'), src: { kind: 'fake', tier: randomInt(1, 7), variant: randomInt(0, 6) }, ownerId: '', from: 'the computer' };
     this.begin(this.slots.map(() => LETTERS[randomInt(LETTERS.length)]).join(''));
@@ -141,44 +157,98 @@ export class CodeRoom {
     this.round = 1;
     this.guesses = [];
     this.won = null;
-    this.crackedBy = null;
     this.codeShown = false;
     this.photoShown = false;
     this.figureId = this.settings.figure && this.settings.charts.includes('body') ? key('p') : '';
     this.figureImage = null;
     this.phase = 'play';
+    this.openRound();
     this.say(`The code is set. ${this.rounds} round${this.rounds === 1 ? '' : 's'} to crack it.`);
   }
 
-  private pendingGuesses() {
-    return this.guesses.filter((g) => !g.marks);
+  private clock(seconds: number) {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    this.endsAt = null;
+    if (!seconds) return;
+    this.endsAt = Date.now() + seconds * 1000;
+    this.timer = setTimeout(() => {
+      this.timer = null;
+      this.endsAt = null;
+      // with no votes at all the round waits, and the first vote starts the clock again
+      if (this.phase === 'play' && this.ballots.size) this.closeRound();
+      this.onTimer();
+    }, seconds * 1000);
+    this.timer.unref();
   }
-  /** Show the clues once everyone still here has a guess in. `force` is the keeper not waiting any longer. */
-  checkRound(force = false) {
-    if (this.phase !== 'play') return;
-    const pending = this.pendingGuesses();
-    if (!pending.length) return;
-    const waiting = this.guessers().some((m) => !pending.some((g) => g.by === m.id) && (m.connected || Date.now() - m.awaySince < AWAY_GRACE_MS));
-    if (waiting && !force) return;
-    for (const g of pending) g.marks = markGuess(g.letters, this.secret, this.settings.clues);
-    const winners = pending.filter((g) => g.letters === this.secret);
-    if (winners.length) {
-      this.phase = 'over';
-      this.won = true;
+  private openRound() {
+    this.ballots.clear();
+    this.clock(this.settings.timer);
+  }
+
+  /** Votes for each place: letter -> the people behind it, and when its first vote came in. */
+  private tally() {
+    return this.slots.map((_, i) => {
+      const votes = new Map<string, { names: string[]; first: number }>();
+      for (const [id, b] of this.ballots) {
+        const l = b.letters[i];
+        const who = this.member(id);
+        if (!l || !who) continue;
+        const v = votes.get(l) ?? { names: [], first: Infinity };
+        v.names.push(who.name);
+        v.first = Math.min(v.first, b.at[i]);
+        votes.set(l, v);
+      }
+      return votes;
+    });
+  }
+  /** The letter with the most votes in each place. A tie goes to the letter that got its first vote earliest. */
+  private leading() {
+    return this.tally().map((votes) => [...votes].sort(([, a], [, b]) => b.names.length - a.names.length || a.first - b.first)[0]?.[0] ?? null);
+  }
+
+  /** Close the round once everyone still here is done voting. */
+  checkRound() {
+    if (this.phase !== 'play' || !this.ballots.size) return;
+    const waiting = this.guessers().some((m) => !this.ballots.get(m.id)?.done && (m.connected || Date.now() - m.awaySince < AWAY_GRACE_MS));
+    if (!waiting) this.closeRound();
+  }
+  /** Count the votes, make the room's one guess and show its clues. */
+  private closeRound() {
+    const tally = this.tally();
+    // a place nobody voted on gets a random letter that still fits the clues
+    const letters = this.leading()
+      .map((l, i) => {
+        if (l) return l;
+        const open = stillPossible(i, this.guesses, this.settings.clues);
+        return open[randomInt(open.length)];
+      })
+      .join('');
+    const votes = [...letters].map((l, i) => tally[i].get(l)?.names.length ?? 0);
+    this.guesses.push({ round: this.round, letters, marks: markGuess(letters, this.secret, this.settings.clues), votes });
+    if (letters === this.secret) {
+      this.finish(true);
       this.codeShown = true;
-      this.crackedBy = winners.map((g) => g.name).join(' and ');
-      this.say(`${this.crackedBy} cracked the code!`);
+      this.say('The code is cracked!');
       this.awardPhoto();
     } else if (this.round >= this.rounds) {
-      this.phase = 'over';
-      this.won = false;
+      this.finish(false);
       this.say('Out of rounds. The code holds.');
-    } else this.round++;
+    } else {
+      this.round++;
+      this.openRound();
+    }
+  }
+  private finish(won: boolean) {
+    this.phase = 'over';
+    this.won = won;
+    this.ballots.clear();
+    this.clock(0);
   }
   /** The photo becomes a prize for everyone who was guessing. */
   private awardPhoto() {
     if (!this.photo) return;
-    this.prizes.push({ ...this.photo, small: undefined, silhouettes: undefined, winners: new Set(this.guessers().map((m) => m.id)), seenBy: new Set() });
+    this.prizes.push({ ...this.photo, small: undefined, silhouettes: undefined, drawn: undefined, winners: new Set(this.guessers().map((m) => m.id)), seenBy: new Set() });
     this.photo = null;
     this.photoShown = true;
     if (this.prizes.length > MAX_PRIZES) this.dropPrize(this.prizes[0]);
@@ -195,13 +265,15 @@ export class CodeRoom {
     if (this.photo && this.photo.ownerId !== m.id) this.dropPhoto(); // never leave someone's photo in another person's hands
     this.keeperId = m.id;
     this.phase = 'lobby';
+    this.clock(0);
+    this.ballots.clear();
     this.guesses = [];
     this.secret = '';
     this.say(`${m.name} sets the next code.`);
   }
   remove(m: Member) {
     this.members = this.members.filter((x) => x !== m);
-    this.guesses = this.guesses.filter((g) => g.marks || g.by !== m.id);
+    this.ballots.delete(m.id);
     // their photos leave with them
     for (const p of this.prizes.filter((x) => x.ownerId === m.id)) this.dropPrize(p);
     if (this.photo?.ownerId === m.id) this.dropPhoto();
@@ -209,6 +281,7 @@ export class CodeRoom {
     this.checkRound();
   }
   dispose() {
+    this.clock(0);
     this.dropPhoto();
     for (const p of [...this.prizes]) this.dropPrize(p);
   }
@@ -234,6 +307,7 @@ export class CodeRoom {
         if (s.clues === 'warm' || s.clues === 'exact') next.clues = s.clues;
         if (s.rounds === null) next.rounds = null;
         else if (Number.isInteger(s.rounds)) next.rounds = Math.max(MIN_ROUNDS, Math.min(MAX_ROUNDS, s.rounds!));
+        if (TIMERS.includes(s.timer!)) next.timer = s.timer!;
         if (typeof s.tease === 'boolean') next.tease = s.tease;
         if (s.cover === 'blur' || s.cover === 'silhouette') next.cover = s.cover;
         if (typeof s.figure === 'boolean') next.figure = s.figure;
@@ -249,19 +323,32 @@ export class CodeRoom {
         this.begin(m.secret);
         return null;
       }
-      case 'guess': {
+      case 'vote': {
         if (this.phase !== 'play') return 'There is no code to guess right now.';
         if (keeper) return 'You already know the code.';
-        if (!validCode(m.letters, this.slots.length)) return 'Fill in every letter first.';
-        this.guesses = this.guesses.filter((g) => g.marks || g.by !== me.id);
-        this.guesses.push({ by: me.id, name: me.name, round: this.round, letters: m.letters, marks: null });
+        const picks = m.letters;
+        if (!Array.isArray(picks) || picks.length !== this.slots.length || !picks.every((l) => l === null || validCode(l, 1))) return "That vote didn't work. Try again.";
+        if (!picks.some(Boolean)) {
+          this.ballots.delete(me.id);
+          return null;
+        }
+        const old = this.ballots.get(me.id);
+        // a vote keeps its place in line for ties unless it changed
+        const at = picks.map((l, i) => (old && old.letters[i] === l ? old.at[i] : ++this.voteNo));
+        this.ballots.set(me.id, { letters: [...picks], at, done: m.done === true });
+        if (this.endsAt === null) this.clock(this.settings.timer);
         this.checkRound();
         return null;
       }
       case 'reveal':
         if (!keeper) return needKeeper;
-        if (this.phase !== 'play' || !this.pendingGuesses().length) return 'Nobody has guessed yet this round.';
-        this.checkRound(true);
+        if (this.phase !== 'play' || !this.ballots.size) return 'Nobody has voted yet this round.';
+        this.closeRound();
+        return null;
+      case 'moreTime':
+        if (!keeper) return needKeeper;
+        if (this.phase !== 'play' || this.endsAt === null) return 'No timer is running.';
+        this.clock(Math.min(600, Math.ceil((this.endsAt - Date.now()) / 1000) + 30));
         return null;
       case 'extra':
         if (!keeper) return needKeeper;
@@ -272,15 +359,14 @@ export class CodeRoom {
           this.phase = 'play';
           this.won = null;
           this.round++;
+          this.openRound();
         }
         this.say(`${me.name} gives you one more round.`);
         return null;
       case 'stop':
         if (!keeper) return needKeeper;
         if (this.phase !== 'play') return null;
-        this.guesses = this.guesses.filter((g) => g.marks);
-        this.phase = 'over';
-        this.won = false;
+        this.finish(false);
         this.say(`${me.name} ended the game.`);
         return null;
       case 'showCode':
@@ -297,6 +383,11 @@ export class CodeRoom {
       case 'removePhoto':
         if (!keeper) return needKeeper;
         this.dropPhoto();
+        return null;
+      case 'dropDrawing':
+        if (!keeper) return needKeeper;
+        if (this.phase !== 'lobby') return 'The game has started.';
+        if (this.photo) this.photo.drawn = undefined;
         return null;
       case 'pull': {
         const p = this.prizes.find((x) => x.id === m.id);
@@ -347,7 +438,7 @@ export class CodeRoom {
   view(me: Member): CodeView {
     const keeper = me.id === this.keeperId;
     const img = (kind: string, id: string, extra = '') => `/img/crack/${this.code}/${me.imgKey}/${kind}/${id}.webp${extra}`;
-    const pending = new Set(this.pendingGuesses().map((g) => g.by));
+    const playing = this.phase === 'play';
     return {
       code: this.code,
       you: me.id,
@@ -365,19 +456,25 @@ export class CodeRoom {
         connected: m.connected,
         keeper: m.id === this.keeperId,
         owner: m.id === this.ownerId,
-        locked: pending.has(m.id),
+        done: !!this.ballots.get(m.id)?.done,
       })),
       guesses: this.guesses,
+      endsIn: this.endsAt === null ? null : Math.max(0, this.endsAt - Date.now()),
+      tally: playing ? this.tally().map((v) => Object.fromEntries([...v].map(([l, x]) => [l, x.names]))) : [],
+      leading: playing ? this.leading() : [],
+      myVote: this.ballots.get(me.id)?.letters ?? null,
       chat: this.chat,
       hasPhoto: !!this.photo,
-      teaser: this.photo && (keeper || this.phase !== 'lobby') ? img('t', this.photo.id, `?l=${this.teaseLevel()}${this.settings.cover}`) : null,
+      teaser: this.photo && (keeper || this.phase !== 'lobby') ? img('t', this.photo.id, `?l=${this.teaseLevel()}${this.settings.cover}${this.photo.drawn?.id ?? ''}`) : null,
+      teaserFixed: this.settings.cover === 'silhouette' && !!this.photo?.drawn,
       figure: this.figureId && this.phase !== 'lobby' ? img('f', this.figureId) : null,
+      drawOn: keeper && this.phase === 'lobby' && this.photo?.small ? img('o', this.photo.id) : null,
+      drawn: keeper && !!this.photo?.drawn,
       myPhoto: keeper ? (this.photo ? img('m', this.photo.id) : null) : undefined,
       uploadUrl: keeper ? `/upload/crack/${this.code}/${me.imgKey}` : undefined,
       secret: this.phase !== 'lobby' && (keeper || this.codeShown) ? this.secret : null,
       codeShown: this.codeShown,
       won: this.won,
-      crackedBy: this.crackedBy,
       photoShown: this.photoShown,
       prizes: this.prizes
         .filter((p) => p.ownerId === me.id || p.winners.has(me.id))
@@ -397,12 +494,13 @@ export class CodeRoom {
     if (!this.settings.tease || !this.secret || this.phase === 'lobby') return 0;
     const n = this.slots.length;
     let found = 0;
-    for (let i = 0; i < n; i++) if (this.guesses.some((g) => g.marks?.[i] === 'hit')) found++;
+    for (let i = 0; i < n; i++) if (this.guesses.some((g) => g.marks[i] === 'hit')) found++;
     return Math.min(3, Math.floor((found / n) * 4));
   }
 
   private cover(photo: Photo): Promise<Buffer> {
     const level = this.teaseLevel();
+    if (this.settings.cover === 'silhouette' && photo.drawn) return Promise.resolve(photo.drawn.image);
     if (this.settings.cover !== 'silhouette' || !photo.small) return teaserImage(photo.src, 0.5, level);
     photo.silhouettes ??= new Map();
     let made = photo.silhouettes.get(level);
@@ -421,6 +519,7 @@ export class CodeRoom {
     }
     if (this.photo?.id === id) {
       if (kind === 't' && (this.phase !== 'lobby' || this.photo.ownerId === me.id)) return { body: this.cover(this.photo), seen: false };
+      if (kind === 'o' && this.photo.ownerId === me.id && this.photo.small) return { body: Promise.resolve(this.photo.small), seen: false };
       if (kind === 'm' && this.photo.ownerId === me.id && this.photo.src.kind === 'upload') {
         const body = uploadThumb(this.photo.src.id);
         return body ? { body, seen: false } : null;
@@ -511,6 +610,7 @@ export function crackTheCode(io: Server, { allow, clientIp }: Deps) {
           const who = room.add(String(m.name ?? ''), m.avatar, device);
           if (typeof who === 'string') return err(who);
           rooms.set(room.code, room);
+          room.onTimer = () => send(room);
           if (m.t === 'solo') room.startSolo();
           return sit(room, who);
         }
@@ -559,7 +659,9 @@ export function crackTheCode(io: Server, { allow, clientIp }: Deps) {
       const me = room?.members.find((m) => m.imgKey === up[2]);
       const ready = () => !!room && !!me && room.keeperId === me.id && room.phase === 'lobby';
       if (!room || !me || !ready()) return reply(403, 'Only the person setting the code can add a photo, before the game starts.');
-      if (url.searchParams.get('ok') !== '1') return reply(400, 'Tick the box about your photo first.');
+      const drawing = url.searchParams.get('drawing') === '1';
+      if (drawing && !room.photo) return reply(409, 'Add a photo first.');
+      if (!drawing && url.searchParams.get('ok') !== '1') return reply(400, 'Tick the box about your photo first.');
       if (room.uploading) return reply(409, 'One photo at a time.');
       if (!allow(`ccup|${me.id}`, 20, 60_000)) return reply(429, 'Too many at once. Wait a moment.');
       room.uploading = true;
@@ -571,8 +673,17 @@ export function crackTheCode(io: Server, { allow, clientIp }: Deps) {
           if (size > MAX_UPLOAD_BYTES) return reply(413, 'That photo is too big (15 MB at most).');
           chunks.push(c as Buffer);
         }
-        const id = key('u');
         const bytes = Buffer.concat(chunks);
+        if (drawing) {
+          const photo = room.photo;
+          const image = await drawnSilhouette(bytes);
+          if (!image) return reply(415, 'Paint over some of the photo first.');
+          if (!photo || room.photo !== photo || !ready()) return reply(409, 'Too late, the game moved on.');
+          photo.drawn = { id: key('d'), image };
+          room.settings = { ...room.settings, cover: 'silhouette' };
+          return reply(200);
+        }
+        const id = key('u');
         if (!(await acceptUpload(id, bytes))) return reply(415, "That file isn't a photo we can read.");
         const small = await silhouetteSource(bytes);
         // the room may have moved on, or closed, while the photo was coming in
@@ -588,7 +699,7 @@ export function crackTheCode(io: Server, { allow, clientIp }: Deps) {
         send(room);
       }
     }
-    const im = url.pathname.match(/^\/img\/crack\/([A-Z]{4})\/(k[a-f0-9]+)\/([ptmf])\/(p[a-f0-9]+)\.webp$/);
+    const im = url.pathname.match(/^\/img\/crack\/([A-Z]{4})\/(k[a-f0-9]+)\/([ptmfo])\/(p[a-f0-9]+)\.webp$/);
     if (!im) return false;
     if (!allow(`img|${clientIp(req.headers, req.socket.remoteAddress)}`, 120, 10_000)) {
       res.writeHead(429).end();

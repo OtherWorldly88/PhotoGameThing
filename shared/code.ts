@@ -150,8 +150,10 @@ export interface CodeSettings {
   /** Use the optional fourth letter of each chart. */
   fourth: boolean;
   clues: Clues;
-  /** null = suggested for the number of players when the game starts */
+  /** null = the suggested number for the clues in use */
   rounds: number | null;
+  /** Seconds to vote each round. 0 = no timer. */
+  timer: number;
   /** The hidden prize shows a little more as letters are found. */
   tease: boolean;
   /** How the prize photo looks while it is locked. */
@@ -162,14 +164,12 @@ export interface CodeSettings {
 export const MIN_ROUNDS = 1;
 export const MAX_ROUNDS = 25;
 /**
- * Rounds that make a close game, from 1,500 simulated games per party size. With right-letters-only clues the room has to
- * split up the 25 squares of each chart; row and column hints narrow it down far quicker.
+ * Rounds that make a close game. The room makes one guess per round, however many people vote, so this depends only on the
+ * clues. In 1,500 simulated games, half were cracked by round 5 or 6 with row and column hints, and by round 21 to 24 without.
  */
-export function suggestRounds(guessers: number, clues: Clues) {
-  const n = Math.max(1, guessers);
-  if (clues === 'warm') return [6, 5, 4][n - 1] ?? 3;
-  return Math.max(3, Math.ceil(25 / n));
-}
+export const suggestRounds = (clues: Clues) => (clues === 'warm' ? 6 : 20);
+/** Choices for the round timer, in seconds. 0 = no timer. */
+export const TIMERS = [30, 60, 90, 120, 180, 0];
 
 export interface Slot {
   chart: ChartId;
@@ -191,9 +191,8 @@ export function markLetter(guess: string, answer: string, clues: Clues): Mark {
 export const markGuess = (guess: string, code: string, clues: Clues) => [...guess].map((l, i) => markLetter(l, code[i], clues));
 
 /** The letters that still fit every clue so far, for one place in the code. */
-export function stillPossible(slot: number, guesses: { letters: string; marks: Mark[] | null }[], clues: Clues): string[] {
-  const seen = guesses.filter((g) => g.marks);
-  return [...LETTERS].filter((l) => seen.every((g) => markLetter(g.letters[slot], l, clues) === g.marks![slot]));
+export function stillPossible(slot: number, guesses: { letters: string; marks: Mark[] }[], clues: Clues): string[] {
+  return [...LETTERS].filter((l) => guesses.every((g) => markLetter(g.letters[slot], l, clues) === g.marks[slot]));
 }
 export const validCode = (s: unknown, length: number): s is string => typeof s === 'string' && s.length === length && [...s].every((l) => LETTERS.includes(l));
 
@@ -204,15 +203,16 @@ export interface CodeMember {
   connected: boolean;
   keeper: boolean;
   owner: boolean;
-  locked: boolean;
+  /** Finished voting this round. */
+  done: boolean;
 }
+/** The room's guess for one round: the letter with the most votes in each place. */
 export interface CodeGuess {
-  by: string;
-  name: string;
   round: number;
   letters: string;
-  /** null until the round's clues are shown */
-  marks: Mark[] | null;
+  marks: Mark[];
+  /** Votes behind each letter. 0 means nobody voted there and it was picked at random. */
+  votes: number[];
 }
 export interface CodePrize {
   id: string;
@@ -235,20 +235,31 @@ export interface CodeView {
   rounds: number;
   members: CodeMember[];
   guesses: CodeGuess[];
+  /** Milliseconds left in the round, or null while no timer is running. */
+  endsIn: number | null;
+  /** Who is voting for what, for each place in the code. */
+  tally: Record<string, string[]>[];
+  /** The letters winning right now; null where nobody has voted. */
+  leading: (string | null)[];
+  myVote: (string | null)[] | null;
   chat: { id: number; name: string; text: string; by: string | null }[];
   hasPhoto: boolean;
   /** The hidden prize while the code is still locked. The code holder also sees it while setting up. */
   teaser: string | null;
+  /** True when the owner drew the silhouette, which stays the same all game. */
+  teaserFixed: boolean;
   /** The silhouette drawn from the Body code, if it is part of the game. */
   figure: string | null;
   /** The keeper's own preview of the photo, and where to upload it. */
   myPhoto?: string | null;
+  /** The code holder's photo at drawing size, and whether they have drawn a silhouette for it. */
+  drawOn: string | null;
+  drawn: boolean;
   uploadUrl?: string;
   /** The keeper sees the code; everyone does once it is cracked or the keeper shows it. */
   secret: string | null;
   codeShown: boolean;
   won: boolean | null;
-  crackedBy: string | null;
   photoShown: boolean;
   prizes: CodePrize[];
 }
@@ -258,8 +269,8 @@ export type CodeMsg =
   | { t: 'resume'; code: string; token: string }
   | { t: 'setup'; settings: Partial<CodeSettings> }
   | { t: 'start'; secret: string }
-  | { t: 'guess'; letters: string }
+  | { t: 'vote'; letters: (string | null)[]; done: boolean }
   | { t: 'chat'; text: string }
   | { t: 'handover' | 'kick'; id: string }
   | { t: 'pull'; id: string }
-  | { t: 'reveal' | 'extra' | 'stop' | 'showCode' | 'showPhoto' | 'again' | 'claim' | 'removePhoto' | 'leave' };
+  | { t: 'reveal' | 'moreTime' | 'extra' | 'stop' | 'showCode' | 'showPhoto' | 'again' | 'claim' | 'removePhoto' | 'dropDrawing' | 'leave' };

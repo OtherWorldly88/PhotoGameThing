@@ -7,6 +7,8 @@ const KEY = 'crack-seat';
 
 let socket: Socket | null = null;
 let view: CodeView | null = null;
+/** When the round closes, by this device's clock. */
+let endsAt: number | null = null;
 let notice: string | null = null;
 let gone: string | null = null;
 const listeners = new Set<() => void>();
@@ -36,6 +38,7 @@ function connect() {
   socket.on('state', (v: CodeView) => {
     if (!hasSeat()) return; // a last update for a room this tab just left
     view = v;
+    endsAt = v.endsIn === null ? null : Date.now() + v.endsIn;
     emit();
   });
   socket.on('err', (text: string) => {
@@ -73,6 +76,16 @@ export function leave() {
 export function dismiss() {
   notice = null;
   emit();
+}
+
+/** Seconds left to vote, counted on this device from what the server last said. Null when there is no timer. */
+export function useSecondsLeft() {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => tick((n) => n + 1), 250);
+    return () => clearInterval(t);
+  }, []);
+  return endsAt === null ? null : Math.max(0, Math.ceil((endsAt - Date.now()) / 1000));
 }
 
 export function useCode() {

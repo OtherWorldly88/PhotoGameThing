@@ -3,10 +3,12 @@ import sharp from 'sharp';
 import { figure } from '../shared/figure.ts';
 
 const SIDE = 420;
+/** Size of the owner's plain copy, big enough to draw on. */
+const SOURCE_SIDE = 640;
 
 /** A small, upright, plain copy of an upload, kept to make silhouettes from. */
 export const silhouetteSource = (bytes: Buffer) =>
-  sharp(bytes, { limitInputPixels: 60_000_000 }).rotate().flatten({ background: '#fff' }).resize(SIDE, SIDE, { fit: 'inside' }).toColourspace('srgb').png().toBuffer();
+  sharp(bytes, { limitInputPixels: 60_000_000 }).rotate().flatten({ background: '#fff' }).resize(SOURCE_SIDE, SOURCE_SIDE, { fit: 'inside' }).toColourspace('srgb').webp({ quality: 85 }).toBuffer();
 
 /** The value that best splits a 0–255 histogram in two (Otsu's method). */
 function split(values: Uint8Array) {
@@ -63,7 +65,7 @@ function fillInside(value: Uint8Array, w: number, h: number, t: number) {
  */
 export async function photoSilhouette(source: Buffer, level: number): Promise<Buffer> {
   const sigma = [14, 10, 7, 5][Math.max(0, Math.min(3, level))];
-  const { data, info } = await sharp(source).removeAlpha().blur(sigma).raw().toBuffer({ resolveWithObject: true });
+  const { data, info } = await sharp(source).removeAlpha().resize(SIDE, SIDE, { fit: 'inside' }).blur(sigma).raw().toBuffer({ resolveWithObject: true });
   const { width: w, height: h, channels: ch } = info;
   const rgb = (i: number) => (ch >= 3 ? [data[i * ch], data[i * ch + 1], data[i * ch + 2]] : [data[i * ch], data[i * ch], data[i * ch]]);
   // the background is judged from the top edge and the upper sides; people usually run off the bottom
@@ -84,10 +86,29 @@ export async function photoSilhouette(source: Buffer, level: number): Promise<Bu
   // a short ramp around the split keeps the edges smooth
   const out = Buffer.alloc(w * h);
   for (let i = 0; i < out.length; i++) out[i] = Math.max(0, Math.min(255, 128 - (value[i] - t) * 24));
-  return sharp(out, { raw: { width: w, height: h, channels: 1 } })
-    .resize(SIDE, (SIDE * 3) / 4, { fit: 'contain', background: '#fff' })
-    .webp({ quality: 80 })
-    .toBuffer();
+  return framed(sharp(out, { raw: { width: w, height: h, channels: 1 } }));
+}
+/** Every silhouette goes out in the same 4:3 white frame. */
+const framed = (s: ReturnType<typeof sharp>) => s.resize(SIDE, (SIDE * 3) / 4, { fit: 'contain', background: '#fff' }).webp({ quality: 80 }).toBuffer();
+
+/**
+ * A silhouette the owner drew: anything they painted turns black, the rest white. Only the painted shape is read, so no
+ * part of the photo can come through. Returns null if it isn't a picture or nothing is painted.
+ */
+export async function drawnSilhouette(bytes: Buffer): Promise<Buffer | null> {
+  try {
+    const { data, info } = await sharp(bytes, { limitInputPixels: 4_000_000 })
+      .ensureAlpha()
+      .extractChannel('alpha')
+      .resize(SIDE, SIDE, { fit: 'inside' })
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    if (!data.some((v) => v > 127)) return null;
+    const out = Buffer.from(data.map((v) => 255 - v));
+    return await framed(sharp(out, { raw: { width: info.width, height: info.height, channels: 1 } }));
+  } catch {
+    return null;
+  }
 }
 
 /** A Body code as a standing figure. Drawn here, so a guesser's browser gets a picture and never the letters. */

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { slotsOf, stillPossible, type CodeView } from '../../../shared/code.ts';
 import { AvatarImg, Modal, Panel } from '../ui.tsx';
-import { leave, send } from './net.ts';
+import { leave, send, useSecondsLeft } from './net.ts';
 import { CodeRow, Picker, pick, type Draft } from './Picker.tsx';
 import { Setup } from './Setup.tsx';
 
@@ -70,7 +70,7 @@ function Waiting({ view }: { view: CodeView }) {
   return (
     <Panel className="cc-wait">
       <h2>{keeper?.connected ? `${keeper.name} is choosing a code` : 'Nobody is holding the code'}</h2>
-      <p>When the game starts, everyone guesses at the same time. The clues from every guess are shared, so split up the squares and talk it through.</p>
+      <p>When the game starts, you all make one guess together each round. Everyone votes on each letter, and the letter with the most votes goes in. Talk it over before the timer runs out.</p>
       {!keeper?.connected && (
         <button className="btn primary" onClick={() => send({ t: 'claim' })}>
           I'll set the next code
@@ -83,11 +83,9 @@ function Waiting({ view }: { view: CodeView }) {
 function Play({ view }: { view: CodeView }) {
   const slots = useMemo(() => slotsOf(view.settings), [view.settings]);
   const keeper = view.members.find((m) => m.keeper);
-  const pending = view.guesses.filter((g) => !g.marks);
-  const mine = pending.find((g) => g.by === view.you);
   const guessers = view.members.filter((m) => !m.keeper && m.connected);
-  const left = guessers.filter((m) => !m.locked).length;
-  const rounds = [...new Set(view.guesses.map((g) => g.round))].sort((a, b) => b - a);
+  const done = guessers.filter((m) => m.done).length;
+  const voted = view.tally.some((t) => Object.keys(t).length > 0);
   const over = view.phase === 'over';
   const [ending, setEnding] = useState(false);
   return (
@@ -99,18 +97,17 @@ function Play({ view }: { view: CodeView }) {
           <b>
             Round {view.round} of {view.rounds}
           </b>
+          <Clock />
           <span>
-            {view.isKeeper
-              ? pending.length
-                ? `${pending.length} of ${guessers.length} guesses in.`
-                : 'The room is thinking.'
-              : mine
-                ? left
-                  ? `Your guess is in. Waiting for ${left} more.`
-                  : 'Your guess is in.'
-                : view.solo
-                  ? 'Guess the code.'
-                  : `Guess ${keeper?.name ?? 'the'}${keeper ? "'s" : ''} code.`}
+            {view.solo
+              ? 'Guess the code.'
+              : view.endsIn === null && view.settings.timer > 0
+                ? 'The timer starts with the first vote.'
+                : done
+                  ? `${done} of ${guessers.length} done voting.`
+                  : view.isKeeper
+                    ? 'The room is voting.'
+                    : 'Vote for each letter. Most votes goes in.'}
           </span>
         </div>
       )}
@@ -121,9 +118,14 @@ function Play({ view }: { view: CodeView }) {
             <CodeRow slots={slots} letters={view.secret ?? ''} />
           </div>
           <div className="row wrap">
-            <button className="btn primary" disabled={!pending.length} onClick={() => send({ t: 'reveal' })}>
-              Show the clues now
+            <button className="btn primary" disabled={!voted} onClick={() => send({ t: 'reveal' })}>
+              End the round now
             </button>
+            {view.endsIn !== null && (
+              <button className="btn" onClick={() => send({ t: 'moreTime' })}>
+                +30 seconds
+              </button>
+            )}
             <button className="btn" onClick={() => send({ t: 'extra' })}>
               Add a round
             </button>
@@ -131,30 +133,33 @@ function Play({ view }: { view: CodeView }) {
               {ending ? 'Tap again to end it' : 'End game'}
             </button>
           </div>
-          <p className="small muted">Clues appear by themselves once everyone has guessed.</p>
+          <p className="small muted">The round ends when the timer runs out or everyone is done voting.</p>
         </Panel>
       )}
       {/* each round starts a fresh guess */}
       {!over && !view.isKeeper && <Guess key={view.round} view={view} />}
-      {rounds.length > 0 && (
-        <Panel className="cc-board" title="Guesses">
+      {view.guesses.length > 0 && (
+        <Panel className="cc-board" title={view.solo ? 'Your guesses' : "The room's guesses"}>
           <Legend warm={view.settings.clues === 'warm'} />
-          {rounds.map((r) => (
-            <section key={r} className="cc-round">
-              <h4>Round {r}</h4>
-              {view.guesses
-                .filter((g) => g.round === r)
-                .map((g) => (
-                  <div key={g.by} className="cc-guess">
-                    <span className="cc-by">{g.by === view.you ? 'You' : g.name}</span>
-                    <CodeRow slots={slots} letters={g.letters} marks={g.marks} />
-                  </div>
-                ))}
-            </section>
+          {[...view.guesses].reverse().map((g) => (
+            <div key={g.round} className="cc-guess">
+              <span className="cc-by">Round {g.round}</span>
+              <CodeRow slots={slots} letters={g.letters} marks={g.marks} votes={view.solo ? undefined : g.votes} />
+            </div>
           ))}
         </Panel>
       )}
     </>
+  );
+}
+
+function Clock() {
+  const s = useSecondsLeft();
+  if (s === null) return null;
+  return (
+    <span className={`cc-clock ${s <= 10 ? 'low' : ''}`} role="timer">
+      {Math.floor(s / 60)}:{String(s % 60).padStart(2, '0')}
+    </span>
   );
 }
 
@@ -176,49 +181,46 @@ function Guess({ view }: { view: CodeView }) {
   const slots = useMemo(() => slotsOf(view.settings), [view.settings]);
   const { guesses, settings } = view;
   const possible = useMemo(() => slots.map((_, i) => stillPossible(i, guesses, settings.clues)), [slots, guesses, settings.clues]);
-  const mine = guesses.find((g) => !g.marks && g.by === view.you);
   // letters the clues have already settled are filled in
-  const [draft, setDraft] = useState<Draft>(() => (mine ? [...mine.letters] : possible.map((p) => (p.length === 1 ? p[0] : null))));
-  const [editing, setEditing] = useState(!mine);
-  const others = guesses.filter((g) => !g.marks && g.by !== view.you);
-  const taken = (i: number, l: string) => others.filter((g) => g.letters[i] === l).map((g) => g.name);
+  const [draft, setDraft] = useState<Draft>(() => view.myVote ?? possible.map((p) => (p.length === 1 ? p[0] : null)));
+  const done = !!view.members.find((m) => m.id === view.you)?.done;
+  const votes = (i: number, l: string) => view.tally[i]?.[l] ?? [];
+  const any = draft.some(Boolean);
   const full = draft.every(Boolean);
-  const lock = () => {
-    if (!full) return;
-    send({ t: 'guess', letters: draft.join('') });
-    setEditing(false);
+  // every pick counts as a vote straight away, so an unfinished vote still counts when the timer runs out
+  const change = (d: Draft) => {
+    setDraft(d);
+    if (!view.solo) send({ t: 'vote', letters: d, done: false });
   };
-  const fill = () =>
-    setDraft(
-      draft.map((l, i) => {
-        if (l) return l;
-        const free = possible[i].filter((x) => !taken(i, x).length);
-        return pick(free.length ? free : possible[i]);
-      }),
-    );
-  if (mine && !editing)
-    return (
-      <Panel className="cc-locked">
-        <CodeRow slots={slots} letters={mine.letters} />
-        <button className="btn" onClick={() => setEditing(true)}>
-          Change my guess
-        </button>
-      </Panel>
-    );
+  const finish = () => {
+    if (view.solo ? full : any) send({ t: 'vote', letters: draft, done: true });
+  };
+  const fill = () => change(draft.map((l, i) => l ?? pick(possible[i])));
   return (
     <Panel>
-      <Picker slots={slots} draft={draft} onChange={setDraft} onEnter={lock} possible={possible} taken={taken} />
+      {!view.solo && (
+        <div className="cc-leading">
+          <span>
+            <b>Winning right now</b>
+            <small>A tie goes to the letter voted for first.</small>
+          </span>
+          <CodeRow slots={slots} letters={view.leading} />
+        </div>
+      )}
+      {!view.solo && <b>Your vote</b>}
+      <Picker slots={slots} draft={draft} onChange={change} onEnter={finish} possible={possible} votes={view.solo ? undefined : votes} />
       <div className="row wrap">
-        <button className="btn primary" disabled={!full} onClick={lock}>
-          Lock in my guess
+        <button className="btn primary" disabled={done || (view.solo ? !full : !any)} onClick={finish}>
+          {view.solo ? 'Guess' : done ? 'Done. Waiting for the others' : "I'm done voting"}
         </button>
         <button className="btn" disabled={full} onClick={fill}>
           Fill the rest for me
         </button>
-        <button className="btn ghost" disabled={draft.every((l) => !l)} onClick={() => setDraft(draft.map(() => null))}>
+        <button className="btn ghost" disabled={!any} onClick={() => change(draft.map(() => null))}>
           Clear
         </button>
       </div>
+      {!view.solo && <p className="small muted">Your picks count as you tap them. You can change them until the round ends.</p>}
     </Panel>
   );
 }
@@ -231,7 +233,7 @@ function Ending({ view }: { view: CodeView }) {
   const prize = view.photoShown ? view.prizes[view.prizes.length - 1] : undefined;
   return (
     <Panel className={`cc-ending ${view.won ? 'won' : ''}`}>
-      <h2>{view.won ? `${view.crackedBy} cracked it!` : view.isKeeper ? 'Your code held!' : 'The code held'}</h2>
+      <h2>{view.won ? view.solo ? 'You cracked it!' : 'The room cracked it!' : view.isKeeper ? 'Your code held!' : 'The code held'}</h2>
       {view.secret && (
         <div className="cc-answer">
           <CodeRow slots={slots} letters={view.secret} marks={view.won ? slots.map(() => 'hit' as const) : null} />
@@ -306,7 +308,7 @@ function Prizes({ view, onOpen }: { view: CodeView; onOpen: (id: string) => void
       {teaser && (
         <figure className="cc-teaser">
           <img src={teaser} alt="The prize photo, hidden" draggable={false} onContextMenu={(e) => e.preventDefault()} />
-          <figcaption>{view.settings.tease ? 'Crack the code to win it. It shows a little more as you find letters.' : 'Crack the code to win it.'}</figcaption>
+          <figcaption>{view.settings.tease && !view.teaserFixed ? 'Crack the code to win it. It shows a little more as you find letters.' : 'Crack the code to win it.'}</figcaption>
         </figure>
       )}
       {teaser && view.prizes.length > 0 && <b>Photos</b>}
@@ -346,7 +348,7 @@ function People({ view }: { view: CodeView }) {
             <span className="grow">
               {m.name}
               {m.id === view.you ? ' (you)' : ''}
-              <small>{!m.connected ? 'away' : m.keeper ? 'holds the code' : view.phase === 'play' ? (m.locked ? 'guess is in' : 'thinking') : ''}</small>
+              <small>{!m.connected ? 'away' : m.keeper ? 'holds the code' : view.phase === 'play' ? (m.done ? 'done voting' : 'choosing') : ''}</small>
             </span>
             {canRemove && m.id !== view.you && !m.owner && (
               <button
