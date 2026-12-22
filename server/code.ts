@@ -764,11 +764,13 @@ interface Deps {
   allow: (key: string, max: number, ms: number) => boolean;
   /** the built page, to tell open tabs which version is current */
   page: string;
+  /** codes the house party is using, so one code never means two rooms */
+  taken?: (code: string) => boolean;
   clientIp: (headers: Record<string, string | string[] | undefined>, fallback: string | undefined) => string | null;
 }
 
 /** Wires the game to its own Socket.IO namespace. Returns the handler for its photo requests (true = handled). */
-export function crackTheCode(io: Server, { allow, clientIp, page }: Deps) {
+export function crackTheCode(io: Server, { allow, clientIp, page, taken }: Deps) {
   let version: string | null = null;
   try {
     version = readFileSync(page, 'utf8').match(/\/assets\/code-[\w-]+\.js/)?.[0] ?? null;
@@ -794,7 +796,7 @@ export function crackTheCode(io: Server, { allow, clientIp, page }: Deps) {
   const newCode = () => {
     for (;;) {
       const c = Array.from({ length: 4 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ'[randomInt(24)]).join('');
-      if (!rooms.has(c)) return c;
+      if (!rooms.has(c) && !taken?.(c)) return c;
     }
   };
   const hostAway = (room: CodeRoom) => {
@@ -894,7 +896,10 @@ export function crackTheCode(io: Server, { allow, clientIp, page }: Deps) {
     });
   });
 
-  return async function handle(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
+  /** Whether a room with this code is open (practice rooms can't be joined, so they don't count). */
+  handle.has = (code: string) => !!rooms.get(code) && !rooms.get(code)!.solo;
+  return handle;
+  async function handle(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
     const up = url.pathname.match(/^\/upload\/crack\/([A-Z]{4})\/(k[a-f0-9]+)$/);
     if (up && req.method === 'POST') {
       const reply = (status: number, msg = '') => {
@@ -983,5 +988,5 @@ export function crackTheCode(io: Server, { allow, clientIp, page }: Deps) {
     res.writeHead(200, { 'Content-Type': 'image/webp', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' });
     res.end(body);
     return true;
-  };
+  }
 }
