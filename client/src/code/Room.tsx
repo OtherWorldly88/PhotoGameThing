@@ -1,15 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { slotsOf, stillPossible, type CodePrize, type CodeView } from '../../../shared/code.ts';
+import { slotsOf, stillPossible, type CodePrize, type CodeView, type Mark } from '../../../shared/code.ts';
 import { AvatarImg, Modal, Panel } from '../ui.tsx';
 import { HowTo, useHowTo } from './HowTo.tsx';
 import { leave, send, useSecondsLeft } from './net.ts';
 import { CodeRow, Picker, pick, type Draft } from './Picker.tsx';
 import { Setup } from './Setup.tsx';
-import { play, setSound, useGameSounds, useSoundOn } from './sound.ts';
+import { play, setMusic, setSound, useGameSounds, useMusicOn, useSoundOn, useThinkingMusic } from './sound.ts';
 
 export function Room({ view }: { view: CodeView }) {
   useGameSounds(view);
+  useThinkingMusic(view.phase === 'play');
   const soundOn = useSoundOn();
+  const musicOn = useMusicOn();
   const howTo = useHowTo(view);
   const [copied, setCopied] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
@@ -49,6 +51,9 @@ export function Room({ view }: { view: CodeView }) {
         </button>
         <button className="btn tiny ghost" aria-pressed={soundOn} onClick={() => setSound(!soundOn)}>
           {soundOn ? 'Sound on' : 'Sound off'}
+        </button>
+        <button className="btn tiny ghost" aria-pressed={musicOn} onClick={() => setMusic(!musicOn)}>
+          {musicOn ? 'Music on' : 'Music off'}
         </button>
         <button className="btn tiny ghost" onClick={leave}>
           Leave
@@ -158,7 +163,9 @@ function Play({ view, onOpen }: { view: CodeView; onOpen: (id: string) => void }
           <Legend warm={view.settings.clues === 'warm'} />
           {[...view.guesses].reverse().map((g) => (
             <div key={g.round} className="cc-guess">
-              <span className="cc-by">Round {g.round}</span>
+              <span className="cc-by">
+                Round {g.round}: {score(g.marks)}
+              </span>
               <CodeRow slots={slots} letters={g.letters} marks={g.marks} votes={view.solo ? undefined : g.votes} />
             </div>
           ))}
@@ -166,6 +173,16 @@ function Play({ view, onOpen }: { view: CodeView; onOpen: (id: string) => void }
       )}
     </>
   );
+}
+
+/** "2 right, 1 close, 1 wrong" */
+function score(marks: Mark[]) {
+  const words = { hit: 'right', near: 'close', miss: 'wrong' };
+  return (['hit', 'near', 'miss'] as const)
+    .map((m) => [marks.filter((x) => x === m).length, words[m]] as const)
+    .filter(([n]) => n)
+    .map(([n, word]) => `${n} ${word}`)
+    .join(', ');
 }
 
 function Clock() {

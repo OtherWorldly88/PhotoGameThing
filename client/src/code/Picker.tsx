@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { CHARTS, LETTERS, colOf, describe, gridOf, rowOf, type Mark, type Slot } from '../../../shared/code.ts';
 import { SquarePicture } from './Figure.tsx';
-import { play } from './sound.ts';
+import { play, revealAt } from './sound.ts';
 
 export type Draft = (string | null)[];
 export const pick = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
@@ -9,11 +9,11 @@ export const pick = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
 const MARK_WORD: Record<Mark, string> = { hit: 'right', near: 'right row or column', miss: 'wrong' };
 
 /** One letter of a code. Marks carry a sign as well as a colour, so they don't rely on colour alone. */
-export function Tile({ slot, letter, mark, i = 0 }: { slot: Slot; letter: string | null; mark?: Mark | null; i?: number }) {
+export function Tile({ slot, letter, mark, delay = 0 }: { slot: Slot; letter: string | null; mark?: Mark | null; delay?: number }) {
   return (
     <span
       className={`cc-tile n${slot.n} ${mark ?? (letter ? 'filled' : '')}`}
-      style={mark ? { animationDelay: `${i * 90}ms` } : undefined}
+      style={mark ? { animationDelay: `${delay}s` } : undefined}
       title={letter ? describe(slot, letter) : undefined}
       aria-label={letter ? `${letter}${mark ? `, ${MARK_WORD[mark]}` : ''}` : 'empty'}
     >
@@ -47,7 +47,7 @@ export function CodeRow({ slots, letters, marks, votes }: { slots: Slot[]; lette
           <span className="cc-tiles">
             {g.items.map(({ slot, i }) => (
               <span key={i} className="cc-voted">
-                <Tile slot={slot} letter={letters[i] ?? null} mark={marks?.[i]} i={i} />
+                <Tile slot={slot} letter={letters[i] ?? null} mark={marks?.[i]} delay={revealAt(i, slots.length)} />
                 {votes && <small>{votes[i] ? `${votes[i]} vote${votes[i] === 1 ? '' : 's'}` : 'random'}</small>}
               </span>
             ))}
