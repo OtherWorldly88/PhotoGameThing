@@ -10,7 +10,7 @@
     "dev:server": "tsx watch server/index.ts",
     "dev:client": "vite",
     "build": "vite build",
-    "start": "tsx server/index.ts",
+    "start": "node server/index.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "simulate": "tsx server/simulate.ts",
     "slice-art": "python tools/slice_art.py"

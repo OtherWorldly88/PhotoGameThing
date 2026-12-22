@@ -12,3 +12,6 @@ services:
         value: "24"
       - key: TRUST_PROXY
         value: "1"
+      # glibc gives each thread its own memory pool by default, which makes image work hold on to far more than it needs
+      - key: MALLOC_ARENA_MAX
+        value: "2"

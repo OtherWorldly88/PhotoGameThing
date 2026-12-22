@@ -11,6 +11,7 @@ export const botTiming = { sync: false };
 
 function later(game: Game, fn: () => void, min = 800, max = 4000) {
   const run = () => {
+    if (game.disposed) return;
     try {
       fn();
     } catch (e) {
@@ -350,7 +351,8 @@ const skips = new WeakMap<Game, Map<string, number>>();
 function afterHumans(game: Game, ph: string, done: (h: Player) => boolean, fn: () => void, minMs = 1500, maxMs = 6000) {
   if (botTiming.sync) return later(game, fn);
   const tick = () => {
-    if (game.phase !== ph) return;
+    // a party that was cleared away can sit in one phase forever; stop checking it so it can be freed
+    if (game.phase !== ph || game.disposed) return;
     const humans = game.party.filter((h) => !h.isBot && h.connected);
     const nearlyOut = game.endsAt !== null && !game.paused && game.endsAt - Date.now() < 12000;
     if (humans.every((h) => done(h) || h.ready) || nearlyOut) later(game, () => game.phase === ph && fn(), minMs / 2, maxMs / 2);

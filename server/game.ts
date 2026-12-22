@@ -194,6 +194,8 @@ export class Game {
   pausedLeft = 0;
   players: Player[] = [];
   rooms: Room[] = [];
+  /** Set once the party is cleared away, so its bots and timers stop and the party can be freed. */
+  disposed = false;
   chat: ChatMsg[] = [];
   bowl: { roomId: string | null; contributions: Map<string, Shape[]> } = { roomId: null, contributions: new Map() };
   bowlRoomTonight: string | null = null; // room whose bowl resolves next morning
@@ -659,6 +661,7 @@ export class Game {
   }
   /** Stop every timer, so a forgotten party leaves nothing running. */
   dispose() {
+    this.disposed = true;
     for (const u of this.uploads) dropUpload(u.id);
     this.uploads = [];
     if (this.timer) clearTimeout(this.timer);
