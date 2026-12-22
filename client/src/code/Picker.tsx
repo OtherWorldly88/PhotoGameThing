@@ -129,9 +129,54 @@ export function Picker({
     return () => window.removeEventListener('keydown', k);
   }, []);
 
+  // a phone has no keys until a text box is focused, so a hidden box borrows its keyboard.
+  // Phone keyboards often send no usable keydown, so the letters are read from what was typed.
+  const touch = useRef(typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches).current;
+  const box = useRef<HTMLInputElement>(null);
+  const [typing, setTyping] = useState(false);
+  const typed = (v: string) => {
+    if (v === '') {
+      const i = draft[active] ? active : Math.max(0, active - 1);
+      onChange(draft.map((x, j) => (j === i ? null : x)));
+      setAt(i);
+      return;
+    }
+    const l = [...v.toUpperCase()].reverse().find((c) => letters.includes(c));
+    if (l) put(l);
+  };
+
   const groups = byChart(slots);
   return (
     <div className="cc-picker">
+      {touch && (
+        <div className="cc-type">
+          <button type="button" className="btn small" aria-pressed={typing} onClick={() => (typing ? box.current?.blur() : box.current?.focus())}>
+            {typing ? 'Hide my keyboard' : 'Type with my keyboard'}
+          </button>
+          {/* holds one space so that backspace still reports a change */}
+          <input
+            ref={box}
+            className="cc-typebox"
+            value=" "
+            aria-label="Type your letters"
+            autoCapitalize="characters"
+            autoComplete="off"
+            autoCorrect="off"
+            spellCheck={false}
+            enterKeyHint="done"
+            onChange={(e) => (e.target.value === '' ? typed('') : e.target.value.trim() && typed(e.target.value.trim()))}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                onEnter?.();
+              }
+            }}
+            onFocus={() => setTyping(true)}
+            onBlur={() => setTyping(false)}
+          />
+          <span className="small muted">{typing ? 'Type your letters. Tap a box to change it.' : 'or tap the letters below.'}</span>
+        </div>
+      )}
       <div className="cc-row cc-draft">
         {groups.map((g) => (
           <span key={g.name} className="cc-group">

@@ -310,3 +310,6 @@
 }
 .cc-left .cc-people { max-height: calc(100vh - 180px); gap: 12px; }
 @media (max-width: 1240px) { .cc-left .cc-people { max-height: 320px; } }
+/* phones can type with their own keyboard through a box nobody sees */
+.cc-type { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; position: relative; margin-bottom: 8px; }
+.cc-typebox { position: absolute; left: 0; top: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; font-size: 16px; caret-color: transparent; }
