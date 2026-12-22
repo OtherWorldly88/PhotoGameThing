@@ -216,10 +216,7 @@ export function useGameSounds(view: CodeView) {
     else if (view.members.length > was.members.length) play('join');
     else {
       const seen = was.chat[was.chat.length - 1]?.id ?? 0;
-      const said = (p: CodeView['prizes'][number]) => p.comments?.[p.comments.length - 1]?.id ?? 0;
-      const before = new Map(was.prizes.map((p) => [p.id, said(p)]));
-      const comment = view.prizes.some((p) => p.comments?.some((c) => c.id > (before.get(p.id) ?? said(p)) && c.by !== view.you));
-      if (comment || view.chat.some((c) => c.id > seen && c.by && c.by !== view.you)) play('chat');
+      if (view.chat.some((c) => c.id > seen && c.by && c.by !== view.you)) play('chat');
     }
   }, [view]);
 }

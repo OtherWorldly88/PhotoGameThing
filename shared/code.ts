@@ -282,8 +282,6 @@ export interface CodePrize {
   blurred: boolean;
   /** it moves when opened */
   animated: boolean;
-  /** The photo's own chat, for its owner and the winners who have claimed it. null until you may read it. */
-  comments: CodeChat[] | null;
   /** Only the photo's owner gets this. */
   winners?: PrizeWinner[];
 }
@@ -293,6 +291,8 @@ export interface CodeChat {
   avatar: Avatar | null;
   text: string;
   by: string | null;
+  /** a comment on this prize photo, made while it was open */
+  photo?: string;
 }
 export interface Voter {
   name: string;

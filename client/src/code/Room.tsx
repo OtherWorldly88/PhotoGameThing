@@ -89,7 +89,7 @@ export function Room({ view }: { view: CodeView }) {
                   : `From ${prize.from}${prize.blurred ? ', who chose to give a blurred version' : ''}. Your name is on this copy, and ${prize.from} can see while you have it open.`}
               </p>
             </div>
-            <PhotoChat prize={prize} />
+            <PhotoChat view={view} prize={prize} />
           </div>
         </Modal>
       )}
@@ -526,7 +526,7 @@ function People({ view }: { view: CodeView }) {
 }
 
 /** Chat lines and the box to add one, with an emoji picker. A line that is only one emoji is shown large, like a sticker. */
-function Lines({ lines, onSay, max, placeholder, empty }: { lines: CodeChat[]; onSay: (text: string) => void; max: number; placeholder: string; empty?: string }) {
+function Lines({ lines, prizes, onSay, max, placeholder }: { lines: CodeChat[]; prizes: CodePrize[]; onSay: (text: string) => void; max: number; placeholder: string }) {
   const [text, setText] = useState('');
   const [picking, setPicking] = useState(false);
   const list = useRef<HTMLDivElement>(null);
@@ -542,10 +542,10 @@ function Lines({ lines, onSay, max, placeholder, empty }: { lines: CodeChat[]; o
   return (
     <>
       <div className="cc-lines" ref={list} role="log">
-        {!lines.length && empty && <p className="sys">{empty}</p>}
         {lines.map((c) => (
           <p key={c.id} className={c.by ? '' : 'sys'}>
             {c.avatar && <Face avatar={c.avatar} size={28} />}
+            {c.photo && <Commented prize={prizes.find((p) => p.id === c.photo)} />}
             <span>
               {c.by && <b>{c.name}: </b>}
               {EMOJIS.includes(c.text) ? <span className="cc-sticker">{c.text}</span> : c.text}
@@ -582,17 +582,29 @@ function Lines({ lines, onSay, max, placeholder, empty }: { lines: CodeChat[]; o
 function Talk({ view }: { view: CodeView }) {
   return (
     <Panel title="Chat" className="cc-talk">
-      <Lines lines={view.chat} onSay={(text) => send({ t: 'chat', text })} max={300} placeholder="Say something" />
+      <Lines lines={view.chat} prizes={view.prizes} onSay={(text) => send({ t: 'chat', text })} max={300} placeholder="Say something" />
     </Panel>
   );
 }
 
-/** A photo's own chat, next to it while it is open. Its owner and the winners who claimed it can read and write. */
-function PhotoChat({ prize }: { prize: CodePrize }) {
+/** Marks a chat line as a comment on a photo: its small picture, or a plain frame for people who don't have that photo. */
+function Commented({ prize }: { prize?: CodePrize }) {
+  return prize ? (
+    <img className="cc-about" src={prize.thumb} alt={`About the photo from ${prize.from}`} title={`About the photo from ${prize.from}`} draggable={false} />
+  ) : (
+    <span className="cc-about" role="img" aria-label="About a photo" title="About a photo">
+      🖼
+    </span>
+  );
+}
+
+/** The room's chat next to an open photo. What you say here is marked as a comment on that photo. */
+function PhotoChat({ view, prize }: { view: CodeView; prize: CodePrize }) {
   return (
-    <section className="cc-talk cc-photo-chat" aria-label="Chat about this photo">
-      <h3>Chat about this photo</h3>
-      <Lines lines={prize.comments ?? []} onSay={(text) => send({ t: 'comment', id: prize.id, text })} max={200} placeholder="Comment on the photo" empty="Say what you think. An emoji sent on its own shows as a big sticker." />
+    <section className="cc-talk cc-photo-chat" aria-label="Chat">
+      <h3>Chat</h3>
+      <Lines lines={view.chat} prizes={view.prizes} onSay={(text) => send({ t: 'comment', id: prize.id, text })} max={200} placeholder="Comment on the photo" />
+      <p className="small muted">Sent from here, your message shows in the room's chat with this photo's thumbnail beside it.</p>
     </section>
   );
 }

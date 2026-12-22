@@ -20,7 +20,6 @@ import {
   TIMERS,
   validCode,
   type Clues,
-  type CodeChat,
   type CodeGuess,
   type CodeMsg,
   type CodeSettings,
@@ -81,7 +80,6 @@ interface Prize extends Photo {
   /** member ids with the full photo on screen right now */
   viewing: Set<string>;
   blurred: boolean;
-  comments: CodeChat[];
 }
 
 export class CodeRoom {
@@ -142,8 +140,8 @@ export class CodeRoom {
   get suggested() {
     return suggestRounds(this.settings);
   }
-  say(text: string, by: Member | null = null) {
-    this.chat.push({ id: ++this.chatId, name: by?.name ?? '', avatar: by?.avatar ?? null, text, by: by?.id ?? null });
+  say(text: string, by: Member | null = null, photo?: string) {
+    this.chat.push({ id: ++this.chatId, name: by?.name ?? '', avatar: by?.avatar ?? null, text, by: by?.id ?? null, ...(photo ? { photo } : {}) });
     if (this.chat.length > 150) this.chat.shift();
   }
 
@@ -308,7 +306,7 @@ export class CodeRoom {
   /** The photo becomes a prize for everyone who was guessing. */
   private awardPhoto() {
     if (!this.photo) return;
-    this.prizes.push({ ...this.photo, small: undefined, silhouette: undefined, outline: undefined, winners: new Set(this.guessers().map((m) => m.id)), claimed: new Map(), viewing: new Set(), blurred: this.settings.reward === 'blurred', comments: [] });
+    this.prizes.push({ ...this.photo, small: undefined, silhouette: undefined, outline: undefined, winners: new Set(this.guessers().map((m) => m.id)), claimed: new Map(), viewing: new Set(), blurred: this.settings.reward === 'blurred' });
     this.photo = null;
     this.photoShown = true;
     if (this.prizes.length > MAX_PRIZES) this.dropPrize(this.prizes[0]);
@@ -519,9 +517,8 @@ export class CodeRoom {
         const p = this.prizes.find((x) => x.id === m.id);
         if (!p || (p.ownerId !== me.id && !p.claimed.has(me.id))) return 'Claim the photo first.';
         const text = String(m.text ?? '').trim().slice(0, 200);
-        if (!text) return null;
-        p.comments.push({ id: ++this.chatId, name: me.name, avatar: me.avatar, text, by: me.id });
-        if (p.comments.length > 100) p.comments.shift();
+        // a comment goes into the room's one chat, marked with the photo it is about
+        if (text) this.say(text, me, p.id);
         return null;
       }
       case 'claim': {
@@ -602,7 +599,6 @@ export class CodeRoom {
           winners: p.ownerId === me.id ? this.whoSaw(p) : undefined,
           blurred: p.blurred,
           animated: hasMotion(p.src) && !(p.blurred && p.ownerId !== me.id),
-          comments: p.ownerId === me.id || p.claimed.has(me.id) ? p.comments : null,
         })),
     };
   }
