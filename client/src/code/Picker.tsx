@@ -39,10 +39,11 @@ export function byChart(slots: Slot[]) {
   return groups;
 }
 
-export function CodeRow({ slots, letters, marks, steps, lines, votes }: { slots: Slot[]; letters: string | (string | null)[]; marks?: Mark[] | null; steps?: number[]; lines?: boolean[]; votes?: number[] }) {
+/** `pictures` puts the picture of each letter's square under it. */
+export function CodeRow({ slots, letters, marks, steps, lines, votes, pictures }: { slots: Slot[]; letters: string | (string | null)[]; marks?: Mark[] | null; steps?: number[]; lines?: boolean[]; votes?: number[]; pictures?: boolean }) {
   const groups = byChart(slots);
   return (
-    <span className="cc-row">
+    <span className={`cc-row ${pictures ? 'cc-pictured' : ''}`}>
       {groups.map((g) => (
         <span key={g.name} className="cc-group">
           {groups.length > 1 && <small>{g.name}</small>}
@@ -50,6 +51,7 @@ export function CodeRow({ slots, letters, marks, steps, lines, votes }: { slots:
             {g.items.map(({ slot, i }) => (
               <span key={i} className="cc-voted">
                 <Tile slot={slot} letter={letters[i] ?? null} mark={marks?.[i]} steps={marks ? steps?.[i] : undefined} line={marks ? lines?.[i] : undefined} delay={revealAt(i, slots.length)} />
+                {pictures && slot.chart !== 'word' && <span className="cc-thumb">{letters[i] && <SquareArtPicture chart={slot.chart} grid={slot.n} letter={letters[i]!} />}</span>}
                 {votes && <small>{votes[i] ? `${votes[i]} vote${votes[i] === 1 ? '' : 's'}` : 'random'}</small>}
               </span>
             ))}
@@ -185,6 +187,7 @@ export function Picker({
               {g.items.map(({ slot: s, i }) => (
                 <button key={i} type="button" className={`cc-slot ${i === active ? 'on' : ''}`} onClick={() => setAt(i)} aria-label={s.chart === 'word' ? `Letter ${i + 1}` : `Letter ${i + 1}: ${gridOf(s).title}`} aria-pressed={i === active}>
                   <Tile slot={s} letter={draft[i]} />
+                  {s.chart !== 'word' && <span className={`cc-thumb ${s.chart === 'body' ? 'tall' : ''}`}>{draft[i] && <SquareArtPicture chart={s.chart} grid={s.n} letter={draft[i]!} />}</span>}
                 </button>
               ))}
             </span>

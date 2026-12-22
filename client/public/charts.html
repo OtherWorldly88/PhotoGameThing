@@ -1,0 +1,1296 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Anatomy code charts</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&amp;display=swap">
+<style>
+body{margin:0;background:#ffffff}
+.grids{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:32px 40px}
+@media(max-width:1559px){.grids{grid-template-columns:minmax(0,1fr)}}
+a{color:#0b5c63}a:hover{color:#083f44}
+button{font-family:inherit}
+button:focus-visible{outline:3px solid #1b2a30;outline-offset:1px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<noscript>This page needs JavaScript to show the charts.</noscript>
+<template id="t-Main">
+
+<div style="width: 100%; background: #ffffff; color: #1b2a30; font-family: Archivo, Arial, sans-serif; display: flex; flex-direction: column">
+
+<div style="width: 100%; max-width: 1840px; margin: 0 auto; box-sizing: border-box; padding: 44px clamp(16px, 3.4vw, 48px) 20px; display: flex; flex-direction: column; gap: 18px">
+<h1 style="margin: 0; font-size: 50px; line-height: 1.05; font-weight: 800; letter-spacing: -0.01em">Anatomy code charts</h1>
+<p style="margin: 0; font-size: 19px; line-height: 1.4; max-width: 760px">Choose which charts to show, then pick a body part to open its chart. One chart shows at a time, and your picks are kept when you switch. Each chart gives a short code, and all of them are collected in one line below.</p>
+<div role="group" aria-label="Which charts to show" style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap">
+<span style="font-size: 17px; font-weight: 600; margin-right: 4px">Show charts for</span>
+<sc-for list="{{ sexes }}" as="s" hint-placeholder-count="3">
+<button type="button" aria-pressed="{{ s.on }}" onClick="{{ s.pick }}" style="height: 48px; padding: 0 22px; border: 2px solid #1b2a30; border-radius: 6px; background: {{ s.bg }}; color: {{ s.fg }}; font-size: 17px; font-weight: 700; cursor: pointer">{{ s.name }}</button>
+</sc-for>
+</div>
+<div style="font-size: 15px; line-height: 1.4; color: #34454b">{{ hint }}</div>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; background: #e9f1ee; border-radius: 10px; padding: 14px 16px 14px 20px">
+<div style="flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 4px">
+<div style="font-size: 14px; font-weight: 600">Your full code</div>
+<div style="font-size: 24px; line-height: 1.25; font-weight: 800; letter-spacing: 0.03em; user-select: all; overflow-wrap: anywhere">{{ summary }}</div>
+</div>
+<button type="button" onClick="{{ copy }}" style="flex: none; height: 44px; padding: 0 16px; border: 0; border-radius: 6px; background: #1b2a30; color: #ffffff; font-size: 14px; font-weight: 600; cursor: pointer">{{ copyLabel }}</button>
+<sc-if value="{{ inGame }}" hint-placeholder-val="{{ false }}">
+<button type="button" onClick="{{ sendIt }}" style="flex: none; height: 44px; padding: 0 18px; border: 0; border-radius: 6px; background: #0b5c63; color: #ffffff; font-size: 15px; font-weight: 700; cursor: pointer">Send to the game</button>
+</sc-if>
+</div>
+<form onSubmit="{{ paste }}" style="display: flex; flex-direction: column; gap: 6px; margin: 0; max-width: 900px">
+<label for="code-in-all" style="font-size: 15px; font-weight: 600">Have a full code? Paste it here</label>
+<div style="display: flex; gap: 8px; flex-wrap: wrap">
+<input id="code-in-all" name="code" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="F | Body HCM | Breast Both HKN | Vulva Both MHL" style="flex: 1 1 320px; min-width: 0; height: 48px; box-sizing: border-box; padding: 0 12px; border: 2px solid #1b2a30; border-radius: 6px; background: #ffffff; color: #1b2a30; font-family: inherit; font-size: 17px; font-weight: 600; letter-spacing: 0.03em">
+<button type="submit" style="flex: none; height: 48px; padding: 0 20px; border: 0; border-radius: 6px; background: #1b2a30; color: #ffffff; font-size: 16px; font-weight: 700; cursor: pointer">Show this code</button>
+</div>
+<div role="status" style="font-size: 14px; line-height: 1.4; min-height: 20px; color: {{ pColor }}">{{ pMsg }}</div>
+</form>
+</div>
+
+<div id="chart-tabs" style="position: sticky; top: 0; z-index: 5; background: #ffffff; border-top: 2px solid #d5dbd9; border-bottom: 2px solid #d5dbd9; scroll-margin-top: 0">
+<div role="group" aria-label="Body part chart to show" style="width: 100%; max-width: 1840px; margin: 0 auto; box-sizing: border-box; padding: 10px clamp(16px, 3.4vw, 48px); display: flex; align-items: center; gap: 8px; flex-wrap: wrap">
+<span style="font-size: 16px; font-weight: 600; margin-right: 4px">Body part</span>
+<sc-for list="{{ tabs }}" as="t" hint-placeholder-count="3">
+<button type="button" aria-pressed="{{ t.on }}" onClick="{{ t.pick }}" style="height: 44px; padding: 0 16px; border: 2px solid #1b2a30; border-radius: 6px; background: {{ t.bg }}; color: {{ t.fg }}; font-size: 16px; font-weight: 700; cursor: pointer; display: flex; align-items: center; gap: 8px"><span>{{ t.name }}</span><span style="font-size: 14px; font-weight: 600; letter-spacing: 0.04em; opacity: 0.85">{{ t.code }}</span></button>
+</sc-for>
+</div>
+</div>
+<div style="display: {{ dBody }}">
+<dc-import name="Body" embedded="{{ true }}" on-code="{{ setBody }}" code-in="{{ inBody }}" hint-size="100%,2200px"></dc-import>
+</div>
+<sc-if value="{{ showF }}" hint-placeholder-val="{{ false }}">
+<div style="display: {{ dBreast }}">
+<dc-import name="Breast" embedded="{{ true }}" on-code="{{ setBreast }}" code-in="{{ inBreast }}" hint-size="100%,1850px"></dc-import>
+</div>
+<div style="display: {{ dVulva }}">
+<dc-import name="Vulva" embedded="{{ true }}" on-code="{{ setVulva }}" code-in="{{ inVulva }}" hint-size="100%,2030px"></dc-import>
+</div>
+</sc-if>
+<sc-if value="{{ showM }}" hint-placeholder-val="{{ false }}">
+<div style="display: {{ dPenis }}">
+<dc-import name="Penis" embedded="{{ true }}" on-code="{{ setPenis }}" code-in="{{ inPenis }}" hint-size="100%,1880px"></dc-import>
+</div>
+</sc-if>
+<div style="display: {{ dAll }}">
+<div style="width: 100%; max-width: 1840px; margin: 0 auto; box-sizing: border-box; padding: 28px clamp(16px, 3.4vw, 48px) 32px; display: flex; flex-wrap: wrap; gap: 32px 40px; align-items: flex-start">
+<div style="flex: 3 1 520px; min-width: 0; max-width: 1000px; display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 0; font-size: 36px; line-height: 1.05; font-weight: 800; letter-spacing: -0.01em">Complete body</h2>
+<p style="margin: 0; font-size: 18px; line-height: 1.4; max-width: 720px">Every pick drawn together on one figure, to scale against the ruler. Anything not picked yet is drawn as average. Small details are shown larger in the close-ups.</p>
+<svg role="img" aria-label="{{ allLabel }}" width="100%" viewBox="0 0 164 124" fill="none" stroke-linecap="round" stroke-linejoin="round" style="display: block; width: 100%; height: auto; aspect-ratio: 164 / 124; background: #f6f7f6; border-radius: 10px">
+<path d="{{ wb.back }}" fill="#ebbba2" stroke="#3a2620" stroke-width="0.45"></path>
+<g transform="{{ tS }}">
+<path d="{{ sbLine }}" stroke="#3a2620" stroke-width="{{ swS2 }}"></path>
+</g>
+<path d="{{ wb.body }}" fill="#f0c9b2" stroke="#3a2620" stroke-width="0.45"></path>
+<path d="{{ wb.head }}" fill="#f0c9b2" stroke="#3a2620" stroke-width="0.45"></path>
+<g transform="{{ tS }}">
+<path d="{{ sbFill }}" fill="#f0c9b2"></path>
+<path d="{{ sbNip }}" fill="#9c5041"></path>
+</g>
+<path d="{{ wb.over }}" fill="#ebbba2" stroke="#3a2620" stroke-width="0.45"></path>
+<path d="{{ wb.marks }}" stroke="#b97f66" stroke-width="0.4"></path>
+<path d="{{ wb.ruler }}" stroke="#1b2a30" stroke-width="0.6"></path>
+<g transform="{{ tB }}">
+<path d="{{ ob.body }}" fill="#f6d6c3"></path>
+<path d="{{ ob.shade }}" fill="#dca68b" fill-opacity="0.65"></path>
+<path d="{{ ob.edge }}" stroke="#3a2620" stroke-width="{{ swB }}"></path>
+<clipPath id="all-clip-b"><path d="{{ ob.body }}"></path></clipPath>
+<g clip-path="url(#all-clip-b)">
+<path d="{{ ob.a0 }}" fill="#c98270" fill-opacity="{{ ob.o0 }}"></path>
+<path d="{{ ob.a1 }}" fill="#c98270" fill-opacity="{{ ob.o1 }}"></path>
+</g>
+<path d="{{ ob.ring }}" stroke="#8a4638" stroke-width="1"></path>
+<path d="{{ ob.nip }}" fill="#9c5041" stroke="#6b2f25" stroke-width="0.6"></path>
+</g>
+<path d="{{ vOuter }}" fill="#f6d6c3" stroke="#3a2620" stroke-width="0.3"></path>
+<path d="{{ vInner }}" fill="{{ ov.lipFill }}" stroke="{{ ov.lipEdge }}" stroke-width="0.2"></path>
+<path d="{{ vCleft }}" stroke="#3a2620" stroke-width="0.35"></path>
+<g transform="{{ tP }}">
+<path d="{{ op.scro }}" fill="#e3b29a" stroke="#3a2620" stroke-width="4"></path>
+<path d="{{ op.shaft }}" fill="#f4d0bb" stroke="#3a2620" stroke-width="4"></path>
+<path d="{{ op.glans }}" fill="#dda093" stroke="#3a2620" stroke-width="4"></path>
+<path d="{{ op.fore }}" fill="#efc4ae" stroke="#3a2620" stroke-width="4"></path>
+<path d="{{ op.lines }}" stroke="#8a5646" stroke-width="3"></path>
+</g>
+<text x="19" y="89.5" text-anchor="end" font-size="5" font-weight="700" fill="#1b2a30">50</text>
+<text x="19" y="64.5" text-anchor="end" font-size="5" font-weight="700" fill="#1b2a30">100</text>
+<text x="19" y="39.5" text-anchor="end" font-size="5" font-weight="700" fill="#1b2a30">150</text>
+<text x="19" y="14.5" text-anchor="end" font-size="5" font-weight="700" fill="#1b2a30">200</text>
+<text x="19" y="120" text-anchor="end" font-size="4" font-weight="600" fill="#43545b">cm</text>
+<text x="56" y="120.5" text-anchor="middle" font-size="4.5" font-weight="600" fill="#1b2a30">Side</text>
+<text x="130" y="120.5" text-anchor="middle" font-size="4.5" font-weight="600" fill="#1b2a30">Front</text>
+</svg>
+</div>
+<div style="flex: 1 1 320px; min-width: 0; max-width: 460px; display: flex; flex-direction: column; gap: 18px">
+<h3 style="margin: 0; font-size: 24px; line-height: 1.1; font-weight: 800">Close-ups</h3>
+<div style="font-size: 15px; line-height: 1.4; color: #34454b">{{ closeHint }}</div>
+<sc-if value="{{ showF }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; justify-content: space-between; align-items: baseline; gap: 8px"><span style="font-size: 17px; font-weight: 700">Breast</span><span style="font-size: 17px; font-weight: 800; letter-spacing: 0.05em">{{ kBreast }}</span></div>
+<svg role="img" aria-label="Breast close-up" width="100%" viewBox="2 14 116 90" fill="none" stroke-linecap="round" stroke-linejoin="round" style="display: block; width: 100%; height: auto; aspect-ratio: 116 / 90; background: #ffffff; border-radius: 8px">
+<path d="{{ cb.torso }}" fill="#f0c9b2" stroke="#3a2620" stroke-width="1.1"></path>
+<path d="{{ cb.gapfill }}" fill="#ffffff" stroke="#3a2620" stroke-width="1"></path>
+<path d="{{ cb.bones }}" stroke="#b97f66" stroke-width="1"></path>
+<path d="{{ cb.body }}" fill="#f6d6c3"></path>
+<path d="{{ cb.shade }}" fill="#dca68b" fill-opacity="0.65"></path>
+<path d="{{ cb.edge }}" stroke="#3a2620" stroke-width="1.1"></path>
+<clipPath id="all-clip-a"><path d="{{ cb.body }}"></path></clipPath>
+<g clip-path="url(#all-clip-a)">
+<path d="{{ cb.a0 }}" fill="#c98270" fill-opacity="{{ cb.o0 }}"></path>
+<path d="{{ cb.a1 }}" fill="#c98270" fill-opacity="{{ cb.o1 }}"></path>
+<path d="{{ cb.dots }}" fill="#a9604f"></path>
+</g>
+<path d="{{ cb.ring }}" stroke="#8a4638" stroke-width="0.6"></path>
+<path d="{{ cb.nip }}" fill="#9c5041" stroke="#6b2f25" stroke-width="0.4"></path>
+<path d="{{ cb.hi }}" fill="#e3a898"></path>
+</svg>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; justify-content: space-between; align-items: baseline; gap: 8px"><span style="font-size: 17px; font-weight: 700">Vulva</span><span style="font-size: 17px; font-weight: 800; letter-spacing: 0.05em">{{ kVulva }}</span></div>
+<svg role="img" aria-label="Vulva close-up" width="100%" viewBox="8 14 104 92" fill="none" stroke-linecap="round" stroke-linejoin="round" style="display: block; width: 100%; height: auto; aspect-ratio: 104 / 92; background: #f0c9b2; border-radius: 8px">
+<path d="{{ cv.crease }}" stroke="#c9957c" stroke-width="1"></path>
+<path d="{{ cv.outer }}" fill="#f6d6c3" stroke="#3a2620" stroke-width="1"></path>
+<path d="{{ cv.shade }}" fill="#dca68b" fill-opacity="0.6"></path>
+<path d="{{ cv.cleft }}" fill="#c98876" stroke="#3a2620" stroke-width="0.7"></path>
+<path d="{{ cv.open }}" fill="#8a4a40"></path>
+<path d="{{ cv.inner }}" fill="{{ cv.lipFill }}" stroke="{{ cv.lipEdge }}" stroke-width="{{ cv.lipW }}"></path>
+<path d="{{ cv.glans }}" fill="#d98a86" stroke="#6b2f25" stroke-width="0.5"></path>
+<path d="{{ cv.hi }}" fill="#f2c4be"></path>
+<path d="{{ cv.hood }}" fill="#e7b7a2" stroke="#3a2620" stroke-width="0.8"></path>
+<path d="{{ cv.folds }}" stroke="#3a2620" stroke-width="0.6"></path>
+</svg>
+</div>
+</sc-if>
+<sc-if value="{{ showM }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; justify-content: space-between; align-items: baseline; gap: 8px"><span style="font-size: 17px; font-weight: 700">Penis</span><span style="font-size: 17px; font-weight: 800; letter-spacing: 0.05em">{{ kPenis }}</span></div>
+<svg role="img" aria-label="Penis close-up: erect from above, erect from the side, and at rest" width="100%" viewBox="0 0 250 126" fill="none" stroke-linecap="round" stroke-linejoin="round" style="display: block; width: 100%; height: auto; aspect-ratio: 250 / 126; background: #ffffff; border-radius: 8px">
+<path d="{{ cp.scro }}" fill="#e3b29a" stroke="#3a2620" stroke-width="1.1"></path>
+<path d="{{ cp.shaft }}" fill="#f4d0bb" stroke="#3a2620" stroke-width="1.1"></path>
+<path d="{{ cp.glans }}" fill="#dda093" stroke="#3a2620" stroke-width="1.1"></path>
+<path d="{{ cp.fore }}" fill="#efc4ae" stroke="#3a2620" stroke-width="1.1"></path>
+<path d="{{ cp.lines }}" stroke="#8a5646" stroke-width="0.8"></path>
+<path d="{{ cp.marks }}" fill="#6b2f25" stroke="#6b2f25" stroke-width="0.8"></path>
+<path d="{{ cp.base }}" fill="#f0c9b2" stroke="#3a2620" stroke-width="1.1"></path>
+<path d="{{ cp.ruler }}" stroke="#1b2a30" stroke-width="0.7"></path>
+<text x="13" y="98.8" text-anchor="end" font-size="7.5" font-weight="700" fill="#1b2a30">5</text>
+<text x="13" y="83" text-anchor="end" font-size="7.5" font-weight="700" fill="#1b2a30">10</text>
+<text x="13" y="67.1" text-anchor="end" font-size="7.5" font-weight="700" fill="#1b2a30">15</text>
+</svg>
+<div style="font-size: 13px; color: #34454b">Erect from above, erect from the side, and at rest. Ruler in cm.</div>
+</div>
+</sc-if>
+</div>
+</div>
+</div>
+<div style="width: 100%; max-width: 1840px; margin: 0 auto; box-sizing: border-box; padding: 0 clamp(16px, 3.4vw, 48px) 32px; display: flex; flex-wrap: wrap; gap: 10px">
+<sc-for list="{{ steps }}" as="n" hint-placeholder-count="1">
+<button type="button" onClick="{{ n.pick }}" style="height: 48px; padding: 0 20px; border: 2px solid #1b2a30; border-radius: 6px; background: {{ n.bg }}; color: {{ n.fg }}; font-size: 16px; font-weight: 700; cursor: pointer">{{ n.label }}</button>
+</sc-for>
+</div>
+
+<div style="border-top: 2px solid #d5dbd9">
+<div style="width: 100%; max-width: 1840px; margin: 0 auto; box-sizing: border-box; padding: 28px clamp(16px, 3.4vw, 48px) 48px; display: flex; flex-direction: column; gap: 14px">
+<h2 style="margin: 0; font-size: 30px; line-height: 1.1; font-weight: 800">Your full result</h2>
+<div style="display: flex; flex-wrap: wrap; gap: 10px">
+<sc-for list="{{ parts }}" as="p" hint-placeholder-count="3">
+<div style="flex: 1 1 220px; max-width: 420px; box-sizing: border-box; border: 2px solid #1b2a30; border-radius: 8px; padding: 12px 16px; display: flex; flex-direction: column; gap: 2px">
+<div style="font-size: 15px; font-weight: 600">{{ p.name }}</div>
+<div style="font-size: 26px; line-height: 1.2; font-weight: 800; letter-spacing: 0.05em; overflow-wrap: anywhere">{{ p.code }}</div>
+</div>
+</sc-for>
+</div>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px"><button type="button" onClick="{{ copy }}" style="height: 48px; padding: 0 20px; border: 0; border-radius: 6px; background: #1b2a30; color: #ffffff; font-size: 16px; font-weight: 700; cursor: pointer">{{ copyLabel }}</button><span style="font-size: 15px; line-height: 1.4; color: #34454b">Nothing you pick is saved or sent anywhere. Copy the code to keep it.</span></div>
+</div>
+</div>
+</div>
+</template>
+<template id="t-Body">
+
+<div style="width: 100%; max-width: 1840px; margin: 0 auto; box-sizing: border-box; padding: {{ padTop }} clamp(16px, 3.4vw, 48px) 40px; background: #ffffff; color: #1b2a30; font-family: Archivo, Arial, sans-serif; display: flex; flex-wrap: wrap; gap: 40px; align-items: flex-start">
+<div style="flex: 999 1 520px; min-width: 0; display: flex; flex-direction: column; gap: 28px">
+
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 20px 48px">
+<div style="display: flex; flex-direction: column; gap: 10px">
+<h1 style="margin: 0; font-size: {{ titleSize }}; line-height: 1.05; font-weight: 800; letter-spacing: -0.01em">Body size and shape code chart</h1>
+<p style="margin: 0; font-size: 19px; line-height: 1.4; max-width: 700px">Pick one square from each chart. Three letters describe height, build and shape, and the picture on the right builds your result as you pick. A fourth letter for the side profile is optional. Already have a code? Type it into the box under the picture.</p>
+</div>
+<div style="flex: 1 1 300px; max-width: 480px; background: #e9f1ee; border-radius: 10px; padding: 16px 20px; box-sizing: border-box; font-size: 15px; line-height: 1.45">
+<div style="display: flex; align-items: baseline; gap: 14px"><span style="font-weight: 600">Example</span><span style="font-size: 30px; font-weight: 800; letter-spacing: 0.12em"><span style="color: #0b5c63">H</span><span style="color: #7a2e5d">C</span><span style="color: #9a4314">M</span></span></div>
+<div>H: 165–175 cm tall, slim to medium build. C: straight shape, balanced legs. M: toned, medium frame.</div>
+</div>
+</div>
+
+<div style="background: #e9f1ee; border-radius: 10px; padding: 14px 20px; font-size: 16px; line-height: 1.45">Bodies of every height, build and shape on this chart are normal. BMI is a rough guide only: it does not tell muscle from fat.</div>
+
+<div class="grids">
+<sc-for list="{{ grids }}" as="g" hint-placeholder-count="4">
+<div style="display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: center; gap: 12px; min-height: 46px">
+<div style="flex: none; width: 42px; height: 42px; border-radius: 21px; background: {{ g.color }}; color: #ffffff; font-size: 23px; font-weight: 800; display: flex; align-items: center; justify-content: center">{{ g.n }}</div>
+<div><h2 style="margin: 0; font-size: 22px; line-height: 1.15; font-weight: 700">{{ g.title }}</h2><div style="font-size: 14px; line-height: 1.3; color: #43545b">{{ g.sub }}</div></div>
+</div>
+<div style="display: grid; grid-template-columns: 138px repeat(5, minmax(0, 1fr)); gap: 4px; align-items: end">
+<div></div>
+<sc-for list="{{ g.cols }}" as="h" hint-placeholder-count="5">
+<div style="text-align: center; font-size: 14px; line-height: 1.2; padding-bottom: 3px"><div style="font-weight: 700; font-size: 15px">{{ h.a }}</div><div style="color: #43545b">{{ h.b }}</div></div>
+</sc-for>
+</div>
+<sc-for list="{{ g.rows }}" as="r" hint-placeholder-count="5">
+<div style="display: grid; grid-template-columns: 138px repeat(5, minmax(0, 1fr)); gap: 4px; align-items: center">
+<div style="font-size: 14px; line-height: 1.2; padding-right: 6px"><div style="font-weight: 700; font-size: 15px">{{ r.a }}</div><div style="color: #43545b">{{ r.b }}</div></div>
+<sc-for list="{{ r.cells }}" as="c" hint-placeholder-count="5">
+<button type="button" aria-label="{{ c.label }}" aria-pressed="{{ c.on }}" onClick="{{ c.pick }}" style="position: relative; height: 132px; padding: 0; border: 3px solid {{ c.border }}; border-radius: 6px; background: {{ c.bg }}; cursor: pointer; display: flex; align-items: center; justify-content: center; overflow: hidden">
+<span style="position: absolute; left: 0; top: 0; min-width: 24px; box-sizing: border-box; padding: 1px 5px 2px; text-align: center; border-radius: 0 0 6px 0; background: {{ c.tagBg }}; font-size: 17px; line-height: 1.15; font-weight: 800; color: {{ c.tagFg }}">{{ c.k }}</span>
+<svg aria-hidden="true" width="100%" height="100%" viewBox="{{ g.vb }}" fill="none" stroke-linecap="round" stroke-linejoin="round" style="display: block">
+<path d="{{ c.back }}" fill="#ebbba2" stroke="#3a2620" stroke-width="1.2"></path>
+<path d="{{ c.body }}" fill="#f0c9b2" stroke="#3a2620" stroke-width="1.2"></path>
+<path d="{{ c.head }}" fill="#f0c9b2" stroke="#3a2620" stroke-width="1.2"></path>
+<path d="{{ c.over }}" fill="#ebbba2" stroke="#3a2620" stroke-width="1.2"></path>
+<path d="{{ c.ruler }}" stroke="#1b2a30" stroke-width="1"></path>
+<text x="19" y="91" text-anchor="end" font-size="11" font-weight="700" fill="#1b2a30">{{ g.t50 }}</text>
+<text x="19" y="66" text-anchor="end" font-size="11" font-weight="700" fill="#1b2a30">{{ g.t100 }}</text>
+<text x="19" y="41" text-anchor="end" font-size="11" font-weight="700" fill="#1b2a30">{{ g.t150 }}</text>
+</svg>
+</button>
+</sc-for>
+</div>
+</sc-for>
+</div>
+</sc-for>
+</div>
+
+<div style="border: 2px solid #a3262a; border-radius: 10px; padding: 20px 24px; display: flex; flex-direction: column; gap: 10px">
+<h2 style="margin: 0; font-size: 22px; font-weight: 700; color: #a3262a">Get a change checked</h2>
+<p style="margin: 0; font-size: 16px; line-height: 1.45">See a doctor or nurse soon if you notice something new:</p>
+<ul style="margin: 0; padding-left: 20px; font-size: 16px; line-height: 1.45; columns: 2 260px; column-gap: 48px">
+<li>weight going up or down without trying</li>
+<li>new swelling in the belly, legs or ankles</li>
+<li>getting shorter, or a new curve in the back</li>
+<li>one side of the body changing shape</li>
+<li>a new lump anywhere</li>
+</ul>
+<p style="margin: 0; font-size: 14px; line-height: 1.4; color: #34454b">This code records appearance only. It cannot show whether a body is healthy.</p>
+</div>
+</div>
+<div style="flex: 1 1 420px; min-width: 0; box-sizing: border-box; position: sticky; top: {{ stickTop }}; max-height: calc(100vh - {{ stickGap }}); overflow-y: auto; background: #e9f1ee; border-radius: 10px; padding: 18px 20px 20px; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; justify-content: space-between; align-items: center; gap: 8px"><h2 style="margin: 0; font-size: 22px; font-weight: 700">Your result</h2><button type="button" onClick="{{ clear }}" style="height: 44px; padding: 0 12px; border: 1.5px solid #1b2a30; border-radius: 6px; background: #ffffff; color: #1b2a30; font-size: 14px; font-weight: 600; cursor: pointer">Clear</button></div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<svg role="img" aria-label="{{ lookLabel }}" width="100%" viewBox="0 0 200 122" fill="none" stroke-linecap="round" stroke-linejoin="round" style="display: block; width: 100%; height: auto; aspect-ratio: 200 / 122; background: #ffffff; border-radius: 8px">
+<path d="{{ look.back }}" fill="#ebbba2" stroke="#3a2620" stroke-width="0.9"></path>
+<path d="{{ look.body }}" fill="#f0c9b2" stroke="#3a2620" stroke-width="0.9"></path>
+<path d="{{ look.head }}" fill="#f0c9b2" stroke="#3a2620" stroke-width="0.9"></path>
+<path d="{{ look.over }}" fill="#ebbba2" stroke="#3a2620" stroke-width="0.9"></path>
+<path d="{{ look.ruler }}" stroke="#1b2a30" stroke-width="0.7"></path>
+<text x="21" y="92.500" text-anchor="end" font-size="7.500" font-weight="700" fill="#1b2a30">50</text>
+<text x="21" y="67.500" text-anchor="end" font-size="7.500" font-weight="700" fill="#1b2a30">100</text>
+<text x="21" y="42.500" text-anchor="end" font-size="7.500" font-weight="700" fill="#1b2a30">150</text>
+<text x="21" y="17.500" text-anchor="end" font-size="7.500" font-weight="700" fill="#1b2a30">200</text>
+<text x="21" y="120" text-anchor="end" font-size="6" font-weight="600" fill="#43545b">cm</text>
+</svg>
+<div style="display: grid; grid-template-columns: 62% 38%; font-size: 13px; font-weight: 600; text-align: center"><span>Front</span><span>Side</span></div>
+</div>
+<div style="display: flex; align-items: center; gap: 12px; background: #ffffff; border-radius: 8px; padding: 8px 8px 8px 14px"><div style="flex: 1; font-size: 26px; font-weight: 800; letter-spacing: 0.06em; user-select: all">{{ full }}</div><button type="button" onClick="{{ copy }}" style="flex: none; height: 44px; padding: 0 14px; border: 0; border-radius: 6px; background: #1b2a30; color: #ffffff; font-size: 14px; font-weight: 600; cursor: pointer">{{ copyLabel }}</button></div>
+<form onSubmit="{{ apply }}" style="display: flex; flex-direction: column; gap: 6px; margin: 0">
+<label for="code-in-body" style="font-size: 14px; font-weight: 600">Have a code? Type it here</label>
+<div style="display: flex; gap: 8px">
+<input id="code-in-body" name="code" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="HCM or HCMG" style="flex: 1; min-width: 0; height: 44px; box-sizing: border-box; padding: 0 12px; border: 2px solid #1b2a30; border-radius: 6px; background: #ffffff; color: #1b2a30; font-family: inherit; font-size: 18px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase">
+<button type="submit" style="flex: none; height: 44px; padding: 0 16px; border: 0; border-radius: 6px; background: #1b2a30; color: #ffffff; font-size: 14px; font-weight: 600; cursor: pointer">Show</button>
+</div>
+<div role="status" style="font-size: 13px; line-height: 1.3; min-height: 17px; color: {{ msgColor }}">{{ msg }}</div>
+</form>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; align-items: center; gap: 10px">
+<div style="flex: none; width: 92px; font-size: 16px; font-weight: 700">Your code</div>
+<sc-for list="{{ boxes }}" as="b" hint-placeholder-count="4">
+<div style="flex: none; width: 42px; height: 44px; box-sizing: border-box; border: 2px {{ b.style }} {{ b.color }}; border-radius: 6px; background: #ffffff; color: {{ b.color }}; font-size: 24px; font-weight: 800; display: flex; align-items: center; justify-content: center">{{ b.v }}</div>
+</sc-for>
+</div>
+<sc-for list="{{ lines }}" as="l" hint-placeholder-count="4">
+<div style="display: flex; gap: 8px; font-size: 14px; line-height: 1.3"><span style="flex: none; width: 14px; font-weight: 800; color: {{ l.color }}">{{ l.k }}</span><span>{{ l.text }}</span></div>
+</sc-for>
+</div>
+<div style="font-size: 13px; line-height: 1.35; color: #34454b">Anything not picked yet is drawn as average. The dashed box is the optional fourth letter. Height is to scale with the ruler. The rest is a guide.</div>
+</div>
+</div>
+</template>
+<template id="t-Breast">
+
+<div style="width: 100%; max-width: 1840px; margin: 0 auto; box-sizing: border-box; padding: {{ padTop }} clamp(16px, 3.4vw, 48px) 40px; background: #ffffff; color: #1b2a30; font-family: Archivo, Arial, sans-serif; display: flex; flex-wrap: wrap; gap: 40px; align-items: flex-start">
+<div style="flex: 999 1 520px; min-width: 0; display: flex; flex-direction: column; gap: 28px">
+
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 20px 48px">
+<div style="display: flex; flex-direction: column; gap: 10px">
+<h1 style="margin: 0; font-size: {{ titleSize }}; line-height: 1.05; font-weight: 800; letter-spacing: -0.01em">Breast anatomy code chart</h1>
+<p style="margin: 0; font-size: 19px; line-height: 1.4; max-width: 700px">Pick one square from each chart. Three letters describe one breast, and the picture on the right builds your result as you pick. Each pick applies to both sides. If your left and right differ, switch to one side and pick again for it. Already have a code? Type it into the box under the picture.</p>
+<div role="group" aria-label="Which side you are picking for" style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 4px">
+<span style="font-size: 16px; font-weight: 600; margin-right: 4px">Picking for</span>
+<sc-for list="{{ modes }}" as="m" hint-placeholder-count="3">
+<button type="button" aria-pressed="{{ m.on }}" onClick="{{ m.pick }}" style="height: 44px; padding: 0 16px; border: 2px solid #1b2a30; border-radius: 6px; background: {{ m.bg }}; color: {{ m.fg }}; font-size: 15px; font-weight: 700; cursor: pointer">{{ m.name }}</button>
+</sc-for>
+</div>
+</div>
+<div style="flex: 1 1 300px; max-width: 480px; background: #e9f1ee; border-radius: 10px; padding: 16px 20px; box-sizing: border-box; font-size: 15px; line-height: 1.45">
+<div style="display: flex; align-items: baseline; gap: 14px"><span style="font-weight: 600">Example</span><span style="font-size: 30px; font-weight: 800; letter-spacing: 0.12em"><span style="color: #0b5c63">H</span><span style="color: #7a2e5d">K</span><span style="color: #9a4314">N</span></span></div>
+<div>H: teardrop, medium. K: nipple level with the fold, facing forward. N: areola 3.5–4.5 cm, nipple 1–1.5 cm wide.</div>
+</div>
+</div>
+
+<div class="grids">
+<sc-for list="{{ grids }}" as="g" hint-placeholder-count="4">
+<div style="display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: center; gap: 12px; height: 46px">
+<div style="flex: none; width: 42px; height: 42px; border-radius: 21px; background: {{ g.color }}; color: #ffffff; font-size: 23px; font-weight: 800; display: flex; align-items: center; justify-content: center">{{ g.n }}</div>
+<div><h2 style="margin: 0; font-size: 22px; line-height: 1.15; font-weight: 700">{{ g.title }}</h2><div style="font-size: 14px; line-height: 1.3; color: #43545b">{{ g.sub }}</div></div>
+</div>
+<div style="display: grid; grid-template-columns: 138px repeat(5, minmax(0, 1fr)); gap: 4px; align-items: end">
+<div></div>
+<sc-for list="{{ g.cols }}" as="h" hint-placeholder-count="5">
+<div style="text-align: center; font-size: 14px; line-height: 1.2; padding-bottom: 3px"><div style="font-weight: 700; font-size: 15px">{{ h.a }}</div><div style="color: #43545b">{{ h.b }}</div></div>
+</sc-for>
+</div>
+<sc-for list="{{ g.rows }}" as="r" hint-placeholder-count="5">
+<div style="display: grid; grid-template-columns: 138px repeat(5, minmax(0, 1fr)); gap: 4px; align-items: center">
+<div style="display: flex; align-items: center; gap: 6px; font-size: 14px; line-height: 1.2; padding-right: 6px"><div style="flex: 1; min-width: 0"><div style="font-weight: 700; font-size: 15px">{{ r.a }}</div><div style="color: #43545b">{{ r.b }}</div></div>
+<sc-if value="{{ r.prof }}" hint-placeholder-val="{{ false }}"><svg aria-hidden="true" width="46" height="72" viewBox="0 0 46 72" fill="none" stroke-linecap="round" stroke-linejoin="round" style="flex: none"><path d="{{ r.prof }}" fill="#f3d3c0" stroke="#1b2a30" stroke-width="1.8"></path><path d="{{ r.pn }}" fill="#a5533f" stroke="#74332a" stroke-width="1"></path></svg></sc-if></div>
+<sc-for list="{{ r.cells }}" as="c" hint-placeholder-count="5">
+<button type="button" aria-label="{{ c.label }}" aria-pressed="{{ c.on }}" onClick="{{ c.pick }}" style="position: relative; height: 99px; padding: 0; border: 2px solid {{ c.border }}; border-radius: 6px; background: {{ c.bg }}; cursor: pointer; display: flex; align-items: center; justify-content: center; overflow: hidden">
+<span style="position: absolute; left: 0; top: 0; min-width: 24px; box-sizing: border-box; padding: 1px 5px 2px; text-align: center; border-radius: 4px 0 6px 0; background: #ffffff; font-size: 17px; line-height: 1.15; font-weight: 800; color: {{ g.color }}">{{ c.k }}</span>
+<svg aria-hidden="true" width="100%" height="100%" viewBox="{{ g.vb }}" fill="none" stroke-linecap="round" stroke-linejoin="round" style="display: block; border-radius: 4px">
+<path d="{{ c.torso }}" fill="#f0c9b2" stroke="#3a2620" stroke-width="1.5"></path>
+<path d="{{ c.gapfill }}" fill="{{ c.bg }}" stroke="#3a2620" stroke-width="1.3"></path>
+<path d="{{ c.bones }}" stroke="#b97f66" stroke-width="1.3"></path>
+<path d="{{ c.body }}" fill="#f6d6c3"></path>
+<path d="{{ c.shade }}" fill="#dca68b" fill-opacity="0.65"></path>
+<path d="{{ c.edge }}" stroke="#3a2620" stroke-width="1.5"></path>
+<path d="{{ c.areola }}" fill="#c98270" fill-opacity="{{ c.ao }}"></path>
+<path d="{{ c.dots }}" fill="#a9604f"></path>
+<path d="{{ c.ring }}" stroke="#8a4638" stroke-width="0.9"></path>
+<path d="{{ c.nip }}" fill="#9c5041" stroke="#6b2f25" stroke-width="0.7"></path>
+<path d="{{ c.hi }}" fill="#e3a898"></path>
+<path d="{{ c.dash }}" stroke="#1b2a30" stroke-width="1.1" stroke-dasharray="3 3"></path>
+<path d="{{ c.line }}" stroke="#1b2a30" stroke-width="1.7"></path>
+</svg>
+</button>
+</sc-for>
+</div>
+</sc-for>
+</div>
+</sc-for>
+</div>
+
+<div style="border: 2px solid #a3262a; border-radius: 10px; padding: 20px 24px; display: flex; flex-direction: column; gap: 10px">
+<h2 style="margin: 0; font-size: 22px; font-weight: 700; color: #a3262a">Get a change checked</h2>
+<p style="margin: 0; font-size: 16px; line-height: 1.45">See a doctor or nurse soon if you notice something new:</p>
+<ul style="margin: 0; padding-left: 20px; font-size: 16px; line-height: 1.45; columns: 2 260px; column-gap: 48px">
+<li>a lump or thickening in the breast or armpit</li>
+<li>a nipple that has started to turn in or change direction</li>
+<li>dimpled, puckered, red or crusted skin</li>
+<li>fluid from the nipple when not breastfeeding</li>
+<li>one breast changing size or shape</li>
+</ul>
+<p style="margin: 0; font-size: 14px; line-height: 1.4; color: #34454b">This code records appearance only. It cannot show whether a breast is healthy.</p>
+</div>
+</div>
+<div style="flex: 1 1 420px; min-width: 0; box-sizing: border-box; position: sticky; top: {{ stickTop }}; max-height: calc(100vh - {{ stickGap }}); overflow-y: auto; background: #e9f1ee; border-radius: 10px; padding: 18px 20px 20px; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; justify-content: space-between; align-items: center; gap: 8px"><h2 style="margin: 0; font-size: 22px; font-weight: 700">Your result</h2><div style="display: flex; gap: 8px"><button type="button" onClick="{{ clear }}" style="height: 44px; padding: 0 12px; border: 1.5px solid #1b2a30; border-radius: 6px; background: #ffffff; color: #1b2a30; font-size: 14px; font-weight: 600; cursor: pointer">Clear</button></div></div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<svg role="img" aria-label="{{ lookLabel }}" width="100%" viewBox="2 14 116 90" fill="none" stroke-linecap="round" stroke-linejoin="round" style="display: block; width: 100%; height: auto; aspect-ratio: 116 / 90; background: #ffffff; border-radius: 8px">
+<path d="{{ look.torso }}" fill="#f0c9b2" stroke="#3a2620" stroke-width="1.1"></path>
+<path d="{{ look.gapfill }}" fill="#ffffff" stroke="#3a2620" stroke-width="1"></path>
+<path d="{{ look.bones }}" stroke="#b97f66" stroke-width="1"></path>
+<path d="{{ look.body }}" fill="#f6d6c3"></path>
+<path d="{{ look.shade }}" fill="#dca68b" fill-opacity="0.65"></path>
+<path d="{{ look.edge }}" stroke="#3a2620" stroke-width="1.1"></path>
+<clipPath id="look-clip"><path d="{{ look.body }}"></path></clipPath>
+<g clip-path="url(#look-clip)">
+<path d="{{ look.a0 }}" fill="#c98270" fill-opacity="{{ look.o0 }}"></path>
+<path d="{{ look.a1 }}" fill="#c98270" fill-opacity="{{ look.o1 }}"></path>
+<path d="{{ look.dots }}" fill="#a9604f"></path>
+</g>
+<path d="{{ look.ring }}" stroke="#8a4638" stroke-width="0.6"></path>
+<path d="{{ look.nip }}" fill="#9c5041" stroke="#6b2f25" stroke-width="0.4"></path>
+<path d="{{ look.hi }}" fill="#e3a898"></path>
+</svg>
+<div style="display: flex; justify-content: space-between; font-size: 14px; font-weight: 600; padding: 0 4px"><span>Your right</span><span>Your left</span></div>
+</div>
+<div style="display: flex; align-items: center; gap: 12px; background: #ffffff; border-radius: 8px; padding: 8px 8px 8px 14px"><div style="flex: 1; font-size: 26px; font-weight: 800; letter-spacing: 0.06em; user-select: all">{{ full }}</div><button type="button" onClick="{{ copy }}" style="flex: none; height: 44px; padding: 0 14px; border: 0; border-radius: 6px; background: #1b2a30; color: #ffffff; font-size: 14px; font-weight: 600; cursor: pointer">{{ copyLabel }}</button></div>
+<form onSubmit="{{ apply }}" style="display: flex; flex-direction: column; gap: 6px; margin: 0">
+<label for="code-in-breast" style="font-size: 14px; font-weight: 600">Have a code? Type it here</label>
+<div style="display: flex; gap: 8px">
+<input id="code-in-breast" name="code" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="HKN or L GKN R HKN" style="flex: 1; min-width: 0; height: 44px; box-sizing: border-box; padding: 0 12px; border: 2px solid #1b2a30; border-radius: 6px; background: #ffffff; color: #1b2a30; font-family: inherit; font-size: 18px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase">
+<button type="submit" style="flex: none; height: 44px; padding: 0 16px; border: 0; border-radius: 6px; background: #1b2a30; color: #ffffff; font-size: 14px; font-weight: 600; cursor: pointer">Show</button>
+</div>
+<div role="status" style="font-size: 13px; line-height: 1.3; min-height: 17px; color: {{ msgColor }}">{{ msg }}</div>
+</form>
+<sc-for list="{{ sides }}" as="s" hint-placeholder-count="2">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; align-items: center; gap: 10px">
+<div style="flex: none; width: 92px; font-size: 16px; font-weight: 700">{{ s.name }}</div>
+<sc-for list="{{ s.boxes }}" as="b" hint-placeholder-count="4">
+<div style="flex: none; width: 42px; height: 44px; box-sizing: border-box; border: 2px {{ b.style }} {{ b.color }}; border-radius: 6px; background: #ffffff; color: {{ b.color }}; font-size: 24px; font-weight: 800; display: flex; align-items: center; justify-content: center">{{ b.v }}</div>
+</sc-for>
+</div>
+<sc-for list="{{ s.lines }}" as="l" hint-placeholder-count="4">
+<div style="display: flex; gap: 8px; font-size: 14px; line-height: 1.3"><span style="flex: none; width: 14px; font-weight: 800; color: {{ l.color }}">{{ l.k }}</span><span>{{ l.text }}</span></div>
+</sc-for>
+</div>
+</sc-for>
+<div style="font-size: 13px; line-height: 1.35; color: #34454b">Anything not picked yet is drawn as average. The dashed box is the optional fourth letter.</div>
+</div>
+</div>
+</template>
+<template id="t-Vulva">
+
+<div style="width: 100%; max-width: 1840px; margin: 0 auto; box-sizing: border-box; padding: {{ padTop }} clamp(16px, 3.4vw, 48px) 40px; background: #ffffff; color: #1b2a30; font-family: Archivo, Arial, sans-serif; display: flex; flex-wrap: wrap; gap: 40px; align-items: flex-start">
+<div style="flex: 999 1 520px; min-width: 0; display: flex; flex-direction: column; gap: 28px">
+
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 20px 48px">
+<div style="display: flex; flex-direction: column; gap: 10px">
+<h1 style="margin: 0; font-size: {{ titleSize }}; line-height: 1.05; font-weight: 800; letter-spacing: -0.01em">Vulva anatomy code chart</h1>
+<p style="margin: 0; font-size: 19px; line-height: 1.4; max-width: 700px">Pick one square from each chart. Three letters describe a vulva, and the picture on the right builds your result as you pick. Each pick applies to both sides. If your left and right lips differ, switch to one side and pick again in charts 1 and 2. Charts 3 and 4 describe the middle, so they always apply to both. Already have a code? Type it into the box under the picture.</p>
+<div role="group" aria-label="Which side you are picking for" style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 4px">
+<span style="font-size: 16px; font-weight: 600; margin-right: 4px">Picking for</span>
+<sc-for list="{{ modes }}" as="m" hint-placeholder-count="3">
+<button type="button" aria-pressed="{{ m.on }}" onClick="{{ m.pick }}" style="height: 44px; padding: 0 16px; border: 2px solid #1b2a30; border-radius: 6px; background: {{ m.bg }}; color: {{ m.fg }}; font-size: 15px; font-weight: 700; cursor: pointer">{{ m.name }}</button>
+</sc-for>
+</div>
+</div>
+<div style="flex: 1 1 300px; max-width: 480px; background: #e9f1ee; border-radius: 10px; padding: 16px 20px; box-sizing: border-box; font-size: 15px; line-height: 1.45">
+<div style="display: flex; align-items: baseline; gap: 14px"><span style="font-weight: 600">Example</span><span style="font-size: 30px; font-weight: 800; letter-spacing: 0.12em"><span style="color: #0b5c63">M</span><span style="color: #7a2e5d">H</span><span style="color: #9a4314">L</span></span></div>
+<div>M: outer lips medium, inner lips short. H: slightly wavy edge, widest in the middle. L: medium hood, tip of the glans shows.</div>
+</div>
+</div>
+
+<div style="background: #e9f1ee; border-radius: 10px; padding: 14px 20px; font-size: 16px; line-height: 1.45">Every shape on this chart is a normal variation, and uneven sides are common. To look, stand or sit relaxed and use a hand mirror in good light.</div>
+
+<div class="grids">
+<sc-for list="{{ grids }}" as="g" hint-placeholder-count="4">
+<div style="display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: center; gap: 12px; min-height: 46px">
+<div style="flex: none; width: 42px; height: 42px; border-radius: 21px; background: {{ g.color }}; color: #ffffff; font-size: 23px; font-weight: 800; display: flex; align-items: center; justify-content: center">{{ g.n }}</div>
+<div><h2 style="margin: 0; font-size: 22px; line-height: 1.15; font-weight: 700">{{ g.title }}</h2><div style="font-size: 14px; line-height: 1.3; color: #43545b">{{ g.sub }}</div></div>
+</div>
+<div style="display: grid; grid-template-columns: 138px repeat(5, minmax(0, 1fr)); gap: 4px; align-items: end">
+<div></div>
+<sc-for list="{{ g.cols }}" as="h" hint-placeholder-count="5">
+<div style="text-align: center; font-size: 14px; line-height: 1.2; padding-bottom: 3px"><div style="font-weight: 700; font-size: 15px">{{ h.a }}</div><div style="color: #43545b">{{ h.b }}</div></div>
+</sc-for>
+</div>
+<sc-for list="{{ g.rows }}" as="r" hint-placeholder-count="5">
+<div style="display: grid; grid-template-columns: 138px repeat(5, minmax(0, 1fr)); gap: 4px; align-items: center">
+<div style="font-size: 14px; line-height: 1.2; padding-right: 6px"><div style="font-weight: 700; font-size: 15px">{{ r.a }}</div><div style="color: #43545b">{{ r.b }}</div></div>
+<sc-for list="{{ r.cells }}" as="c" hint-placeholder-count="5">
+<button type="button" aria-label="{{ c.label }}" aria-pressed="{{ c.on }}" onClick="{{ c.pick }}" style="position: relative; height: 99px; padding: 0; border: 3px solid {{ c.border }}; border-radius: 6px; background: #f0c9b2; cursor: pointer; display: flex; align-items: center; justify-content: center; overflow: hidden">
+<span style="position: absolute; left: 0; top: 0; min-width: 24px; box-sizing: border-box; padding: 1px 5px 2px; text-align: center; border-radius: 0 0 6px 0; background: {{ c.tagBg }}; font-size: 17px; line-height: 1.15; font-weight: 800; color: {{ c.tagFg }}">{{ c.k }}</span>
+<svg aria-hidden="true" width="100%" height="100%" viewBox="{{ g.vb }}" fill="none" stroke-linecap="round" stroke-linejoin="round" style="display: block">
+<path d="{{ c.crease }}" stroke="#c9957c" stroke-width="{{ g.s1 }}"></path>
+<path d="{{ c.outer }}" fill="#f6d6c3" stroke="#3a2620" stroke-width="{{ g.s1 }}"></path>
+<path d="{{ c.shade }}" fill="#dca68b" fill-opacity="0.6"></path>
+<path d="{{ c.cleft }}" fill="#c98876" stroke="#3a2620" stroke-width="{{ g.s2 }}"></path>
+<path d="{{ c.open }}" fill="#8a4a40"></path>
+<path d="{{ c.inner }}" fill="{{ c.lipFill }}" stroke="{{ c.lipEdge }}" stroke-width="{{ c.lipW }}"></path>
+<path d="{{ c.glans }}" fill="#d98a86" stroke="#6b2f25" stroke-width="{{ g.s2 }}"></path>
+<path d="{{ c.hi }}" fill="#f2c4be"></path>
+<path d="{{ c.hood }}" fill="#e7b7a2" stroke="#3a2620" stroke-width="{{ g.s2 }}"></path>
+<path d="{{ c.folds }}" stroke="#3a2620" stroke-width="{{ g.s2 }}"></path>
+</svg>
+</button>
+</sc-for>
+</div>
+</sc-for>
+</div>
+</sc-for>
+</div>
+
+<div style="border: 2px solid #a3262a; border-radius: 10px; padding: 20px 24px; display: flex; flex-direction: column; gap: 10px">
+<h2 style="margin: 0; font-size: 22px; font-weight: 700; color: #a3262a">Get a change checked</h2>
+<p style="margin: 0; font-size: 16px; line-height: 1.45">See a doctor or nurse soon if you notice something new:</p>
+<ul style="margin: 0; padding-left: 20px; font-size: 16px; line-height: 1.45; columns: 2 260px; column-gap: 48px">
+<li>a lump, sore or ulcer that does not heal</li>
+<li>itching, burning or pain that does not settle</li>
+<li>white, red or dark patches, or thickened skin</li>
+<li>a mole that changes shape or colour</li>
+<li>bleeding or discharge you cannot explain</li>
+</ul>
+<p style="margin: 0; font-size: 14px; line-height: 1.4; color: #34454b">This code records appearance only. It cannot show whether a vulva is healthy.</p>
+</div>
+</div>
+<div style="flex: 1 1 420px; min-width: 0; box-sizing: border-box; position: sticky; top: {{ stickTop }}; max-height: calc(100vh - {{ stickGap }}); overflow-y: auto; background: #e9f1ee; border-radius: 10px; padding: 18px 20px 20px; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; justify-content: space-between; align-items: center; gap: 8px"><h2 style="margin: 0; font-size: 22px; font-weight: 700">Your result</h2><button type="button" onClick="{{ clear }}" style="height: 44px; padding: 0 12px; border: 1.5px solid #1b2a30; border-radius: 6px; background: #ffffff; color: #1b2a30; font-size: 14px; font-weight: 600; cursor: pointer">Clear</button></div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<svg role="img" aria-label="{{ lookLabel }}" width="100%" viewBox="8 14 104 92" fill="none" stroke-linecap="round" stroke-linejoin="round" style="display: block; width: 100%; height: auto; aspect-ratio: 104 / 92; background: #f0c9b2; border-radius: 8px">
+<path d="{{ look.crease }}" stroke="#c9957c" stroke-width="1"></path>
+<path d="{{ look.outer }}" fill="#f6d6c3" stroke="#3a2620" stroke-width="1"></path>
+<path d="{{ look.shade }}" fill="#dca68b" fill-opacity="0.6"></path>
+<path d="{{ look.cleft }}" fill="#c98876" stroke="#3a2620" stroke-width="0.7"></path>
+<path d="{{ look.open }}" fill="#8a4a40"></path>
+<path d="{{ look.inner }}" fill="{{ look.lipFill }}" stroke="{{ look.lipEdge }}" stroke-width="{{ look.lipW }}"></path>
+<path d="{{ look.glans }}" fill="#d98a86" stroke="#6b2f25" stroke-width="0.5"></path>
+<path d="{{ look.hi }}" fill="#f2c4be"></path>
+<path d="{{ look.hood }}" fill="#e7b7a2" stroke="#3a2620" stroke-width="0.8"></path>
+<path d="{{ look.folds }}" stroke="#3a2620" stroke-width="0.6"></path>
+</svg>
+<div style="display: flex; justify-content: space-between; font-size: 14px; font-weight: 600; padding: 0 4px"><span>Your right</span><span>Your left</span></div>
+</div>
+<div style="display: flex; align-items: center; gap: 12px; background: #ffffff; border-radius: 8px; padding: 8px 8px 8px 14px"><div style="flex: 1; font-size: 26px; font-weight: 800; letter-spacing: 0.06em; user-select: all">{{ full }}</div><button type="button" onClick="{{ copy }}" style="flex: none; height: 44px; padding: 0 14px; border: 0; border-radius: 6px; background: #1b2a30; color: #ffffff; font-size: 14px; font-weight: 600; cursor: pointer">{{ copyLabel }}</button></div>
+<form onSubmit="{{ apply }}" style="display: flex; flex-direction: column; gap: 6px; margin: 0">
+<label for="code-in-vulva" style="font-size: 14px; font-weight: 600">Have a code? Type it here</label>
+<div style="display: flex; gap: 8px">
+<input id="code-in-vulva" name="code" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="MHL or L MHL R RHL" style="flex: 1; min-width: 0; height: 44px; box-sizing: border-box; padding: 0 12px; border: 2px solid #1b2a30; border-radius: 6px; background: #ffffff; color: #1b2a30; font-family: inherit; font-size: 18px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase">
+<button type="submit" style="flex: none; height: 44px; padding: 0 16px; border: 0; border-radius: 6px; background: #1b2a30; color: #ffffff; font-size: 14px; font-weight: 600; cursor: pointer">Show</button>
+</div>
+<div role="status" style="font-size: 13px; line-height: 1.3; min-height: 17px; color: {{ msgColor }}">{{ msg }}</div>
+</form>
+<sc-for list="{{ sides }}" as="s" hint-placeholder-count="2">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; align-items: center; gap: 10px">
+<div style="flex: none; width: 92px; font-size: 16px; font-weight: 700">{{ s.name }}</div>
+<sc-for list="{{ s.boxes }}" as="b" hint-placeholder-count="4">
+<div style="flex: none; width: 42px; height: 44px; box-sizing: border-box; border: 2px {{ b.style }} {{ b.color }}; border-radius: 6px; background: #ffffff; color: {{ b.color }}; font-size: 24px; font-weight: 800; display: flex; align-items: center; justify-content: center">{{ b.v }}</div>
+</sc-for>
+</div>
+<sc-for list="{{ s.lines }}" as="l" hint-placeholder-count="4">
+<div style="display: flex; gap: 8px; font-size: 14px; line-height: 1.3"><span style="flex: none; width: 14px; font-weight: 800; color: {{ l.color }}">{{ l.k }}</span><span>{{ l.text }}</span></div>
+</sc-for>
+</div>
+</sc-for>
+<div style="font-size: 13px; line-height: 1.35; color: #34454b">Anything not picked yet is drawn as average. The dashed box is the optional fourth letter. The picture is a guide, not drawn to scale.</div>
+</div>
+</div>
+</template>
+<template id="t-Penis">
+
+<div style="width: 100%; max-width: 1840px; margin: 0 auto; box-sizing: border-box; padding: {{ padTop }} clamp(16px, 3.4vw, 48px) 40px; background: #ffffff; color: #1b2a30; font-family: Archivo, Arial, sans-serif; display: flex; flex-wrap: wrap; gap: 40px; align-items: flex-start">
+<div style="flex: 999 1 520px; min-width: 0; display: flex; flex-direction: column; gap: 28px">
+
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 20px 48px">
+<div style="display: flex; flex-direction: column; gap: 10px">
+<h1 style="margin: 0; font-size: {{ titleSize }}; line-height: 1.05; font-weight: 800; letter-spacing: -0.01em">Penis anatomy code chart</h1>
+<p style="margin: 0; font-size: 19px; line-height: 1.4; max-width: 700px">Pick one square from each chart. Three letters describe a penis, and the picture on the right builds your result as you pick. A fourth letter for the scrotum is optional. Already have a code? Type it into the box under the picture.</p>
+</div>
+<div style="flex: 1 1 300px; max-width: 480px; background: #e9f1ee; border-radius: 10px; padding: 16px 20px; box-sizing: border-box; font-size: 15px; line-height: 1.45">
+<div style="display: flex; align-items: baseline; gap: 14px"><span style="font-weight: 600">Example</span><span style="font-size: 30px; font-weight: 800; letter-spacing: 0.12em"><span style="color: #0b5c63">M</span><span style="color: #7a2e5d">M</span><span style="color: #9a4314">S</span></span></div>
+<div>M: 12–14.5 cm long, 11–12.5 cm around. M: straight. S: foreskin covers the glans, rounded glans.</div>
+</div>
+</div>
+
+<div style="background: #e9f1ee; border-radius: 10px; padding: 14px 20px; font-size: 16px; line-height: 1.45">Sizes vary widely, a slight curve is common, and one testicle often hangs lower than the other. Charts 1 and 2 describe an erection. Charts 3 and 4 describe the penis at rest.</div>
+
+<div class="grids">
+<sc-for list="{{ grids }}" as="g" hint-placeholder-count="4">
+<div style="display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: center; gap: 12px; min-height: 46px">
+<div style="flex: none; width: 42px; height: 42px; border-radius: 21px; background: {{ g.color }}; color: #ffffff; font-size: 23px; font-weight: 800; display: flex; align-items: center; justify-content: center">{{ g.n }}</div>
+<div><h2 style="margin: 0; font-size: 22px; line-height: 1.15; font-weight: 700">{{ g.title }}</h2><div style="font-size: 14px; line-height: 1.3; color: #43545b">{{ g.sub }}</div></div>
+</div>
+<div style="display: grid; grid-template-columns: 138px repeat(5, minmax(0, 1fr)); gap: 4px; align-items: end">
+<div></div>
+<sc-for list="{{ g.cols }}" as="h" hint-placeholder-count="5">
+<div style="text-align: center; font-size: 14px; line-height: 1.2; padding-bottom: 3px"><div style="font-weight: 700; font-size: 15px">{{ h.a }}</div><div style="color: #43545b">{{ h.b }}</div></div>
+</sc-for>
+</div>
+<sc-for list="{{ g.rows }}" as="r" hint-placeholder-count="5">
+<div style="display: grid; grid-template-columns: 138px repeat(5, minmax(0, 1fr)); gap: 4px; align-items: center">
+<div style="font-size: 14px; line-height: 1.2; padding-right: 6px"><div style="font-weight: 700; font-size: 15px">{{ r.a }}</div><div style="color: #43545b">{{ r.b }}</div></div>
+<sc-for list="{{ r.cells }}" as="c" hint-placeholder-count="5">
+<button type="button" aria-label="{{ c.label }}" aria-pressed="{{ c.on }}" onClick="{{ c.pick }}" style="position: relative; height: 99px; padding: 0; border: 3px solid {{ c.border }}; border-radius: 6px; background: {{ c.bg }}; cursor: pointer; display: flex; align-items: center; justify-content: center; overflow: hidden">
+<span style="position: absolute; left: 0; top: 0; min-width: 24px; box-sizing: border-box; padding: 1px 5px 2px; text-align: center; border-radius: 0 0 6px 0; background: {{ c.tagBg }}; font-size: 17px; line-height: 1.15; font-weight: 800; color: {{ c.tagFg }}">{{ c.k }}</span>
+<svg aria-hidden="true" width="100%" height="100%" viewBox="{{ g.vb }}" fill="none" stroke-linecap="round" stroke-linejoin="round" style="display: block">
+<path d="{{ c.scro }}" fill="#e3b29a" stroke="#3a2620" stroke-width="{{ g.s1 }}"></path>
+<path d="{{ c.shaft }}" fill="#f4d0bb" stroke="#3a2620" stroke-width="{{ g.s1 }}"></path>
+<path d="{{ c.glans }}" fill="#dda093" stroke="#3a2620" stroke-width="{{ g.s1 }}"></path>
+<path d="{{ c.fore }}" fill="#efc4ae" stroke="#3a2620" stroke-width="{{ g.s1 }}"></path>
+<path d="{{ c.lines }}" stroke="#8a5646" stroke-width="{{ g.s2 }}"></path>
+<path d="{{ c.marks }}" fill="#6b2f25" stroke="#6b2f25" stroke-width="{{ g.s2 }}"></path>
+<path d="{{ c.base }}" fill="#f0c9b2" stroke="#3a2620" stroke-width="{{ g.s1 }}"></path>
+<path d="{{ c.ruler }}" stroke="#1b2a30" stroke-width="1"></path>
+<text x="25" y="86.500" text-anchor="end" font-size="13" font-weight="700" fill="#1b2a30">{{ g.t5 }}</text>
+<text x="25" y="64.500" text-anchor="end" font-size="13" font-weight="700" fill="#1b2a30">{{ g.t10 }}</text>
+<text x="25" y="42.500" text-anchor="end" font-size="13" font-weight="700" fill="#1b2a30">{{ g.t15 }}</text>
+<text x="25" y="116" text-anchor="end" font-size="10" font-weight="600" fill="#43545b">{{ g.tcm }}</text>
+</svg>
+</button>
+</sc-for>
+</div>
+</sc-for>
+</div>
+</sc-for>
+</div>
+
+<div style="border: 2px solid #a3262a; border-radius: 10px; padding: 20px 24px; display: flex; flex-direction: column; gap: 10px">
+<h2 style="margin: 0; font-size: 22px; font-weight: 700; color: #a3262a">Get a change checked</h2>
+<p style="margin: 0; font-size: 16px; line-height: 1.45">See a doctor or nurse soon if you notice something new:</p>
+<ul style="margin: 0; padding-left: 20px; font-size: 16px; line-height: 1.45; columns: 2 260px; column-gap: 48px">
+<li>a new bend, lump or hard patch in the shaft</li>
+<li>pain with erections</li>
+<li>a foreskin that has become tight or hard to pull back</li>
+<li>a sore, rash or discharge</li>
+<li>a lump or swelling in a testicle</li>
+</ul>
+<p style="margin: 0; font-size: 16px; line-height: 1.45; font-weight: 600">Sudden, severe testicle pain, or a foreskin stuck behind the glans, needs emergency care straight away.</p>
+<p style="margin: 0; font-size: 14px; line-height: 1.4; color: #34454b">This code records appearance only. It cannot show whether a penis is healthy.</p>
+</div>
+</div>
+<div style="flex: 1 1 420px; min-width: 0; box-sizing: border-box; position: sticky; top: {{ stickTop }}; max-height: calc(100vh - {{ stickGap }}); overflow-y: auto; background: #e9f1ee; border-radius: 10px; padding: 18px 20px 20px; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; justify-content: space-between; align-items: center; gap: 8px"><h2 style="margin: 0; font-size: 22px; font-weight: 700">Your result</h2><button type="button" onClick="{{ clear }}" style="height: 44px; padding: 0 12px; border: 1.5px solid #1b2a30; border-radius: 6px; background: #ffffff; color: #1b2a30; font-size: 14px; font-weight: 600; cursor: pointer">Clear</button></div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<svg role="img" aria-label="{{ lookLabel }}" width="100%" viewBox="0 0 250 126" fill="none" stroke-linecap="round" stroke-linejoin="round" style="display: block; width: 100%; height: auto; aspect-ratio: 250 / 126; background: #ffffff; border-radius: 8px">
+<path d="{{ look.scro }}" fill="#e3b29a" stroke="#3a2620" stroke-width="1.1"></path>
+<path d="{{ look.shaft }}" fill="#f4d0bb" stroke="#3a2620" stroke-width="1.1"></path>
+<path d="{{ look.glans }}" fill="#dda093" stroke="#3a2620" stroke-width="1.1"></path>
+<path d="{{ look.fore }}" fill="#efc4ae" stroke="#3a2620" stroke-width="1.1"></path>
+<path d="{{ look.lines }}" stroke="#8a5646" stroke-width="0.8"></path>
+<path d="{{ look.marks }}" fill="#6b2f25" stroke="#6b2f25" stroke-width="0.8"></path>
+<path d="{{ look.base }}" fill="#f0c9b2" stroke="#3a2620" stroke-width="1.1"></path>
+<path d="{{ look.ruler }}" stroke="#1b2a30" stroke-width="0.7"></path>
+<text x="13" y="98.800" text-anchor="end" font-size="7.500" font-weight="700" fill="#1b2a30">5</text>
+<text x="13" y="83" text-anchor="end" font-size="7.500" font-weight="700" fill="#1b2a30">10</text>
+<text x="13" y="67.100" text-anchor="end" font-size="7.500" font-weight="700" fill="#1b2a30">15</text>
+<text x="13" y="121.500" text-anchor="end" font-size="6" font-weight="600" fill="#43545b">cm</text>
+</svg>
+<div style="display: grid; grid-template-columns: 36% 38% 26%; font-size: 13px; font-weight: 600; text-align: center"><span>Erect, from above</span><span>Erect, from the side</span><span>At rest</span></div>
+</div>
+<div style="display: flex; align-items: center; gap: 12px; background: #ffffff; border-radius: 8px; padding: 8px 8px 8px 14px"><div style="flex: 1; font-size: 26px; font-weight: 800; letter-spacing: 0.06em; user-select: all">{{ full }}</div><button type="button" onClick="{{ copy }}" style="flex: none; height: 44px; padding: 0 14px; border: 0; border-radius: 6px; background: #1b2a30; color: #ffffff; font-size: 14px; font-weight: 600; cursor: pointer">{{ copyLabel }}</button></div>
+<form onSubmit="{{ apply }}" style="display: flex; flex-direction: column; gap: 6px; margin: 0">
+<label for="code-in-penis" style="font-size: 14px; font-weight: 600">Have a code? Type it here</label>
+<div style="display: flex; gap: 8px">
+<input id="code-in-penis" name="code" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="MMS or MMSC" style="flex: 1; min-width: 0; height: 44px; box-sizing: border-box; padding: 0 12px; border: 2px solid #1b2a30; border-radius: 6px; background: #ffffff; color: #1b2a30; font-family: inherit; font-size: 18px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase">
+<button type="submit" style="flex: none; height: 44px; padding: 0 16px; border: 0; border-radius: 6px; background: #1b2a30; color: #ffffff; font-size: 14px; font-weight: 600; cursor: pointer">Show</button>
+</div>
+<div role="status" style="font-size: 13px; line-height: 1.3; min-height: 17px; color: {{ msgColor }}">{{ msg }}</div>
+</form>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; align-items: center; gap: 10px">
+<div style="flex: none; width: 92px; font-size: 16px; font-weight: 700">Your code</div>
+<sc-for list="{{ boxes }}" as="b" hint-placeholder-count="4">
+<div style="flex: none; width: 42px; height: 44px; box-sizing: border-box; border: 2px {{ b.style }} {{ b.color }}; border-radius: 6px; background: #ffffff; color: {{ b.color }}; font-size: 24px; font-weight: 800; display: flex; align-items: center; justify-content: center">{{ b.v }}</div>
+</sc-for>
+</div>
+<sc-for list="{{ lines }}" as="l" hint-placeholder-count="4">
+<div style="display: flex; gap: 8px; font-size: 14px; line-height: 1.3"><span style="flex: none; width: 14px; font-weight: 800; color: {{ l.color }}">{{ l.k }}</span><span>{{ l.text }}</span></div>
+</sc-for>
+</div>
+<div style="font-size: 13px; line-height: 1.35; color: #34454b">Anything not picked yet is drawn as average. The dashed box is the optional fourth letter. The picture is a guide, and the at-rest size is not measured. The erect views are to scale with the ruler.</div>
+</div>
+</div>
+</template>
+<script>
+
+const COMPONENTS = {};
+let scheduled = false, root = null, rootEl = null;
+class DCLogic {
+  constructor(p) { this.props = p || {}; this.state = {}; }
+  setState(u, cb) { const v = typeof u === 'function' ? u(this.state, this.props) : u; if (v) this.state = Object.assign({}, this.state, v); if (cb) (this.__cbs = this.__cbs || []).push(cb); schedule(); }
+}
+function schedule() { if (!scheduled) { scheduled = true; Promise.resolve().then(flush); } }
+const HOLE = /\{\{([^}]*)\}\}/g, WHOLE = /^\s*\{\{([^}]*)\}\}\s*$/;
+function look(expr, scope) { expr = expr.trim(); if (expr === 'true') return true; if (expr === 'false') return false; let v = scope; for (const k of expr.split('.')) { if (v == null) return undefined; v = v[k]; } return v; }
+function val(str, scope) { const m = str.match(WHOLE); if (m) return look(m[1], scope); return str.replace(HOLE, (_, e) => { const v = look(e, scope); return v == null ? '' : v; }); }
+const ids = new WeakMap(); let nextId = 1;
+function build(node, scope, inst, out, path, done) {
+  if (node.nodeType === 3) { out.appendChild(document.createTextNode(val(node.data, scope) + '')); return; }
+  if (node.nodeType !== 1) return;
+  const tag = node.localName, kids = () => node.childNodes.forEach((c) => build(c, scope, inst, out, path, done));
+  if (tag === 'sc-for') { const list = val(node.getAttribute('list'), scope) || [], as = node.getAttribute('as'); list.forEach((item, i) => { const s = Object.create(scope); s[as] = item; node.childNodes.forEach((c) => build(c, s, inst, out, path + '/' + i, done)); }); return; }
+  if (tag === 'sc-if') { if (val(node.getAttribute('value'), scope)) kids(); return; }
+  if (tag === 'dc-import') {
+    const props = {}; for (const a of node.attributes) { if (a.name === 'name' || a.name.indexOf('hint-') === 0) continue; props[a.name.replace(/-([a-z])/g, (_, c) => c.toUpperCase())] = val(a.value, scope); }
+    if (!ids.has(node)) ids.set(node, nextId++);
+    const key = ids.get(node) + ':' + path; let kid = inst.__kids.get(key);
+    if (!kid) { kid = new COMPONENTS[node.getAttribute('name')](props); inst.__kids.set(key, kid); }
+    kid.props = props; inst.__used.add(key); render(kid, out, done); return;
+  }
+  const el = document.createElementNS(node.namespaceURI, tag);
+  for (const a of node.attributes) {
+    if (a.name.indexOf('hint-') === 0) continue;
+    const v = val(a.value, scope);
+    if (a.name.indexOf('on') === 0 && WHOLE.test(a.value)) { if (typeof v === 'function') (el.__h = el.__h || {})[a.name.slice(2).toLowerCase()] = v; continue; }
+    if (v != null) el.setAttribute(a.name, v + '');
+  }
+  node.childNodes.forEach((c) => build(c, scope, inst, el, path, done));
+  out.appendChild(el);
+}
+function render(inst, out, done) {
+  if (!inst.__kids) inst.__kids = new Map();
+  inst.__used = new Set();
+  const tpl = document.getElementById('t-' + inst.constructor.__name).content;
+  const scope = inst.renderVals();
+  tpl.childNodes.forEach((c) => build(c, scope, inst, out, '', done));
+  for (const k of [...inst.__kids.keys()]) if (!inst.__used.has(k)) inst.__kids.delete(k);
+  done.push(inst);
+}
+function morph(real, next) {
+  for (const a of [...real.attributes]) if (!next.hasAttribute(a.name)) real.removeAttribute(a.name);
+  for (const a of next.attributes) if (real.getAttribute(a.name) !== a.value) real.setAttribute(a.name, a.value);
+  real.__h = next.__h;
+  const rc = [...real.childNodes], nc = [...next.childNodes];
+  nc.forEach((n, i) => { const r = rc[i];
+    if (!r) real.appendChild(n);
+    else if (r.nodeType !== n.nodeType || r.nodeName !== n.nodeName) real.replaceChild(n, r);
+    else if (n.nodeType === 3) { if (r.data !== n.data) r.data = n.data; }
+    else morph(r, n); });
+  for (let i = nc.length; i < rc.length; i++) real.removeChild(rc[i]);
+}
+function flush() {
+  scheduled = false;
+  const next = document.createElement('div'), done = [];
+  render(root, next, done); morph(rootEl, next);
+  for (const inst of done) {
+    if (!inst.__on) { inst.__on = true; if (inst.componentDidMount) inst.componentDidMount(); } else if (inst.componentDidUpdate) inst.componentDidUpdate();
+    const cbs = inst.__cbs; inst.__cbs = null; if (cbs) cbs.forEach((f) => f());
+  }
+}
+function fire(type) { return (e) => { for (let n = e.target; n && n !== document; n = n.parentNode) { if (n.__h && n.__h[type]) { n.__h[type](e); return; } } }; }
+function start() {
+  Object.keys(COMPONENTS).forEach((k) => { COMPONENTS[k].__name = k; });
+  rootEl = document.getElementById('app'); root = new COMPONENTS.Main({});
+  rootEl.addEventListener('click', fire('click')); rootEl.addEventListener('submit', fire('submit'));
+  flush();
+}
+
+COMPONENTS.Main = (function () {
+class Component extends DCLogic {
+constructor(p) {
+super(p);
+this.state = { sex: '', tab: 'Body', copied: false, body: '', breast: '', vulva: '', penis: '', n: 0, ins: {}, pMsg: '', pBad: false };
+this.x = {};
+const mk = (k) => (v, x) => { this.x[k] = x || null; this.setState({ [k]: v, copied: false, tick: (this.state.tick || 0) + 1 }); };
+this.setBody = mk('body'); this.setBreast = mk('breast'); this.setVulva = mk('vulva'); this.setPenis = mk('penis');
+// inside Crack the Code: the game sends the code picked so far, and is told when the page is ready for it
+this.inGame = window.parent !== window;
+if (this.inGame) {
+window.addEventListener('message', (e) => { if (e.origin === location.origin && e.data && e.data.type === 'chart-show' && this._paste) this._paste({ target: { elements: { code: { value: String(e.data.code || '') } } } }); });
+window.parent.postMessage({ type: 'chart-ready' }, location.origin);
+}
+}
+read(text) {
+const t = String(text || '').toUpperCase().replace(/[\u2014\u2212_-]/g, '\u2013'), re = /(BODY|BREASTS?|VULVA|PENIS)/g, marks = [], codes = {};
+let m; while ((m = re.exec(t))) marks.push([m[1].indexOf('BREAST') === 0 ? 'Breast' : m[1][0] + m[1].slice(1).toLowerCase(), m.index, m.index + m[1].length]);
+if (!marks.length) return null;
+for (let i = 0; i < marks.length; i++) {
+const seg = t.slice(marks[i][2], i + 1 < marks.length ? marks[i + 1][1] : t.length).replace(/[|,;:\u00b7\u2022=()]+/g, ' ').trim(), w = seg.split(/\s+/).filter(Boolean);
+if (!w.every((x) => /^(BOTH|SIDES?|L|R|LEFT|RIGHT|CODE|[A-NP-Z\u2013]{1,4})$/.test(x))) return null;
+codes[marks[i][0]] = w.some((x) => !/^(BOTH|SIDES?|LEFT|RIGHT|CODE|L|R)$/.test(x) && /[A-NP-Z]/.test(x)) ? seg : '';
+}
+const head = t.slice(0, marks[0][1]).replace(/[|,;:]+/g, ' ').trim(), hs = /^(F|FEMALE)$/.test(head) ? 'F' : /^(M|MALE)$/.test(head) ? 'M' : /^(A|ALL|ALL CHARTS)$/.test(head) ? 'A' : '';
+if (head && !hs) return null;
+const hF = 'Breast' in codes || 'Vulva' in codes, hM = 'Penis' in codes;
+const sex = hF && hM ? 'A' : hs === 'A' ? 'A' : hF ? (hs === 'M' ? 'A' : 'F') : hM ? (hs === 'F' ? 'A' : 'M') : hs;
+return { sex, codes };
+}
+renderVals() {
+const st = this.state, F = st.sex === 'F' || st.sex === 'A', M = st.sex === 'M' || st.sex === 'A';
+const sexes = [['Female', 'F'], ['Male', 'M'], ['All charts', 'A']].map(([name, v]) => { const on = st.sex === v; return { name, on, bg: on ? '#1b2a30' : '#ffffff', fg: on ? '#ffffff' : '#1b2a30', pick: () => this.setState((z) => ({ sex: z.sex === v ? '' : v, tab: 'Body', ins: { Body: z.ins.Body }, pMsg: '', pBad: false, copied: false, breast: v === 'M' || z.sex === v ? '' : z.breast, vulva: v === 'M' || z.sex === v ? '' : z.vulva, penis: v === 'F' || z.sex === v ? '' : z.penis })) }; });
+const parts = [['Body', st.body, true], ['Breast', st.breast, F], ['Vulva', st.vulva, F], ['Penis', st.penis, M]].filter((p) => p[2]).map(([name, code]) => ({ name, code: code || 'Not picked yet' }));
+const avail = [['Body', st.body, true], ['Breast', st.breast, F], ['Vulva', st.vulva, F], ['Penis', st.penis, M], ['Complete body', '', true]].filter((p) => p[2]);
+const tab = avail.some((p) => p[0] === st.tab) ? st.tab : 'Body';
+const go = (name) => () => this.setState({ tab: name }, () => { try { const el = document.getElementById('chart-tabs'); if (el && el.getBoundingClientRect().top <= 0) { const h = el.previousElementSibling; const top = h ? h.getBoundingClientRect().bottom + window.scrollY : 0; window.scrollTo(0, top); } } catch (e) {} });
+const tabs = avail.map(([name, code]) => { const on = name === tab; return { name, on, code: code ? '\u2713' : '', bg: on ? '#1b2a30' : '#ffffff', fg: on ? '#ffffff' : '#1b2a30', pick: go(name) }; });
+const ix = avail.findIndex((p) => p[0] === tab), steps = [];
+if (ix > 0) steps.push({ label: 'Back: ' + avail[ix - 1][0], bg: '#ffffff', fg: '#1b2a30', pick: go(avail[ix - 1][0]) });
+if (ix < avail.length - 1) steps.push({ label: 'Next: ' + avail[ix + 1][0], bg: '#1b2a30', fg: '#ffffff', pick: go(avail[ix + 1][0]) });
+const show = (n) => (n === tab ? 'block' : 'none');
+const N = 'M0 0', X = this.x, f = (v) => +v.toFixed(3);
+const wb = (X.body && X.body.look) || { back: N, body: N, head: N, over: N, ruler: N, marks: N }, fig = (X.body && X.body.fig) || { cx: 130, yF: 112, H: 85, sh: 0.13, c: 0.47, sx: 56, chest: 0.076 };
+const bB = { torso: N, gapfill: N, bones: N, body: N, shade: N, edge: N, a0: N, a1: N, o0: 1, o1: 1, dots: N, ring: N, nip: N, hi: N };
+const bV = { crease: N, outer: N, shade: N, cleft: N, open: N, inner: N, lipFill: '#c98a78', lipEdge: '#6b2f25', lipW: 0.8, glans: N, hi: N, hood: N, folds: N };
+const bP = { base: N, scro: N, shaft: N, glans: N, fore: N, lines: N, marks: N, ruler: N };
+const cb = (F && X.breast && X.breast.look) || bB, cv = (F && X.vulva && X.vulva.look) || bV, cp = (M && X.penis && X.penis.look) || bP;
+const both = st.sex === 'A';
+const ob = F && (!both || st.breast) ? cb : bB, ov = F && (!both || st.vulva || !st.penis) ? cv : bV, op = M && (!both || st.penis) ? ((X.penis && X.penis.mini) || bP) : bP;
+const showB = ob !== bB, bx = showB && X.breast ? X.breast : null, sB = fig.sh * 0.9 * fig.H / 38, tBy = fig.yF - 0.805 * fig.H - 24 * sB, sV = 0.057, sP = 0.085, yc = fig.yF - fig.c * fig.H;
+const tB = `translate(${f(fig.cx - 60 * sB)} ${f(tBy)}) scale(${f(sB)})`;
+const tV = `translate(${f(fig.cx - 60 * sV)} ${f(yc + 0.6 - 101 * sV)}) scale(${sV})`;
+const g2 = (v) => +v.toFixed(2), sS = [0.075, 0.1, 0.13, 0.165, 0.2][bx ? bx.size : 2] * fig.H / 85;
+const tS = `translate(${g2(fig.sx + fig.chest * fig.H - 10 * sS)} ${g2(bx ? tBy + bx.ny * sB - [37, 45, 50.5, 41, 39][bx.r] * sS : 0)}) scale(${g2(sS)})`;
+const sbLine = bx ? bx.prof.prof.replace(/C[^C]*$/, '') : N, sbFill = bx ? bx.prof.prof + 'L5 2Z' : N, sbNip = bx ? bx.prof.pn : N, swS2 = g2(0.9 / sS), swB = g2(0.45 / sB);
+let vOuter = N, vInner = N, vCleft = N;
+if (ov !== bV) { const vx = X.vulva || {}, W = vx.W || [2, 2], p = vx.p || [2, 2], cx = fig.cx, y0 = g2(yc - 1.5), y1 = g2(yc + 0.9); vOuter = ''; vInner = ''; vCleft = `M${cx} ${y0}V${y1}`;
+[1, -1].forEach((q, n) => { const w = [0.5, 0.7, 0.95, 1.2, 1.5][W[n]], h = [0, 0, 0.5, 0.9, 1.4][p[n]], wi = [0, 0, 0.45, 0.7, 0.95][p[n]];
+vOuter += `M${cx} ${y0}C${g2(cx + q * w)} ${g2(yc - 0.9)} ${g2(cx + q * w)} ${g2(yc + 0.3)} ${cx} ${y1}Z`;
+if (h) vInner += `M${cx} ${g2(yc - 0.6)}Q${g2(cx + q * wi)} ${g2(yc + 0.3)} ${g2(cx + q * wi * 0.5)} ${g2(yc + 0.9 + h * 0.5)}L${cx} ${g2(yc + 0.9 + h * 0.3)}Z`; });
+if (!vInner) vInner = N; }
+const tP = `translate(${f(fig.cx)} ${f(yc - 2.4)}) scale(${sP})`;
+const closeHint = st.sex ? 'The same pictures as on each chart, at full detail.' : 'Pick Female, Male or All charts at the top to add body parts to the figure.';
+const paste = (e) => { if (e && e.preventDefault) e.preventDefault(); const el = e && e.target && e.target.elements ? e.target.elements.code : null, got = this.read(el ? el.value : '');
+if (!got) return this.setState({ pBad: true, pMsg: 'That is not a full code. Paste a line like F | Body HCM | Breast Both HKN | Vulva Both MHL. A single chart code goes in the box on that chart.' });
+this.setState((z) => { const n = z.n + 1, ins = {}; ['Body', 'Breast', 'Vulva', 'Penis'].forEach((k) => { ins[k] = n + '|' + (got.codes[k] || ''); }); const sex = got.sex || z.sex, gF = sex === 'F' || sex === 'A', gM = sex === 'M' || sex === 'A';
+return { n, ins, sex, tab: 'Complete body', copied: false, breast: gF ? z.breast : '', vulva: gF ? z.vulva : '', penis: gM ? z.penis : '', pBad: false, pMsg: 'Showing your code. The complete body is below.' }; }); };
+this._paste = paste;
+const summary = (st.sex ? st.sex + ' | ' : '') + parts.map((p) => p.name + ' ' + (p.code === 'Not picked yet' ? '\u2013' : p.code)).join(' | ');
+const hint = st.sex === 'F' ? 'Body size, breast and vulva charts are ready. Pick one under Body part.' : st.sex === 'M' ? 'Body size and penis charts are ready. Pick one under Body part.' : st.sex === 'A' ? 'Every chart is ready. Use any that apply to you.' : 'Pick one to add its body-part charts. All charts shows every chart, for any combination.';
+const copy = () => { try { navigator.clipboard.writeText(summary).then(() => this.setState({ copied: true }), () => {}); } catch (e) {} };
+const sendIt = () => window.parent.postMessage({ type: 'chart-code', code: summary }, location.origin);
+return { inGame: this.inGame, sendIt, wb, cb, cv, cp, ob, ov, op, tB, tP, tS, sbLine, sbFill, sbNip, swS2, swB, vOuter, vInner, vCleft, closeHint, paste, pMsg: st.pMsg, pColor: st.pBad ? '#a3262a' : '#34454b', dAll: show('Complete body'), kBreast: st.breast || 'Not picked yet', kVulva: st.vulva || 'Not picked yet', kPenis: st.penis || 'Not picked yet', inBody: st.ins.Body || '', inBreast: st.ins.Breast || '', inVulva: st.ins.Vulva || '', inPenis: st.ins.Penis || '', allLabel: 'Complete body picture. ' + summary, tabs, steps, dBody: show('Body'), dBreast: show('Breast'), dVulva: show('Vulva'), dPenis: show('Penis'), sexes, parts, summary, hint, showF: F, showM: M, setBody: this.setBody, setBreast: this.setBreast, setVulva: this.setVulva, setPenis: this.setPenis, copy, copyLabel: st.copied ? 'Copied' : 'Copy full code' };
+}
+}
+
+return Component; })();
+COMPONENTS.Body = (function () {
+class Component extends DCLogic {
+constructor(p) { super(p); this.state = { msg: '', bad: false, copied: false, code: ['', '', '', ''] }; }
+componentDidMount() { this.take(); this.tell(); }
+componentDidUpdate() { this.take(); this.tell(); }
+tell() { const v = this._full || '', k = this._key; if (k !== this._told && typeof this.props.onCode === 'function') { this._told = k; this.props.onCode(v, this._extra); } }
+take() { const v = this.props.codeIn; if (!v || v === this._in) return; this._in = v; const t = v.slice(v.indexOf('|') + 1); if (this._clear) this._clear(); if (t && this._apply) this._apply({ target: { elements: { code: { value: t } } } }); }
+circ(x, y, r, ry) { const q = ry || r; return `M${x - r} ${y}a${r} ${q} 0 1 0 ${2 * r} 0a${r} ${q} 0 1 0 ${-2 * r} 0Z`; }
+blank() { return { back: '', body: '', head: '', over: '', ruler: '' }; }
+mix(list) { const o = this.blank(); list.forEach((x) => Object.keys(o).forEach((k) => { o[k] += x[k] || ''; })); Object.keys(o).forEach((k) => { if (!o[k]) o[k] = 'M0 0'; }); return o; }
+smooth(P) { const f = (v) => +v.toFixed(1), n = P.length, m = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], s = m(P[n - 1], P[0]); let d = `M${f(s[0])} ${f(s[1])}`; for (let i = 0; i < n; i++) { const q = m(P[i], P[(i + 1) % n]); d += `Q${f(P[i][0])} ${f(P[i][1])} ${f(q[0])} ${f(q[1])}`; } return d + 'Z'; }
+rule(x, y, u) { let d = `M${x} ${y}V${+(y - 200 * u).toFixed(1)}`; for (let i = 0; i <= 20; i++) d += `M${x} ${+(y - i * 10 * u).toFixed(1)}h${i % 5 ? 2.5 : 5}`; return { ruler: d }; }
+front(cx, yF, H, o) {
+const B = o.b, MU = o.mu, FR = o.fr, f = (v) => +v.toFixed(1), lim = [0.8, 0.92, 1.05, 1.22, 1.4][B];
+const S = [[1, 1.08, 0.97], [0.93, 1, 1.14], [1.12, 1, 0.9], [1.05, 0.85, 1.08], [0.98, 1.3, 1.02]][o.shape];
+const sh = 0.125 * [0.92, 0.97, 1.02, 1.08, 1.14][B] * S[0] * [0.97, 1, 1.03, 1.08, 1.13][MU] * [0.93, 0.97, 1, 1.04, 1.08][FR];
+const wa = 0.085 * [0.8, 0.92, 1.08, 1.28, 1.5][B] * S[1], hp = 0.105 * [0.85, 0.95, 1.05, 1.2, 1.38][B] * S[2] * [0.96, 0.98, 1, 1.02, 1.05][FR];
+const c = [0.43, 0.45, 0.47, 0.49, 0.51][o.lr], yw = c + (0.82 - c) * 0.42, yh = c + (0.82 - c) * 0.1, yk = c * 0.53;
+const nw = 0.03 * [0.92, 1, 1.06, 1.16, 1.28][MU] * (0.9 + lim * 0.1), fm = [0.94, 0.97, 1, 1.04, 1.08][FR];
+const kw = 0.03 * lim * [0.97, 1, 1.03, 1.07, 1.12][MU] * fm, ca = kw * 1.12 * [0.95, 1, 1.06, 1.14, 1.22][MU], aw = 0.017 * [0.8, 0.9, 1, 1.12, 1.25][FR] * (0.85 + lim * 0.15);
+const kc = Math.max(hp * 0.46, kw + 0.004), ac = Math.max(hp * 0.4, aw + 0.004);
+const R = [[nw, 0.872], [nw, 0.845], [sh * 0.55, 0.823], [sh, 0.8], [sh * 0.97, 0.765], [Math.max(sh * 0.86, wa * 0.98), 0.72], [wa * 1.01, yw + 0.045], [wa, yw], [(wa + hp) / 2 + 0.003, (yw + yh) / 2], [hp, yh], [hp * 0.99, c - 0.03], [kc + kw * 1.35, yk + 0.12], [kc + kw, yk], [kc + ca, yk - 0.1], [ac + aw, 0.06], [ac + aw + 0.004, 0.02], [ac + aw + 0.024, 0], [ac - aw - 0.004, 0], [ac - aw, 0.05], [kc - ca * 0.8, yk - 0.1], [kc - kw, yk], [Math.max(0.006, kc - kw * 1.5), yk + 0.1], [0.008, c - 0.03]];
+const pt = (q, v) => [cx + q * v[0] * H, yF - v[1] * H], all = R.map((v) => pt(1, v)).concat([pt(1, [0, c])], R.slice().reverse().map((v) => pt(-1, v)));
+const ua = 0.026 * lim * [0.9, 1, 1.1, 1.25, 1.4][MU], wr = 0.0135 * [0.8, 0.9, 1, 1.12, 1.25][FR] * (0.9 + lim * 0.1), xw = Math.max(sh, hp + 0.025, wa + 0.02) + 0.014, xe = (sh + xw) / 2 + 0.006;
+const A = [[sh * 0.8, 0.8], [sh, 0.808], [sh + ua * 1.2, 0.775], [xe + ua, 0.63], [xw + wr + 0.003, 0.5], [xw + 0.02, 0.445], [xw + 0.008, 0.39], [xw - 0.013, 0.42], [xw - wr, 0.5], [xe - ua * 0.8, 0.63], [sh * 0.84, 0.72]];
+return { back: this.smooth(A.map((v) => pt(1, v))) + this.smooth(A.map((v) => pt(-1, v))), body: this.smooth(all), head: this.circ(cx, f(yF - 0.937 * H), f(0.05 * H), f(0.064 * H)), m: { sh, c, wa, hp, yw, yk, kc, kw } };
+}
+side(cx, yF, H, o) {
+const f = (v) => +v.toFixed(1), t = [0.85, 0.95, 1.05, 1.2, 1.38][o.b], bl = [0, 0.015, 0.035, 0.06, 0.09][o.belly], st = [0, 0.012, 0.025, 0.04, 0.055][o.seat];
+const P = [[0.028, 0.872], [0.03, 0.84], [0.06 * t, 0.78], [0.075 * t, 0.72], [0.068 * t + bl * 0.3, 0.69], [0.062 * t + bl * 0.78, 0.64], [0.058 * t + bl, 0.59], [0.055 * t + bl * 0.9, 0.55], [0.052 * t + bl * 0.45, 0.51], [0.05 * t, 0.47], [0.055 * t, 0.4], [0.04 * t, 0.28], [0.034 * t, 0.25], [0.036 * t, 0.14], [0.028, 0.05], [0.085, 0.012], [0.085, 0], [-0.035, 0], [-0.034, 0.05], [-0.05 * t, 0.17], [-0.032 * t, 0.27], [-0.055 * t, 0.4], [-0.06 * t - st * 0.55, 0.44], [-0.066 * t - st, 0.48], [-0.064 * t - st * 0.92, 0.52], [-0.058 * t - st * 0.45, 0.56], [-0.045 * t, 0.62], [-0.07 * t, 0.74], [-0.062 * t, 0.8], [-0.03, 0.845], [-0.028, 0.872]];
+const A = [[-0.03 * t, 0.8], [0.02 * t, 0.8], [0.03 * t, 0.7], [0.022, 0.52], [0.026, 0.44], [0.012, 0.39], [-0.008, 0.42], [-0.012, 0.52], [-0.032 * t, 0.7]];
+const pt = (v) => [cx + v[0] * H, yF - v[1] * H];
+return { body: this.smooth(P.map(pt)), head: this.circ(f(cx + 0.012 * H), f(yF - 0.937 * H), f(0.055 * H), f(0.064 * H)), over: this.smooth(A.map(pt)) };
+}
+draw(g, r, c) {
+const o = { b: 2, shape: 0, lr: 2, mu: 1, fr: 2 };
+if (g === 0) return this.mix([this.front(56, 112, [148, 160, 170, 180, 192][c] * 0.5, { ...o, b: r }), this.rule(22, 112, 0.5)]);
+if (g === 1) return this.mix([this.front(60, 112, 96, { ...o, shape: r, lr: c })]);
+if (g === 2) return this.mix([this.front(60, 112, 96, { ...o, mu: r, fr: c })]);
+return this.mix([this.side(60, 112, 96, { b: 2, belly: r, seat: c })]);
+}
+rc(v) { const p = v ? 'ABCDEFGHIJKLMNPQRSTUVWXYZ'.indexOf(v) : -1; return p < 0 ? null : [Math.floor(p / 5), p % 5]; }
+look() {
+const c = this.state.code, A = this.rc(c[0]) || [2, 2], B = this.rc(c[1]) || [0, 2], C = this.rc(c[2]) || [1, 2], D = this.rc(c[3]) || [1, 1], H = [148, 160, 170, 180, 192][A[1]] * 0.5;
+return this.mix([this.front(84, 112, H, { b: A[0], shape: B[0], lr: B[1], mu: C[0], fr: C[1] }), this.side(162, 112, H, { b: A[0], belly: D[0], seat: D[1] }), this.rule(24, 112, 0.5)]);
+}
+whole() {
+const c = this.state.code, A = this.rc(c[0]) || [2, 2], B = this.rc(c[1]) || [0, 2], C = this.rc(c[2]) || [1, 2], D = this.rc(c[3]) || [1, 1], H = [148, 160, 170, 180, 192][A[1]] * 0.5;
+const fr = this.front(130, 112, H, { b: A[0], shape: B[0], lr: B[1], mu: C[0], fr: C[1] });
+const m = fr.m, f = (v) => +v.toFixed(2), X = (q, v) => f(130 + q * v * H), Y = (v) => f(112 - v * H), L = this.mix([fr, this.side(56, 112, H, { b: A[0], belly: D[0], seat: D[1] }), this.rule(22, 112, 0.5)]);
+let d = `M${f(129.3)} ${Y(m.yw - 0.03)}q0.7 1 1.4 0`;
+[1, -1].forEach((q) => { d += `M${X(q, 0.014)} ${Y(0.816)}Q${X(q, m.sh * 0.45)} ${Y(0.832)} ${X(q, m.sh * 0.8)} ${Y(0.814)}M${X(q, m.hp * 0.82)} ${Y(m.c + 0.09)}Q${X(q, m.hp * 0.4)} ${Y(m.c + 0.035)} ${X(q, 0.02)} ${Y(m.c + 0.012)}M${X(q, m.kc - m.kw * 0.55)} ${Y(m.yk + 0.014)}Q${X(q, m.kc)} ${Y(m.yk - 0.008)} ${X(q, m.kc + m.kw * 0.55)} ${Y(m.yk + 0.014)}`; });
+L.marks = d;
+return { look: L, fig: { cx: 130, yF: 112, H, sh: m.sh, c: m.c, sx: 56, chest: 0.072 * [0.85, 0.95, 1.05, 1.2, 1.38][A[0]] } };
+}
+parse(t) {
+const K = 'ABCDEFGHIJKLMNPQRSTUVWXYZ';
+const w = String(t || '').toUpperCase().replace(/[\u00b7\u2022,;:\/|=()]+/g, ' ').replace(/[\u2014\u2212_-]/g, '\u2013').split(/\s+/).filter((x) => x && x !== 'CODE');
+const x = w.length === 1 ? w[0] : '';
+if (!x || x.length > 4 || ![...x].every((c) => c === '\u2013' || K.includes(c)) || ![...x].some((c) => c !== '\u2013')) return null;
+return [0, 1, 2, 3].map((i) => x[i] && x[i] !== '\u2013' ? x[i] : '');
+}
+data() {
+return [
+{ n: 1, color: '#0b5c63', tint: '#d3e6e4', title: 'Height and build', sub: 'Drawn to scale against the ruler. BMI = weight in kg, divided by height in metres twice', cols: [['Under 155 cm', 'tall'], ['155–165 cm', 'tall'], ['165–175 cm', 'tall'], ['175–185 cm', 'tall'], ['Over 185 cm', 'tall']], rows: [['Very slim', 'BMI under 18.5'], ['Slim to medium', 'BMI 18.5–25'], ['Medium to full', 'BMI 25–30'], ['Full', 'BMI 30–35'], ['Very full', 'BMI over 35']] },
+{ n: 2, color: '#7a2e5d', tint: '#eedbe6', title: 'Shape and proportions', sub: 'Compare shoulders, waist and hips from the front. Leg length is from the crotch to the floor', cols: [['Short legs', 'long torso'], ['Shorter legs', ''], ['Balanced', 'legs about half of height'], ['Longer legs', ''], ['Long legs', 'short torso']], rows: [['Straight', 'shoulders, waist and hips similar'], ['Pear', 'hips wider than shoulders'], ['Wedge', 'shoulders wider than hips'], ['Hourglass', 'narrow waist'], ['Round', 'waist is widest']] },
+{ n: 3, color: '#9a4314', tint: '#f5dfd0', title: 'Muscle and frame', sub: 'Frame = bone size. Measure around the wrist, just above the wrist bone', cols: [['Very fine', 'wrist under 14 cm'], ['Fine', '14–15.5 cm'], ['Medium', '15.5–17 cm'], ['Large', '17–18.5 cm'], ['Very large', 'over 18.5 cm']], rows: [['Soft', 'little muscle shows'], ['Light', 'some muscle shape'], ['Toned', 'clear muscle shape'], ['Muscular', 'well developed'], ['Very muscular', 'heavily developed']] },
+{ n: 4, color: '#3d4a73', tint: '#dfe3f0', title: 'Side profile (optional)', sub: 'Standing relaxed, seen from the side', cols: [['Flat', 'seat'], ['Slight', 'seat'], ['Rounded', 'seat'], ['Full', 'seat'], ['Very full', 'seat']], rows: [['Flat', 'belly'], ['Slight curve', 'belly'], ['Rounded', 'belly'], ['Full', 'belly'], ['Very full', 'belly']] }
+];
+}
+renderVals() {
+const K = 'ABCDEFGHIJKLMNPQRSTUVWXYZ', D = this.data(), st = this.state, low = (t) => t.toLowerCase();
+const set = (i, v) => this.setState((z) => ({ copied: false, msg: '', bad: false, code: z.code.map((x, m) => m === i ? (x === v ? '' : v) : x) }));
+const say = (i, k) => { if (!k) return i === 3 ? 'Side profile: optional, not picked' : ['Height and build', 'Shape and proportions', 'Muscle and frame'][i] + ': not picked'; const p = K.indexOf(k), R = D[i].rows[Math.floor(p / 5)], C = D[i].cols[p % 5];
+return [`${C[0]} tall, ${low(R[0])} build (${R[1]})`, `${R[0]} shape, ${low(C[0])}`, `Muscle ${low(R[0])}, frame ${low(C[0])}`, `Belly ${low(R[0])}, seat ${low(C[0])}`][i]; };
+const grids = D.map((g, i) => ({ n: g.n, vb: i ? '25 6 70 110' : '0 2 82 116', t50: i ? '' : '50', t100: i ? '' : '100', t150: i ? '' : '150', color: g.color, title: g.title, sub: g.sub, cols: g.cols.map(([a, b]) => ({ a, b })),
+rows: g.rows.map(([a, b], r) => ({ a, b, cells: g.cols.map((h, c) => { const k = K[r * 5 + c], on = st.code[i] === k; return { ...this.draw(i, r, c), k, on, label: `Letter ${g.n}: ${k}, ${say(i, k)}`, bg: on ? g.tint : '#f6f7f6', border: on ? g.color : '#d5dbd9', tagBg: on ? g.color : '#ffffff', tagFg: on ? '#ffffff' : g.color, pick: () => set(i, k) }; }) })) }));
+const full = st.code.slice(0, 3).map((v) => v || '–').join('') + st.code[3];
+const boxes = st.code.map((v, i) => ({ v, color: D[i].color, style: i === 3 ? 'dashed' : 'solid' }));
+const lines = st.code.map((v, i) => ({ k: v || '–', color: D[i].color, text: say(i, v) }));
+const apply = (e) => { if (e && e.preventDefault) e.preventDefault(); const el = e && e.target && e.target.elements ? e.target.elements.code : null, got = this.parse(el ? el.value : '');
+if (!got) return this.setState({ bad: true, msg: 'That is not a code. Use 3 or 4 letters, like HCM. The letter O is not used.' });
+this.setState({ code: got, copied: false, bad: false, msg: 'Showing your code.' }); };
+this._apply = apply;
+const copy = () => { try { navigator.clipboard.writeText(full).then(() => this.setState({ copied: true }), () => {}); } catch (e) {} };
+this._full = st.code.some(Boolean) ? full : '';
+this._key = JSON.stringify(st.code); this._extra = this.whole();
+return { titleSize: this.props.embedded ? '36px' : '50px', padTop: this.props.embedded ? '28px' : '44px', stickTop: this.props.embedded ? '84px' : '16px', stickGap: this.props.embedded ? '100px' : '32px', grids, boxes, lines, apply, msg: st.msg, msgColor: st.bad ? '#a3262a' : '#34454b', full, copy, copyLabel: st.copied ? 'Copied' : 'Copy code', look: this.look(), lookLabel: 'Picture of your result. ' + lines.map((l) => l.text).join('; '),
+clear: (this._clear = () => this.setState({ copied: false, msg: '', bad: false, code: ['', '', '', ''] })) };
+}
+}
+
+return Component; })();
+COMPONENTS.Breast = (function () {
+class Component extends DCLogic {
+constructor(p) { super(p); this.state = { side: 2, msg: '', bad: false, copied: false, codes: [['', '', '', ''], ['', '', '', '']] }; }
+componentDidMount() { this.take(); this.tell(); }
+componentDidUpdate() { this.take(); this.tell(); }
+tell() { const v = this._full || '', k = this._key; if (k !== this._told && typeof this.props.onCode === 'function') { this._told = k; this.props.onCode(v, this._extra); } }
+take() { const v = this.props.codeIn; if (!v || v === this._in) return; this._in = v; const t = v.slice(v.indexOf('|') + 1); if (this._clear) this._clear(); if (t && this._apply) this._apply({ target: { elements: { code: { value: t } } } }); }
+circ(x, y, r, ry) { const q = ry || r; return `M${x - r} ${y}a${r} ${q} 0 1 0 ${2 * r} 0a${r} ${q} 0 1 0 ${-2 * r} 0Z`; }
+mir(f) { return f(1) + f(-1); }
+torso() {
+const T = 'M51 -4C51 6 51 10 48 13C42 17 30 17 22 21C13 25 10 34 9 46L6 126H114L111 46C110 34 107 25 98 21C90 17 78 17 72 13C69 10 69 6 69 -4Z';
+const gap = this.mir((q) => { const x = (v) => 60 + q * v; return `M${x(35)} 58C${x(33)} 74 ${x(31)} 92 ${x(33)} 126H${x(41)}C${x(40)} 100 ${x(38)} 76 ${x(35)} 58Z`; });
+const bones = this.mir((q) => { const x = (v) => 60 + q * v; return `M${x(4)} 23C${x(10)} 18 ${x(20)} 22 ${x(31)} 20M${x(4)} 23C${x(3)} 25 ${x(2)} 26 ${x(1)} 26`; });
+return { torso: T, gapfill: gap, bones };
+}
+one(q, cx, w, top, bot, p) {
+const x = (v) => (cx + q * v).toFixed(1), h = bot - top, y = (v) => (top + h * v).toFixed(1);
+const lo = `C${x(w)} ${y(p.m + (1 - p.m) * p.k)} ${x(w * p.b + 1)} ${y(1)} ${x(1)} ${y(1)}C${x(-w * p.b)} ${y(1)} ${x(-w)} ${y(p.m + (1 - p.m) * p.k)} ${x(-w)} ${y(p.m)}`;
+const start = `M${x(w * p.t)} ${y(0)}C${x(w * (p.t + p.o))} ${y(p.m * 0.35)} ${x(w)} ${y(p.m * 0.6)} ${x(w)} ${y(p.m)}`;
+const inner = `C${x(-w)} ${y(p.m - 0.12)} ${x(-w * 0.97)} ${y(p.m - 0.2)} ${x(-w * p.i)} ${y(p.m - 0.3)}`;
+return { body: `${start}${lo}${inner}C${x(-w * 0.4)} ${y(0.02)} ${x(w * 0.3)} ${y(-0.06)} ${x(w * p.t)} ${y(0)}Z`, edge: start + lo + inner,
+shade: `M${x(w)} ${y(p.m)}${lo}C${x(-w * 0.8)} ${y(p.m + (1 - p.m) * 0.62)} ${x(-w * 0.5)} ${y(0.87)} ${x(0)} ${y(0.88)}C${x(w * 0.45)} ${y(0.88)} ${x(w * 0.82)} ${y(p.m + (1 - p.m) * 0.55)} ${x(w)} ${y(p.m)}Z` };
+}
+pair(gap, w, top, bot, p) {
+const cs = [1, -1].map((q) => [q, 60 + q * (w + gap / 2)]), bs = cs.map(([q, c]) => this.one(q, c, w, top, bot, p));
+return { cs, body: bs[0].body + bs[1].body, shade: bs[0].shade + bs[1].shade, edge: bs[0].edge + bs[1].edge };
+}
+draw(g, r, c) {
+const N = 'M0 0', o = { torso: N, gapfill: N, bones: N, body: N, shade: N, edge: N, areola: N, dots: N, ring: N, nip: N, hi: N, dash: N, line: N, ao: 1 };
+const put = (x, y, R, n) => { o.areola += this.circ(x, y, R); o.nip += this.circ(x, y, n); o.hi += this.circ(x - n * 0.3, y - n * 0.35, n * 0.3); };
+if (g === 0) {
+Object.assign(o, this.torso());
+const w = [11.5, 14, 17, 20, 23][c] * [1, 0.97, 1.04, 0.84, 1.12][r];
+const p = [{ t: 0.86, o: 0.16, m: 0.52, k: 0.56, b: 0.56, i: 0.8 }, { t: 0.52, o: 0.12, m: 0.66, k: 0.56, b: 0.56, i: 0.72 }, { t: 0.3, o: 0.02, m: 0.76, k: 0.6, b: 0.66, i: 0.6 }, { t: 0.8, o: 0.12, m: 0.42, k: 0.42, b: 0.24, i: 0.82 }, { t: 0.98, o: 0.03, m: 0.42, k: 0.56, b: 0.6, i: 0.96 }][r];
+const H = w * [1.75, 2.2, 2.15, 2.25, 1.0][r], bot = [65, 70, 76, 83, 91][c] - [2, 0, 0, 1, 9][r];
+const P = this.pair([9, 7, 5, 3, 2][c] + (r === 3 ? 5 : 0), w, bot - H, bot, p); Object.assign(o, P);
+P.cs.forEach(([q, x]) => put(x + q * w * 0.1, bot - H * [0.38, 0.3, 0.27, 0.2, 0.42][r], 2.6 + w * 0.13, 0.9 + w * 0.05));
+} else if (g === 1) {
+Object.assign(o, this.torso());
+const f = 70, bot = f + [2, 15, 13, 20, 22][r], y = f + [-13, -8, 0, 9, 17][r], w = 17;
+const P = this.pair(4, w, 37, bot, { t: [0.84, 0.7, 0.66, 0.56, 0.5][r], o: 0.12, m: [0.55, 0.64, 0.64, 0.7, 0.74][r], k: 0.56, b: 0.58, i: 0.75 }); Object.assign(o, P);
+o.dash = `M20 ${f}H100`;
+P.cs.forEach(([q, cx]) => {
+const dx = [0, 0, 0, q, -q][c], dy = [0, -1, 1, 0, 0][c], x = cx + dx * (c === 4 ? 3 : 7), rx = dx ? 3.8 : 5, ry = dy ? 3.9 : 5, nx = x + dx * 2, ny = y + dy * 2;
+o.areola += this.circ(x, y, rx, ry); o.nip += this.circ(nx, ny, 1.9); o.hi += this.circ(nx - 0.6, ny - 0.7, 0.6);
+if (c) { const ax = nx + dx * 3.4, ay = ny + dy * 3.4, ex = nx + dx * (c === 4 ? 10 : 12), ey = ny + dy * 12; o.line += `M${ax} ${ay}L${ex} ${ey}M${ex - dx * 3.6 - dy * 3} ${ey - dy * 3.6 - dx * 3}L${ex} ${ey}L${ex - dx * 3.6 + dy * 3} ${ey - dy * 3.6 + dx * 3}`; }
+});
+} else if (g === 2) {
+const R = [7, 10.5, 14, 18.5, 25][r], y = 66, x = 60;
+Object.assign(o, this.one(1, 60, 47, 8, 108, { t: 0.8, o: 0.16, m: 0.58, k: 0.56, b: 0.56, i: 0.8 }));
+o.areola = this.circ(x, y, R);
+const n = [3.6, 3.6, 2.8, 4.4, 6.4][c];
+if (R - n > 3) for (let i = 0; i < 11; i++) { const q = i * 0.571 + 0.2, z = n + (R - n) * (i % 2 ? 0.72 : 0.55); o.dots += this.circ(+(x + z * Math.cos(q)).toFixed(1), +(y + z * Math.sin(q)).toFixed(1), 0.55 + R * 0.018); }
+if (c === 0) { o.ring = this.circ(x, y, n + 0.6, n * 0.8); o.nip = `M${x - n} ${y}Q${x} ${y - 2.2} ${x + n} ${y}Q${x} ${y + 2.4} ${x - n} ${y}Z`; }
+else if (c === 1) o.ring = this.circ(x, y, n) + `M${x - 1.4} ${y}H${x + 1.4}`;
+else { o.nip = this.circ(x, y, n); o.hi = this.circ(x - n * 0.32, y - n * 0.36, n * 0.28); o.ring = `M${x - n * 0.9} ${y + n * 0.95}Q${x} ${y + n * 1.75} ${x + n * 0.9} ${y + n * 0.95}`; }
+} else {
+Object.assign(o, this.torso());
+const w = 15.5, y = 64, P = this.pair([0, 4, 9, 14, 20][c], w, 41, 78, { t: 0.84, o: 0.15, m: 0.55, k: 0.56, b: 0.56, i: 0.8 }); Object.assign(o, P);
+P.cs.forEach(([q, x]) => {
+let d = this.circ(x, y, 6.5);
+if (r === 1) d = this.circ(x, y, 4.8, 7.8);
+if (r === 2) { d = ''; for (let i = 0; i < 48; i++) { const a = i / 48 * 2 * Math.PI, z = 6.4 + 0.9 * Math.sin(3 * a + 1) + 0.6 * Math.cos(5 * a) + 0.35 * Math.sin(8 * a); d += (i ? 'L' : 'M') + (x + q * z * Math.cos(a)).toFixed(1) + ' ' + (y + z * Math.sin(a)).toFixed(1); } d += 'Z'; }
+o.areola += d; o.nip += this.circ(x, y, 1.9); o.hi += this.circ(x - 0.6, y - 0.7, 0.6);
+if (r === 3) { o.ring += this.circ(x, y, 6.5) + `M${x - 5.6} ${y + 5.6}Q${x} ${y + 10.4} ${x + 5.6} ${y + 5.6}`; o.hi += `M${x - 4.8} ${y - 1.6}Q${x - 3.6} ${y - 5} ${x} ${y - 5.2}Q${x - 2.6} ${y - 3.8} ${x - 4.8} ${y - 1.6}Z`; }
+});
+if (r === 4) o.ao = 0.35;
+}
+return o;
+}
+parse(t) {
+const K = 'ABCDEFGHIJKLMNPQRSTUVWXYZ';
+const w = String(t || '').toUpperCase().replace(/[\u00b7\u2022,;:\/|=()]+/g, ' ').replace(/[\u2014\u2212_-]/g, '\u2013').split(/\s+/).filter((x) => x && x !== 'BOTH' && x !== 'SIDES' && x !== 'SIDE').map((x) => x === 'LEFT' ? 'L' : x === 'RIGHT' ? 'R' : x);
+const ok = (x) => !!x && x.length <= 4 && [...x].every((c) => c === '\u2013' || K.includes(c)) && [...x].some((c) => c !== '\u2013');
+const mk = (x) => [0, 1, 2, 3].map((i) => x[i] && x[i] !== '\u2013' ? x[i] : '');
+const side = (x) => x === 'L' ? 0 : x === 'R' ? 1 : -1;
+if (w.length === 1 && ok(w[0])) return [mk(w[0]), mk(w[0])];
+if (w.length === 2 && side(w[0]) >= 0 && ok(w[1])) { const o = [null, null]; o[side(w[0])] = mk(w[1]); return o; }
+if (w.length === 2 && ok(w[0]) && ok(w[1])) return [mk(w[0]), mk(w[1])];
+if (w.length === 4 && side(w[0]) >= 0 && side(w[2]) === 1 - side(w[0]) && ok(w[1]) && ok(w[3])) { const o = [null, null]; o[side(w[0])] = mk(w[1]); o[side(w[2])] = mk(w[3]); return o; }
+return null;
+}
+look() {
+const K = 'ABCDEFGHIJKLMNPQRSTUVWXYZ', st = this.state, N = 'M0 0', f = (v) => +v.toFixed(1);
+const rc = (v) => { const p = v ? K.indexOf(v) : -1; return p < 0 ? null : [Math.floor(p / 5), p % 5]; };
+const o = { ...this.torso(), body: '', shade: '', edge: '', a0: N, a1: N, o0: 1, o1: 1, dots: N, ring: N, nip: N, hi: N };
+const sp = st.codes.map((c) => rc(c[3])).filter(Boolean).map((a) => [0, 4, 9, 14, 20][a[1]]);
+const P = [{ t: 0.86, o: 0.16, m: 0.52, k: 0.56, b: 0.56, i: 0.8 }, { t: 0.52, o: 0.12, m: 0.66, k: 0.56, b: 0.56, i: 0.72 }, { t: 0.3, o: 0.02, m: 0.76, k: 0.6, b: 0.66, i: 0.6 }, { t: 0.8, o: 0.12, m: 0.42, k: 0.42, b: 0.24, i: 0.82 }, { t: 0.98, o: 0.03, m: 0.42, k: 0.56, b: 0.6, i: 0.96 }];
+[0, 1].forEach((s) => {
+const q = s ? -1 : 1, code = st.codes[s], [r, c] = rc(code[0]) || [0, 2], B = rc(code[1]), C = rc(code[2]), D = rc(code[3]);
+const w = [11.5, 14, 17, 20, 23][c] * [1, 0.97, 1.04, 0.84, 1.12][r], hang = B ? [1, 1.18, 1.12, 1.25, 1.3][B[0]] : 1, H0 = w * [1.75, 2.2, 2.15, 2.25, 1.0][r], H = H0 * hang;
+const bot = [65, 70, 76, 83, 91][c] - [2, 0, 0, 1, 9][r] + (H - H0) * 0.8, top = bot - H;
+const gap = Math.min(sp.length ? sp.reduce((a, b) => a + b, 0) / sp.length : [9, 7, 5, 3, 2][c] + (r === 3 ? 5 : 0), Math.max(0, 2 * (56 - 2 * w)));
+const cx = f(60 + q * (w + gap / 2)), b = this.one(q, cx, w, top, bot, P[r]);
+o.body += b.body; o.shade += b.shade; o.edge += b.edge; o.half = Math.max(o.half || 0, Math.abs(cx - 60) + w); if (!s) { o.sideR = r; o.sideC = c; }
+const dc = B ? B[1] : 0, dx = [0, 0, 0, q, -q][dc], dy = [0, -1, 1, 0, 0][dc], out = D ? D[0] : 0;
+const R = Math.min(C ? [2.6, 3.9, 5.2, 6.8, 9.1][C[0]] : 2.6 + w * 0.13, w * 0.7), nt = C ? C[1] : 3, n = f(Math.min([1.5, 1.5, 1.1, 1.6, 2.3][nt], R * 0.75));
+const rx = f(Math.min((dx ? 0.76 : 1) * R * (out === 1 ? 0.76 : 1), dx ? w * 0.42 : R)), ry = f((dy ? 0.78 : 1) * R * (out === 1 ? 1.18 : 1));
+const x = f(cx + q * w * 0.1 + dx * w * (dc === 4 ? 0.22 : 0.4)), y = f(Math.min(top + H * (B ? [0.56, 0.54, 0.7, 0.8, 0.9][B[0]] : 1 - [0.38, 0.3, 0.27, 0.2, 0.42][r]), bot - ry * 0.95));
+const nx = f(x + dx * rx * 0.35), ny = f(y + dy * ry * 0.35); if (!s) o.ny = ny;
+let d = this.circ(x, y, rx, ry);
+if (out === 2) { d = ''; for (let i = 0; i < 48; i++) { const a = i / 48 * 2 * Math.PI, z = 1 + 0.14 * Math.sin(3 * a + 1) + 0.09 * Math.cos(5 * a) + 0.05 * Math.sin(8 * a); d += (i ? 'L' : 'M') + f(x + q * rx * z * Math.cos(a)) + ' ' + f(y + ry * z * Math.sin(a)); } d += 'Z'; }
+o['a' + s] = d; if (out === 4) o['o' + s] = 0.35;
+if (out === 3) { o.ring += this.circ(x, y, rx, ry) + `M${f(x - rx * 0.86)} ${f(y + ry * 0.86)}Q${x} ${f(y + ry * 1.6)} ${f(x + rx * 0.86)} ${f(y + ry * 0.86)}`; o.hi += `M${f(x - rx * 0.74)} ${f(y - ry * 0.25)}Q${f(x - rx * 0.55)} ${f(y - ry * 0.77)} ${x} ${f(y - ry * 0.8)}Q${f(x - rx * 0.4)} ${f(y - ry * 0.58)} ${f(x - rx * 0.74)} ${f(y - ry * 0.25)}Z`; }
+if (R - n > 2.4) for (let i = 0; i < 9; i++) { const a = i * 0.698 + 0.2, z = i % 2 ? 0.74 : 0.6, px = f(x + rx * z * Math.cos(a)), py = f(y + ry * z * Math.sin(a)); if (Math.hypot(px - nx, py - ny) > n + 0.7) o.dots += this.circ(px, py, f(0.28 + R * 0.02)); }
+if (nt === 0) { o.ring += this.circ(nx, ny, f(n + 0.3), f(n * 0.75)); o.nip += `M${f(nx - n)} ${ny}Q${nx} ${f(ny - n * 0.6)} ${f(nx + n)} ${ny}Q${nx} ${f(ny + n * 0.65)} ${f(nx - n)} ${ny}Z`; }
+else if (nt === 1) o.ring += this.circ(nx, ny, n) + `M${f(nx - 0.5)} ${ny}H${f(nx + 0.5)}`;
+else { o.nip += this.circ(nx, ny, n); o.hi += this.circ(f(nx - n * 0.3), f(ny - n * 0.35), f(n * 0.28)); }
+});
+return o;
+}
+prof(r) {
+return [
+{ prof: 'M5 2C6 9 9 12 16 15C30 20 37 28 37 37C37 49 27 57 7 58C6 62 6 66 6 70', pn: 'M36 34L41 34.5Q42.500 37 41 39.500L36.500 40Z' },
+{ prof: 'M5 2C6 10 12 18 22 26C32 34 37 38 37 45C37 54 27 60 7 58C6 62 6 66 6 70', pn: 'M36 42L41 42.500Q42.500 45 41 47.500L36.500 48Z' },
+{ prof: 'M5 2C6 12 9 22 18 29C31 36 38 42 37 51C36 61 22 66 13 63C8 61 7 57 7 55C6 60 6 66 6 70', pn: 'M36 47L41 48.500Q42 51 40.500 53.500L35.500 53Z' },
+{ prof: 'M5 2C6 12 10 18 17 24L35 38Q38 41 35 44C26 52 16 56 7 57C6 62 6 66 6 70', pn: 'M35 37.500L40.500 39Q42 41 40.500 43.500L35 44.500Z' },
+{ prof: 'M5 2C6 10 8 14 12 20C18 28 21 33 21 39C21 48 15 54 7 56C6 61 6 66 6 70', pn: 'M20.500 36L25.500 36.500Q27 39 25.500 41.500L20.500 42Z' }][r];
+}
+data() {
+return [
+{ n: 1, color: '#0b5c63', tint: '#d3e6e4', title: 'Shape and size', sub: 'Size = bust minus under-bust measurement. Side view beside each shape', cols: [['Very small', 'under 12 cm'], ['Small', '12–16 cm'], ['Medium', '16–20 cm'], ['Large', '20–26 cm'], ['Very large', 'over 26 cm']], rows: [['Round', 'even top and bottom'], ['Teardrop', 'fuller below'], ['Bell', 'narrow top, wide bottom'], ['Cone', 'narrow base, tapers'], ['Shallow', 'wide base, sits flat']] },
+{ n: 2, color: '#7a2e5d', tint: '#eedbe6', title: 'Nipple height and direction', sub: 'Dashed line = the fold under the breast. Seen from the front', cols: [['Forward', 'straight ahead'], ['Up', ''], ['Down', ''], ['Outward', 'toward arm'], ['Inward', 'to breastbone']], rows: [['High', 'above the fold, little hang'], ['Above, full below', 'breast hangs past the fold'], ['Level', 'at the fold'], ['Below', 'some breast is lower still'], ['Lowest', 'at the bottom of the breast']] },
+{ n: 3, color: '#9a4314', tint: '#f5dfd0', title: 'Areola and nipple size', sub: 'Measure straight across, at rest and not cold. Drawn in proportion', cols: [['Turned in', 'dips inward'], ['Flat', 'does not rise'], ['Small', 'under 1 cm'], ['Medium', '1–1.5 cm'], ['Large', 'over 1.5 cm']], rows: [['Very small', 'areola under 2.5 cm'], ['Small', '2.5–3.5 cm'], ['Medium', '3.5–4.5 cm'], ['Large', '4.5–6 cm'], ['Very large', 'over 6 cm']] },
+{ n: 4, color: '#3d4a73', tint: '#dfe3f0', title: 'Areola outline and spacing (optional)', sub: 'Spacing = finger-widths between the breasts at the breastbone', cols: [['Touching', 'no gap'], ['Close', '1 finger'], ['Average', '2 fingers'], ['Wide', '3 fingers'], ['Very wide', '4 or more']], rows: [['Round', 'even circle'], ['Oval', 'longer one way'], ['Uneven', 'irregular edge'], ['Raised', 'puffy, stands out'], ['Faint', 'blends into the skin']] }
+];
+}
+renderVals() {
+const K = 'ABCDEFGHIJKLMNPQRSTUVWXYZ', D = this.data(), st = this.state;
+const tg = (z) => z.side === 2 ? [0, 1] : [z.side];
+const set = (i, v) => this.setState((z) => { const t = tg(z), all = t.every((n) => z.codes[n][i] === v); return { copied: false, msg: '', bad: false, codes: z.codes.map((c, n) => t.includes(n) ? c.map((x, m) => m === i ? (all ? '' : v) : x) : c) }; });
+const name = (i, k) => { const p = K.indexOf(k); return D[i].rows[Math.floor(p / 5)][0] + ' / ' + D[i].cols[p % 5][0].toLowerCase(); };
+const grids = D.map((g, i) => ({ n: g.n, vb: ['9 5 102 102', '15 19 90 90', '6 4 108 108', '15 19 90 90'][i], color: g.color, title: g.title, sub: g.sub, cols: g.cols.map(([a, b]) => ({ a, b })),
+rows: g.rows.map(([a, b], r) => ({ a, b, ...(i === 0 ? this.prof(r) : { prof: '', pn: '' }), cells: g.cols.map((h, c) => { const k = K[r * 5 + c], on = tg(st).every((n) => st.codes[n][i] === k); return { ...this.draw(i, r, c), k, on, label: `Letter ${g.n}: ${k}, ${name(i, k)}`, bg: on ? g.tint : '#f6f7f6', border: on ? g.color : '#d5dbd9', pick: () => set(i, k) }; }) })) }));
+const low = (t) => t.toLowerCase();
+const say = (i, k) => { if (!k) return i === 3 ? 'Outline and spacing: optional, not picked' : ['Shape and size', 'Nipple height and direction', 'Areola and nipple size'][i] + ': not picked'; const p = K.indexOf(k), R = D[i].rows[Math.floor(p / 5)], C = D[i].cols[p % 5];
+return [`${R[0]}, ${low(C[0])} (${C[1]} bust difference)`, `Nipple ${low(R[0])}, facing ${low(C[0])}`, `Areola ${low(R[0])} (${R[1].replace('areola ', '')}), nipple ${low(C[0])}${p % 5 > 1 ? ' (' + C[1] + ')' : ''}`, `Areola outline ${low(R[0])}, spacing ${low(C[0])} (${C[1]})`][i]; };
+const str = (c) => c.slice(0, 3).map((v) => v || '–').join('') + c[3];
+const eq = st.codes[0].join() === st.codes[1].join();
+const full = eq ? `Both ${str(st.codes[0])}` : `L ${str(st.codes[0])} · R ${str(st.codes[1])}`;
+const modes = [['Both sides', 2], ['Left only', 0], ['Right only', 1]].map(([name, v]) => { const on = st.side === v; return { name, on, bg: on ? '#1b2a30' : '#ffffff', fg: on ? '#ffffff' : '#1b2a30', pick: () => this.setState({ side: v }) }; });
+const sides = (eq ? [['Both sides', 0]] : [['Left', 0], ['Right', 1]]).map(([name, n]) => ({ name, boxes: st.codes[n].map((v, i) => ({ v, color: D[i].color, style: i === 3 ? 'dashed' : 'solid' })), lines: st.codes[n].map((v, i) => ({ k: v || '–', color: D[i].color, text: say(i, v) })) }));
+const apply = (e) => { if (e && e.preventDefault) e.preventDefault(); const el = e && e.target && e.target.elements ? e.target.elements.code : null, got = this.parse(el ? el.value : '');
+if (!got) return this.setState({ bad: true, msg: 'That is not a code. Use 3 or 4 letters, like HKN, or L GKN R HKN. The letter O is not used.' });
+this.setState((z) => { const codes = z.codes.map((c, n) => got[n] || c), same = codes[0].join() === codes[1].join(); return { codes, side: same ? 2 : z.side, copied: false, bad: false, msg: 'Showing your code.' }; }); };
+this._apply = apply;
+const copy = () => { try { navigator.clipboard.writeText(full).then(() => this.setState({ copied: true }), () => {}); } catch (e) {} };
+this._full = st.codes.some((c) => c.some(Boolean)) ? full : '';
+this._key = JSON.stringify(st.codes); { const lk = this.look(); this._extra = { look: lk, prof: this.prof(lk.sideR), size: lk.sideC, half: lk.half, ny: lk.ny, r: lk.sideR }; }
+return { titleSize: this.props.embedded ? '36px' : '50px', padTop: this.props.embedded ? '28px' : '44px', stickTop: this.props.embedded ? '84px' : '16px', stickGap: this.props.embedded ? '100px' : '32px', grids, sides, modes, apply, msg: st.msg, msgColor: st.bad ? '#a3262a' : '#34454b', full, copy, copyLabel: st.copied ? 'Copied' : 'Copy code', look: this.look(), lookLabel: 'Picture of your result. ' + sides.map((x) => x.name + ': ' + x.lines.map((l) => l.text).join('; ')).join('. '),
+clear: (this._clear = () => this.setState({ side: 2, copied: false, msg: '', bad: false, codes: [['', '', '', ''], ['', '', '', '']] })) };
+}
+}
+
+return Component; })();
+COMPONENTS.Vulva = (function () {
+class Component extends DCLogic {
+constructor(p) { super(p); this.state = { side: 2, msg: '', bad: false, copied: false, codes: [['', '', '', ''], ['', '', '', '']] }; }
+componentDidMount() { this.take(); this.tell(); }
+componentDidUpdate() { this.take(); this.tell(); }
+tell() { const v = this._full || '', k = this._key; if (k !== this._told && typeof this.props.onCode === 'function') { this._told = k; this.props.onCode(v, this._extra); } }
+take() { const v = this.props.codeIn; if (!v || v === this._in) return; this._in = v; const t = v.slice(v.indexOf('|') + 1); if (this._clear) this._clear(); if (t && this._apply) this._apply({ target: { elements: { code: { value: t } } } }); }
+circ(x, y, r, ry) { const q = ry || r; return `M${x - r} ${y}a${r} ${q} 0 1 0 ${2 * r} 0a${r} ${q} 0 1 0 ${-2 * r} 0Z`; }
+vulva(S, M) {
+const f = (v) => +v.toFixed(1), N = 'M0 0', g = [0.5, 1.5, 3, 5, 7.5][M.g];
+const o = { crease: '', outer: '', shade: '', cleft: N, open: N, inner: '', glans: N, hi: N, hood: N, folds: N };
+const edge = (q, v) => `C${f(60 + q * v * 0.9)} 26 ${f(60 + q * v)} 44 ${f(60 + q * v)} 62C${f(60 + q * v)} 82 ${f(60 + q * v * 0.55)} 99 60 101`;
+const back = (q, v) => `C${f(60 + q * v * 0.55)} 99 ${f(60 + q * v)} 82 ${f(60 + q * v)} 62C${f(60 + q * v)} 44 ${f(60 + q * v * 0.9)} 26 60 22`;
+const a = 23, L = [8, 13, 20, 30, 40][M.hood], v = M.gl, r = [3, 3, 3, 2.2, 4.2][v], hw = f(Math.max(3.4, r * 0.85 + 1.9) + L * 0.03), yb = a + L;
+const yg = f(yb + [0, -r * 0.45, 0, r + 0.2, r + 0.2][v]), bend = [2.2, -1, -1.8, -2.2, -2.6][v], top = f(Math.max(yb - 1, v ? yg : 0));
+o.hood = `M60 ${a}C${f(60 + hw * 0.9)} ${a + 2} ${f(60 + hw * 1.12)} ${f(a + L * 0.72)} ${f(60 + hw * 0.7)} ${yb}Q60 ${f(yb + bend)} ${f(60 - hw * 0.7)} ${yb}C${f(60 - hw * 1.12)} ${f(a + L * 0.72)} ${f(60 - hw * 0.9)} ${a + 2} 60 ${a}Z`;
+if (v) { o.glans = this.circ(60, yg, r); o.hi = this.circ(f(60 - r * 0.3), f(yg + r * 0.35), f(r * 0.25)); }
+S.forEach((s, n) => {
+const q = n ? -1 : 1, W = [8, 11.5, 15.5, 20, 25][s.W], p = [0, 2.2, 5.5, 9.5, 13.5][s.p];
+o.crease += `M${60 + q * 50} 2C${60 + q * 44} 40 ${60 + q * 30} 84 ${60 + q * 14} 118`;
+o.outer += `M60 22${edge(q, g + W)}${back(q, g)}Z`;
+if (s.W > 0) o.shade += `M60 22${edge(q, g + W)}${back(q, g + W - (W - 6) * 0.3)}Z`;
+if (p) {
+const y0 = top, y1 = 90 + p * 0.4, amp = [0, 0.05, 0.1, 0.13, 0.26][s.e], fr = [0, 3, 5, 9, 6][s.e], pts = [];
+for (let i = 0; i <= 120; i++) {
+const t = i / 120, sn = Math.sin(Math.PI * t), b = [Math.pow(sn, 0.3), Math.sin(Math.PI * Math.pow(t, 0.55)), sn, Math.sin(Math.PI * Math.pow(t, 1.8)), Math.pow(sn, 0.3) * (0.7 - 0.3 * Math.cos(4 * Math.PI * t))][s.k];
+const wv = s.e === 4 ? 1 + amp * (2 * Math.abs(Math.sin(Math.PI * fr * t)) - 1) : 1 + amp * Math.sin(2 * Math.PI * fr * t + 1);
+const base = 0.5 + Math.max(0, g - 1.5) * 0.75 * Math.pow(sn, 0.7), y = f(y0 + (y1 - y0) * t);
+pts.push([f(60 + q * (base + p * Math.max(0, b) * wv)), y, f(60 + q * base)]);
+}
+const d = pts.map((v, i) => (i ? 'L' : 'M') + v[0] + ' ' + v[1]).join('') + pts.slice().reverse().filter((v, i) => i % 6 === 0).map((v) => 'L' + v[2] + ' ' + v[1]).join('');
+o.inner += d + 'Z';
+}
+});
+o.cleft = `M60 22${edge(1, g)}${back(-1, g)}Z`;
+if (M.g >= 2) o.open = this.circ(60, 80, f(g * 0.42), 4.5);
+const col = [['#ecb9ae', '#a8645a', 0.8], ['#e6bca6', '#9c6a55', 0.8], ['#c98a78', '#6b2f25', 0.8], ['#8f5a4c', '#4a2018', 0.8], ['#dba592', '#7a4033', 2.2]][M.col];
+o.lipFill = col[0]; o.lipEdge = col[1]; o.lipW = col[2];
+return o;
+}
+draw(g, r, c) {
+const S = { W: 2, p: 2, k: 2, e: 0 }, M = { g: 1, hood: 2, gl: 1, col: 2 };
+if (g === 0) { S.W = r; S.p = c; }
+if (g === 1) { S.p = 3; S.e = r; S.k = c; }
+if (g === 2) { M.hood = r; M.gl = c; }
+if (g === 3) { M.col = r; M.g = c; }
+const o = this.vulva([S, S], M); if (g === 2) o.lipW = o.lipW * 0.7; return o;
+}
+rc(v) { const p = v ? 'ABCDEFGHIJKLMNPQRSTUVWXYZ'.indexOf(v) : -1; return p < 0 ? null : [Math.floor(p / 5), p % 5]; }
+look() {
+const st = this.state, mid = st.codes[0], C = this.rc(mid[2]) || [2, 1], D = this.rc(mid[3]) || [2, 1];
+const S = st.codes.map((code) => { const A = this.rc(code[0]) || [2, 2], B = this.rc(code[1]) || [0, 2]; return { W: A[0], p: A[1], e: B[0], k: B[1] }; });
+return this.vulva(S, { hood: C[0], gl: C[1], col: D[0], g: D[1] });
+}
+parse(t) {
+const K = 'ABCDEFGHIJKLMNPQRSTUVWXYZ';
+const w = String(t || '').toUpperCase().replace(/[\u00b7\u2022,;:\/|=()]+/g, ' ').replace(/[\u2014\u2212_-]/g, '\u2013').split(/\s+/).filter((x) => x && x !== 'BOTH' && x !== 'SIDES' && x !== 'SIDE').map((x) => x === 'LEFT' ? 'L' : x === 'RIGHT' ? 'R' : x);
+const ok = (x) => !!x && x.length <= 4 && [...x].every((c) => c === '\u2013' || K.includes(c)) && [...x].some((c) => c !== '\u2013');
+const mk = (x) => [0, 1, 2, 3].map((i) => x[i] && x[i] !== '\u2013' ? x[i] : '');
+const side = (x) => x === 'L' ? 0 : x === 'R' ? 1 : -1;
+if (w.length === 1 && ok(w[0])) return [mk(w[0]), mk(w[0])];
+if (w.length === 2 && side(w[0]) >= 0 && ok(w[1])) { const o = [null, null]; o[side(w[0])] = mk(w[1]); return o; }
+if (w.length === 2 && ok(w[0]) && ok(w[1])) return [mk(w[0]), mk(w[1])];
+if (w.length === 4 && side(w[0]) >= 0 && side(w[2]) === 1 - side(w[0]) && ok(w[1]) && ok(w[3])) { const o = [null, null]; o[side(w[0])] = mk(w[1]); o[side(w[2])] = mk(w[3]); return o; }
+return null;
+}
+data() {
+return [
+{ n: 1, color: '#0b5c63', tint: '#d3e6e4', title: 'Outer and inner lips', sub: 'Inner lip size = how far it reaches past the outer lip when you stand relaxed', cols: [['Hidden', 'inside the outer lips'], ['Level', 'just visible'], ['Short', 'under 2 cm past'], ['Medium', '2–4 cm past'], ['Long', 'over 4 cm past']], rows: [['Flat', 'outer lips barely raised'], ['Slim', 'thin and low'], ['Medium', 'gently rounded'], ['Full', 'rounded and padded'], ['Very full', 'very rounded']] },
+{ n: 2, color: '#7a2e5d', tint: '#eedbe6', title: 'Inner lip shape', sub: 'Shown on a medium inner lip so the shape is easy to see', cols: [['Even', 'same all along'], ['Top', 'widest near the hood'], ['Middle', 'widest halfway'], ['Bottom', 'widest low down'], ['Top and bottom', 'dips in the middle']], rows: [['Smooth', 'straight edge'], ['Slightly wavy', 'a few soft curves'], ['Wavy', 'clear curves'], ['Ruffled', 'many small folds'], ['Scalloped', 'deep folds']] },
+{ n: 3, color: '#9a4314', tint: '#f5dfd0', title: 'Clitoral hood and glans', sub: 'Close-up of the top. Hood length = from its top, where the outer lips meet, to its lower edge. Applies to both sides', cols: [['Covered', 'glans hidden'], ['Tip shows', 'just peeks out'], ['Half shows', 'about half visible'], ['Shows, small', 'glans under 5 mm'], ['Shows, large', 'glans 5 mm or more']], rows: [['Very short', 'under 1 cm'], ['Short', '1–1.5 cm'], ['Medium', '1.5–2.5 cm'], ['Long', '2.5–3.5 cm'], ['Very long', 'over 3.5 cm']] },
+{ n: 4, color: '#3d4a73', tint: '#dfe3f0', title: 'Colour and opening (optional)', sub: 'Inner lip colour against the skin beside it, and how the outer lips sit. Applies to both sides', cols: [['Closed', 'lips touch'], ['Nearly closed', 'thin gap'], ['Slightly open', ''], ['Open', ''], ['Wide open', '']], rows: [['Pinker', 'lighter than nearby skin'], ['Same', 'matches nearby skin'], ['Darker', 'a little darker'], ['Much darker', 'clearly darker'], ['Dark edge', 'darker along the rim']] }
+];
+}
+renderVals() {
+const K = 'ABCDEFGHIJKLMNPQRSTUVWXYZ', D = this.data(), st = this.state;
+const tg = (z, i) => i > 1 || z.side === 2 ? [0, 1] : [z.side];
+const set = (i, v) => this.setState((z) => { const t = tg(z, i), all = t.every((n) => z.codes[n][i] === v); return { copied: false, msg: '', bad: false, codes: z.codes.map((c, n) => t.includes(n) ? c.map((x, m) => m === i ? (all ? '' : v) : x) : c) }; });
+const low = (t) => t.toLowerCase();
+const say = (i, k) => { if (!k) return i === 3 ? 'Colour and opening: optional, not picked' : ['Outer and inner lips', 'Inner lip shape', 'Hood and glans'][i] + ': not picked'; const p = K.indexOf(k), R = D[i].rows[Math.floor(p / 5)], C = D[i].cols[p % 5];
+return [`Outer lip ${low(R[0])}, inner lip ${low(C[0])} (${C[1]})`, `Inner lip edge ${low(R[0])}, widest: ${low(C[0])}`, `Hood ${low(R[0])} (${R[1]}), glans: ${low(C[0])}`, `Inner lips ${low(R[0])}, outer lips ${low(C[0])}`][i]; };
+const grids = D.map((g, i) => ({ n: g.n, vb: i === 2 ? '32 18 56 56' : '14 16 92 92', s1: i === 2 ? 0.9 : 1.3, s2: i === 2 ? 0.65 : 0.9, color: g.color, title: g.title, sub: g.sub, cols: g.cols.map(([a, b]) => ({ a, b })),
+rows: g.rows.map(([a, b], r) => ({ a, b, cells: g.cols.map((h, c) => { const k = K[r * 5 + c], on = tg(st, i).every((n) => st.codes[n][i] === k); return { ...this.draw(i, r, c), k, on, label: `Letter ${g.n}: ${k}, ${say(i, k)}`, border: on ? g.color : '#d5dbd9', tagBg: on ? g.color : '#ffffff', tagFg: on ? '#ffffff' : g.color, pick: () => set(i, k) }; }) })) }));
+const str = (c) => c.slice(0, 3).map((v) => v || '–').join('') + c[3];
+const eq = st.codes[0].join() === st.codes[1].join();
+const full = eq ? `Both ${str(st.codes[0])}` : `L ${str(st.codes[0])} · R ${str(st.codes[1])}`;
+const modes = [['Both sides', 2], ['Left only', 0], ['Right only', 1]].map(([name, v]) => { const on = st.side === v; return { name, on, bg: on ? '#1b2a30' : '#ffffff', fg: on ? '#ffffff' : '#1b2a30', pick: () => this.setState({ side: v }) }; });
+const sides = (eq ? [['Both sides', 0]] : [['Left', 0], ['Right', 1]]).map(([name, n]) => ({ name, boxes: st.codes[n].map((v, i) => ({ v, color: D[i].color, style: i === 3 ? 'dashed' : 'solid' })), lines: st.codes[n].map((v, i) => ({ k: v || '–', color: D[i].color, text: say(i, v) })) }));
+const apply = (e) => { if (e && e.preventDefault) e.preventDefault(); const el = e && e.target && e.target.elements ? e.target.elements.code : null, got = this.parse(el ? el.value : '');
+if (!got) return this.setState({ bad: true, msg: 'That is not a code. Use 3 or 4 letters, like MHL, or L MHL R RHL. The letter O is not used.' });
+this.setState((z) => { const codes = z.codes.map((c, n) => (got[n] || c).slice()), m = got[0] || got[1], clash = got[0] && got[1] && (got[0][2] !== got[1][2] || got[0][3] !== got[1][3]);
+codes.forEach((c) => { c[2] = m[2]; c[3] = m[3]; });
+return { codes, side: codes[0].join() === codes[1].join() ? 2 : z.side, copied: false, bad: false, msg: clash ? 'Showing your code. Letters 3 and 4 describe the middle, so the left code was used for both.' : 'Showing your code.' }; }); };
+this._apply = apply;
+const copy = () => { try { navigator.clipboard.writeText(full).then(() => this.setState({ copied: true }), () => {}); } catch (e) {} };
+this._full = st.codes.some((c) => c.some(Boolean)) ? full : '';
+this._key = JSON.stringify(st.codes); { const lk = this.look(), rc = (k) => this.rc(k) || [2, 2]; this._extra = { look: lk, W: st.codes.map((c) => rc(c[0])[0]), p: st.codes.map((c) => rc(c[0])[1]) }; }
+return { titleSize: this.props.embedded ? '36px' : '50px', padTop: this.props.embedded ? '28px' : '44px', stickTop: this.props.embedded ? '84px' : '16px', stickGap: this.props.embedded ? '100px' : '32px', grids, sides, modes, apply, msg: st.msg, msgColor: st.bad ? '#a3262a' : '#34454b', full, copy, copyLabel: st.copied ? 'Copied' : 'Copy code', look: this.look(), lookLabel: 'Picture of your result. ' + sides.map((x) => x.name + ': ' + x.lines.map((l) => l.text).join('; ')).join('. '),
+clear: (this._clear = () => this.setState({ side: 2, copied: false, msg: '', bad: false, codes: [['', '', '', ''], ['', '', '', '']] })) };
+}
+}
+
+return Component; })();
+COMPONENTS.Penis = (function () {
+class Component extends DCLogic {
+constructor(p) { super(p); this.state = { msg: '', bad: false, copied: false, code: ['', '', '', ''] }; }
+componentDidMount() { this.take(); this.tell(); }
+componentDidUpdate() { this.take(); this.tell(); }
+tell() { const v = this._full || '', k = this._key; if (k !== this._told && typeof this.props.onCode === 'function') { this._told = k; this.props.onCode(v, this._extra); } }
+take() { const v = this.props.codeIn; if (!v || v === this._in) return; this._in = v; const t = v.slice(v.indexOf('|') + 1); if (this._clear) this._clear(); if (t && this._apply) this._apply({ target: { elements: { code: { value: t } } } }); }
+circ(x, y, r, ry) { const q = ry || r; return `M${x - r} ${y}a${r} ${q} 0 1 0 ${2 * r} 0a${r} ${q} 0 1 0 ${-2 * r} 0Z`; }
+blank() { return { base: '', scro: '', shaft: '', glans: '', fore: '', lines: '', marks: '', ruler: '' }; }
+rule(x, y, u) { let d = `M${x} ${y}V${+(y - 20 * u).toFixed(1)}`; for (let i = 0; i <= 20; i++) d += `M${x} ${+(y - i * u).toFixed(1)}h${i % 5 ? 2.5 : 5}`; return { ruler: d }; }
+mix(list) { const o = this.blank(); list.forEach((x) => Object.keys(o).forEach((k) => { o[k] += x[k] || ''; })); Object.keys(o).forEach((k) => { if (!o[k]) o[k] = 'M0 0'; }); return o; }
+gl(gs, w) { const gw = w * [0.92, 1.0, 1.1, 1.24, 1.36][gs], gh = w * [1.0, 1.0, 0.9, 0.9, 0.85][gs], p = [1.3, 1.6, 2.2, 2.2, 1.5][gs], b = [0.75, 0.65, 0.5, 0.5, 0.6][gs]; return { gw, gh, half: (t) => gw / 2 * Math.pow(Math.max(0, 1 - Math.pow(t, p)), b) }; }
+erect(side, x0, y0, len, w, bend, gs) {
+const f = (v) => +v.toFixed(1), n = 20, da = bend * Math.PI / 180 / n, ds = len / n, A = [], B = [], o = this.blank();
+let x = x0, y = y0, a = (side ? 0 : -90) * Math.PI / 180;
+for (let i = 0; i <= n; i++) { const nx = -Math.sin(a) * w / 2, ny = Math.cos(a) * w / 2; A.push(f(x + nx) + ' ' + f(y + ny)); B.push(f(x - nx) + ' ' + f(y - ny)); if (i < n) { a += da; x += Math.cos(a) * ds; y += Math.sin(a) * ds; } }
+const ux = Math.cos(a), uy = Math.sin(a), vx = -uy, vy = ux, G = this.gl(gs, w), P = [], Q = [];
+for (let i = 0; i <= 14; i++) { const t = i / 14, h = G.half(t), d = t * G.gh; P.push(f(x + ux * d + vx * h) + ' ' + f(y + uy * d + vy * h)); Q.push(f(x + ux * d - vx * h) + ' ' + f(y + uy * d - vy * h)); }
+o.shaft = 'M' + A.join('L') + 'L' + B.reverse().join('L') + 'Z';
+o.glans = 'M' + P.join('L') + 'L' + Q.reverse().join('L') + 'Z';
+o.marks = `M${f(x + ux * (G.gh - 1.2))} ${f(y + uy * (G.gh - 1.2))}L${f(x + ux * (G.gh - 4))} ${f(y + uy * (G.gh - 4))}`;
+if (side) { o.scro = this.circ(f(x0 + 7), f(y0 + w / 2 + 9), 9, 11); o.base = `M${f(x0 - 12)} ${f(y0 - 40)}H${f(x0 - 3)}C${f(x0 + 2)} ${f(y0 - 26)} ${f(x0 + 1)} ${f(y0 - 12)} ${x0} ${f(y0 - w / 2 - 1)}V${f(y0 + w / 2 + 1)}C${f(x0 - 1)} ${f(y0 + w / 2 + 14)} ${f(x0 - 4)} ${f(y0 + w / 2 + 24)} ${f(x0 - 6)} ${f(y0 + w / 2 + 31)}H${f(x0 - 12)}Z`; }
+else o.base = this.circ(x0, f(y0 + 6), f(w / 2 + 9), 8);
+return o;
+}
+rest(cx, y0, len, w, fs, gs, sc) {
+const f = (v) => +v.toFixed(1), o = this.blank(), yC = y0 + len, G = this.gl(gs, w), yT = yC + G.gh, P = [], Q = [];
+o.shaft = `M${f(cx - w / 2)} ${f(y0)}V${f(yC)}H${f(cx + w / 2)}V${f(y0)}Z`;
+for (let i = 0; i <= 14; i++) { const t = i / 14, h = G.half(t), y = f(yC + t * G.gh); P.push(f(cx - h) + ' ' + y); Q.push(f(cx + h) + ' ' + y); }
+o.glans = 'M' + P.join('L') + 'L' + Q.reverse().join('L') + 'Z';
+if (fs < 3) o.marks += `M${cx} ${f(yT - 1)}V${f(yT - 4)}`;
+if (fs === 0) o.lines += `M${f(cx - w / 2)} ${f(yC - 3)}Q${cx} ${f(yC - 0.5)} ${f(cx + w / 2)} ${f(yC - 3)}`;
+if (fs > 0) {
+const yE = yC + G.gh * [0, 0.3, 0.55, 1.03, 1.38][fs], L = [], R = [];
+for (let i = 0; i <= 30; i++) { const y = y0 + (yE - y0) * i / 30, t = (y - yC) / G.gh, h = t < 0 ? w / 2 + 0.5 : t <= 1 ? Math.max(G.half(t) + 1.1, 3.3) : Math.max(2.4, 3.3 - (t - 1) * 2); L.push(f(cx - h) + ' ' + f(y)); R.push(f(cx + h) + ' ' + f(y)); }
+o.fore = 'M' + L.join('L') + `Q${cx} ${f(yE + 2.6)} ` + R.reverse().join('L') + 'Z';
+if (fs >= 3) o.marks += this.circ(cx, f(yE + 0.4), 1.5, 0.8);
+if (fs === 4) o.lines += `M${f(cx - 1.8)} ${f(yT + 1.5)}V${f(yE - 1)}M${f(cx + 1.8)} ${f(yT + 1.5)}V${f(yE - 1)}`;
+}
+if (sc) {
+const yS = f(y0 + 1), yL = f(yS + sc.drop + sc.dl), yR = f(yS + sc.drop + sc.dr), yM = f(Math.min(yL, yR) - 2.5), k = f(yS + sc.drop * 0.35), yA = f(Math.max(yS + 6, (fs > 2 ? yC + G.gh * 1.4 : yT) + 3));
+o.scro = `M${cx - 13} ${yS}C${cx - 21} ${k} ${cx - 25} ${f(yL - 13)} ${cx - 24} ${f(yL - 5)}C${cx - 23} ${f(yL + 5)} ${cx - 6} ${f(yL + 6)} ${cx} ${yM}C${cx + 6} ${f(yR + 6)} ${cx + 23} ${f(yR + 5)} ${cx + 24} ${f(yR - 5)}C${cx + 25} ${f(yR - 13)} ${cx + 21} ${k} ${cx + 13} ${yS}Z`;
+if (yM > yA) o.lines += `M${cx} ${yA}V${yM}`;
+o.base = this.circ(cx, f(y0 - 3), 27, 8);
+}
+return o;
+}
+hang(r, c, k) { return { drop: [16, 22, 29, 37, 46][c] * k, dl: [0, 4, 10, 0, 0][r] * k, dr: [0, 0, 0, 4, 10][r] * k }; }
+draw(g, r, c) {
+const B = [-48, -20, 0, 20, 48];
+if (g === 0) { const w = [13.2, 14.5, 16.3, 18.5, 21.1][r]; return this.mix([this.erect(0, 76, 104, [39.6, 48.4, 58.3, 69.3, 81.4][c] - this.gl(2, w).gh, w, 0, 2), this.rule(30, 104, 4.4)]); }
+if (g === 1) return this.mix([this.erect(0, 27, 100, 36, 10, B[c], 2), this.erect(1, 74, 60, 31, 10, B[r], 2)]);
+if (g === 2) return this.mix([this.rest(60, 0, 50, 22, r, c, null)]);
+return this.mix([this.rest(60, 30, 20, 12, 2, 2, this.hang(r, c, 1))]);
+}
+rc(v) { const p = v ? 'ABCDEFGHIJKLMNPQRSTUVWXYZ'.indexOf(v) : -1; return p < 0 ? null : [Math.floor(p / 5), p % 5]; }
+look() {
+const c = this.state.code, A = this.rc(c[0]) || [2, 2], B = this.rc(c[1]) || [2, 2], C = this.rc(c[2]) || [2, 2], D = this.rc(c[3]) || [0, 2], Z = [-48, -20, 0, 20, 48];
+const w = [13.2, 14.5, 16.3, 18.5, 21.1][A[0]] * 0.72, all = [39.6, 48.4, 58.3, 69.3, 81.4][A[1]] * 0.72, len = all - this.gl(C[1], w).gh;
+return this.mix([this.erect(0, 54, 112, len, w, Z[B[1]], C[1]), this.erect(1, 112, 64, len, w, Z[B[0]], C[1]), this.rest(220, 30, all * 0.45, w * 0.92, C[0], C[1], this.hang(D[0], D[1], 0.9)), this.rule(16, 112, 3.168)]);
+}
+mini() {
+const c = this.state.code, A = this.rc(c[0]) || [2, 2], C = this.rc(c[2]) || [2, 2], D = this.rc(c[3]) || [0, 2];
+const w = [13.2, 14.5, 16.3, 18.5, 21.1][A[0]] * 0.72, all = [39.6, 48.4, 58.3, 69.3, 81.4][A[1]] * 0.72;
+return this.mix([this.rest(0, 0, all * 0.86, w * 1.47, C[0], C[1], this.hang(D[0], D[1], 0.9))]);
+}
+parse(t) {
+const K = 'ABCDEFGHIJKLMNPQRSTUVWXYZ';
+const w = String(t || '').toUpperCase().replace(/[\u00b7\u2022,;:\/|=()]+/g, ' ').replace(/[\u2014\u2212_-]/g, '\u2013').split(/\s+/).filter((x) => x && x !== 'CODE');
+const x = w.length === 1 ? w[0] : '';
+if (!x || x.length > 4 || ![...x].every((c) => c === '\u2013' || K.includes(c)) || ![...x].some((c) => c !== '\u2013')) return null;
+return [0, 1, 2, 3].map((i) => x[i] && x[i] !== '\u2013' ? x[i] : '');
+}
+data() {
+return [
+{ n: 1, color: '#0b5c63', tint: '#d3e6e4', title: 'Length and girth', sub: 'Measured erect. Length: along the top, from the pubic bone to the tip. Girth: around the middle of the shaft. Drawn to scale against the ruler', cols: [['Under 10 cm', 'long'], ['10–12 cm', 'long'], ['12–14.5 cm', 'long'], ['14.5–17 cm', 'long'], ['Over 17 cm', 'long']], rows: [['Under 10 cm', 'around: under 3.2 cm wide'], ['10–11 cm', 'around: 3.2–3.5 cm wide'], ['11–12.5 cm', 'around: 3.5–4 cm wide'], ['12.5–14 cm', 'around: 4–4.5 cm wide'], ['Over 14 cm', 'around: over 4.5 cm wide']] },
+{ n: 2, color: '#7a2e5d', tint: '#eedbe6', title: 'Curve when erect', sub: 'Each square shows the view from above (left) and from the side (right). Your left is on the left', cols: [['Clearly left', 'over 30°'], ['Slightly left', '10–30°'], ['Straight', 'under 10°'], ['Slightly right', '10–30°'], ['Clearly right', 'over 30°']], rows: [['Clearly up', 'over 30°'], ['Slightly up', '10–30°'], ['Straight', 'under 10°'], ['Slightly down', '10–30°'], ['Clearly down', 'over 30°']] },
+{ n: 3, color: '#9a4314', tint: '#f5dfd0', title: 'Foreskin and glans', sub: 'Close-up of the tip at rest. The glans is the head of the penis', cols: [['Narrow', 'slimmer than the shaft'], ['Tapered', 'cone shaped'], ['Rounded', 'dome shaped'], ['Wide', 'wider than the shaft'], ['Flared', 'wide rim, narrower tip']], rows: [['None', 'circumcised, or stays back'], ['Partial', 'covers the rim only'], ['Half', 'covers half the glans'], ['Full', 'covers the glans'], ['Long', 'reaches past the tip']] },
+{ n: 4, color: '#3d4a73', tint: '#dfe3f0', title: 'Scrotum (optional)', sub: 'At rest, as you see it in a mirror: your left is on the left', cols: [['Tight', 'held close'], ['High', ''], ['Medium', ''], ['Low', ''], ['Very low', '']], rows: [['Level', 'both sides the same'], ['Left a little lower', ''], ['Left clearly lower', ''], ['Right a little lower', ''], ['Right clearly lower', '']] }
+];
+}
+renderVals() {
+const K = 'ABCDEFGHIJKLMNPQRSTUVWXYZ', D = this.data(), st = this.state, low = (t) => t.toLowerCase();
+const set = (i, v) => this.setState((z) => ({ copied: false, msg: '', bad: false, code: z.code.map((x, m) => m === i ? (x === v ? '' : v) : x) }));
+const say = (i, k) => { if (!k) return i === 3 ? 'Scrotum: optional, not picked' : ['Length and girth', 'Curve', 'Foreskin and glans'][i] + ': not picked'; const p = K.indexOf(k), r = Math.floor(p / 5), c = p % 5, R = D[i].rows[r], C = D[i].cols[c];
+if (i === 0) return `${C[0]} long, ${low(R[0])} around`;
+if (i === 1) { const b = [r !== 2 && low(R[0]), c !== 2 && low(C[0])].filter(Boolean); return b.length ? 'Curves ' + b.join(' and ') : 'Straight'; }
+if (i === 2) return `Foreskin: ${low(R[0])} (${R[1]}). Glans: ${low(C[0])}`;
+return `Scrotum ${low(C[0])}, ${low(R[0])}`; };
+const grids = D.map((g, i) => ({ n: g.n, vb: ['0 0 120 120', '0 0 120 120', '24 22 72 72', '14 12 92 92'][i], s1: 1.3, s2: 0.9, t5: i ? '' : '5', t10: i ? '' : '10', t15: i ? '' : '15', tcm: i ? '' : 'cm', color: g.color, title: g.title, sub: g.sub, cols: g.cols.map(([a, b]) => ({ a, b })),
+rows: g.rows.map(([a, b], r) => ({ a, b, cells: g.cols.map((h, c) => { const k = K[r * 5 + c], on = st.code[i] === k; return { ...this.draw(i, r, c), k, on, label: `Letter ${g.n}: ${k}, ${say(i, k)}`, bg: on ? g.tint : '#f6f7f6', border: on ? g.color : '#d5dbd9', tagBg: on ? g.color : '#ffffff', tagFg: on ? '#ffffff' : g.color, pick: () => set(i, k) }; }) })) }));
+const full = st.code.slice(0, 3).map((v) => v || '–').join('') + st.code[3];
+const boxes = st.code.map((v, i) => ({ v, color: D[i].color, style: i === 3 ? 'dashed' : 'solid' }));
+const lines = st.code.map((v, i) => ({ k: v || '–', color: D[i].color, text: say(i, v) }));
+const apply = (e) => { if (e && e.preventDefault) e.preventDefault(); const el = e && e.target && e.target.elements ? e.target.elements.code : null, got = this.parse(el ? el.value : '');
+if (!got) return this.setState({ bad: true, msg: 'That is not a code. Use 3 or 4 letters, like MMS. The letter O is not used.' });
+this.setState({ code: got, copied: false, bad: false, msg: 'Showing your code.' }); };
+this._apply = apply;
+const copy = () => { try { navigator.clipboard.writeText(full).then(() => this.setState({ copied: true }), () => {}); } catch (e) {} };
+this._full = st.code.some(Boolean) ? full : '';
+this._key = JSON.stringify(st.code); this._extra = { look: this.look(), mini: this.mini() };
+return { titleSize: this.props.embedded ? '36px' : '50px', padTop: this.props.embedded ? '28px' : '44px', stickTop: this.props.embedded ? '84px' : '16px', stickGap: this.props.embedded ? '100px' : '32px', grids, boxes, lines, apply, msg: st.msg, msgColor: st.bad ? '#a3262a' : '#34454b', full, copy, copyLabel: st.copied ? 'Copied' : 'Copy code', look: this.look(), lookLabel: 'Picture of your result. ' + lines.map((l) => l.text).join('; '),
+clear: (this._clear = () => this.setState({ copied: false, msg: '', bad: false, code: ['', '', '', ''] })) };
+}
+}
+
+return Component; })();
+
+start();
+</script>
+</body>
+</html>

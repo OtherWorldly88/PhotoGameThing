@@ -587,7 +587,7 @@ function People({ view }: { view: CodeView }) {
               {m.id === view.you ? ' (you)' : ''}
               <small>{!m.connected ? 'away' : m.keeper ? (hostPlays(view.settings) ? 'host' : view.settings.mystery ? 'knows the word' : 'holds the code') : m.wantsHost ? 'wants to host next' : view.phase === 'play' ? (m.voted ? 'has voted' : 'choosing') : ''}</small>
               {/* their vote so far this round, for everyone to see */}
-              {playing && m.vote && <CodeRow slots={slots} letters={m.vote} />}
+              {playing && m.vote && <CodeRow slots={slots} letters={m.vote} pictures />}
             </span>
             {canRemove && m.id !== view.you && (
               <button

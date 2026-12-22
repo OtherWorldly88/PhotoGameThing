@@ -34,6 +34,17 @@
 .cc-slot { padding: 0; border: 0; background: none; cursor: pointer; border-radius: 9px; }
 .cc-draft .cc-tile { width: 46px; height: 46px; border-width: 3px; }
 .cc-slot.on { outline: 3px solid var(--amber); outline-offset: 2px; }
+/* the picture of the square picked for each letter, under its box */
+.cc-slot:has(.cc-thumb) { display: flex; flex-direction: column; gap: 3px; }
+.cc-thumb { display: block; width: 100%; height: 56px; border: 1px dashed #c9b891; border-radius: 6px; background: #f6f7f6; overflow: hidden; }
+.cc-thumb:has(svg) { border-style: solid; }
+/* each player's picks in the list of who is here: letter over picture */
+.cc-pictured .cc-voted { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; }
+.cc-pictured .cc-thumb { width: 44px; height: 50px; }
+/* the chart page, in a pop-up for the code holder */
+.modal.cc-charts { width: min(1180px, 96vw); height: 92vh; padding-bottom: 14px; }
+.modal.cc-charts h3, .modal.cc-charts p { margin: 0; }
+.modal.cc-charts iframe { flex: 1 1 auto; min-height: 0; width: 100%; border: 2px solid var(--ink); border-radius: 10px; background: #fff; }
 
 /* the 5×5 chart */
 .cc-picker { display: flex; flex-direction: column; gap: 12px; }

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { CHART_IDS, CHARTS, describe, gridOf, LETTERS, MAX_ROUNDS, MIN_ROUNDS, readChartCode, slotsOf, TIMERS, type CodeSettings, type CodeView, TRACK_NAMES, TRACKS, type Track } from '../../../shared/code.ts';
 import { AllowWord } from './Room.tsx';
 import { auditionMusic } from './sound.ts';
-import { Panel } from '../ui.tsx';
+import { Modal, Panel } from '../ui.tsx';
 import { send } from './net.ts';
 import { cutOut, cutOutProblem, toPng } from './cutout.ts';
 import { DrawShape } from './DrawShape.tsx';
@@ -41,6 +41,12 @@ export function Setup({ view }: { view: CodeView }) {
     const sided = got.sided.map((c) => CHARTS[c].name).join(' and ');
     setPasteNote({ ok: true, text: `Filled in ${charts.map((c) => CHARTS[c].name).join(', ')}.${sided ? ` Left and right differ for ${sided}, so the left side was used.` : ''}` });
   };
+  const [charts, setCharts] = useState(false);
+  // what is picked so far, in the chart page's own wording, so the pop-up opens on it
+  const soFar = () => {
+    const parts = CHART_IDS.filter((c) => s.charts.includes(c)).map((c) => [c, [0, 1, 2, 3].map((n) => picked[`${c}${n}`] ?? null)] as const).filter(([, l]) => l.some(Boolean));
+    return parts.length ? `A | ${parts.map(([c, l]) => `${CHARTS[c].name} ${l.slice(0, 3).map((x) => x ?? '–').join('')}${l[3] ?? ''}`).join(' | ')}` : '';
+  };
   const rounds = s.rounds ?? view.suggested;
 
   return (
@@ -65,6 +71,24 @@ export function Setup({ view }: { view: CodeView }) {
           Paste a code from the chart page, or pick squares below
           <input value={pasted} onChange={(e) => paste(e.target.value)} placeholder="A | Body HCMG | Breast HKNC" maxLength={200} autoComplete="off" spellCheck={false} />
         </label>
+        )}
+        {!s.mystery && (
+          <div className="row wrap">
+            <button className="btn small" onClick={() => setCharts(true)}>
+              Open the body charts
+            </button>
+            <span className="small muted">Bigger pictures and a preview of the whole body. "Send to the game" fills in your code here.</span>
+          </div>
+        )}
+        {charts && (
+          <ChartPopup
+            code={soFar()}
+            onCode={(text) => {
+              paste(text);
+              setCharts(false);
+            }}
+            onClose={() => setCharts(false)}
+          />
         )}
         {!s.mystery && pasteNote && (
           <p className={`small ${pasteNote.ok ? '' : 'bad'}`} role="status">
@@ -394,5 +418,28 @@ function ClueStep({ view, body }: { view: CodeView; body: Draft }) {
         ))}
       {drawing && view.drawOn && view.uploadUrl && <DrawShape photo={view.drawOn} use="clue" saveTo={`${view.uploadUrl}?drawing=1`} onClose={() => setDrawing(false)} />}
     </Panel>
+  );
+}
+
+/** The chart page in a pop-up. It opens on the code picked so far and sends the finished one back. */
+function ChartPopup({ code, onCode, onClose }: { code: string; onCode: (text: string) => void; onClose: () => void }) {
+  const frame = useRef<HTMLIFrameElement>(null);
+  const live = useRef({ code, onCode });
+  live.current.onCode = onCode;
+  useEffect(() => {
+    const heard = (e: MessageEvent) => {
+      if (e.origin !== location.origin || e.source !== frame.current?.contentWindow) return;
+      if (e.data?.type === 'chart-ready' && live.current.code) frame.current?.contentWindow?.postMessage({ type: 'chart-show', code: live.current.code }, location.origin);
+      if (e.data?.type === 'chart-code' && typeof e.data.code === 'string') live.current.onCode(e.data.code);
+    };
+    window.addEventListener('message', heard);
+    return () => window.removeEventListener('message', heard);
+  }, []);
+  return (
+    <Modal onClose={onClose} wide className="cc-charts">
+      <h3>Body charts</h3>
+      <p className="small muted">Pick your squares, then press "Send to the game" next to your full code. Only you see this.</p>
+      <iframe ref={frame} src="/charts.html" title="Anatomy code charts" />
+    </Modal>
   );
 }
