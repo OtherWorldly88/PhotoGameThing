@@ -187,3 +187,4 @@
 @media (max-width: 520px) { .cc-step { min-height: 320px; } }
 /* while drawing, the black shape is tinted so it shows up on dark photos too */
 .cc-easel:not(.solid) canvas { filter: invert(1) sepia(1) saturate(30) hue-rotate(270deg); }
+.cc-finding { display: grid; place-items: center; aspect-ratio: 4 / 3; padding: 8px; box-sizing: border-box; text-align: center; font-size: 14px; border: 2px dashed var(--ink); border-radius: 10px; }

@@ -391,7 +391,7 @@ function Prizes({ view, onOpen }: { view: CodeView; onOpen: (id: string) => void
       {teaser && (
         <figure className="cc-teaser">
           <img src={teaser} alt="The prize photo, hidden" draggable={false} onContextMenu={(e) => e.preventDefault()} />
-          <figcaption>{view.settings.tease ? 'Crack the code to win it. It shows a little more as you find letters.' : 'Crack the code to win it.'}</figcaption>
+          <figcaption>{view.settings.tease && view.settings.cover === 'blur' ? 'Crack the code to win it. It shows a little more as you find letters.' : 'Crack the code to win it.'}</figcaption>
         </figure>
       )}
       {teaser && prizes.length > 0 && <b>Photos</b>}

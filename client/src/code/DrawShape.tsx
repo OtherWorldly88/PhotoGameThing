@@ -44,15 +44,15 @@ function paint(g: CanvasRenderingContext2D, s: Stroke | Found, smoothing: number
   g.stroke();
 }
 
-/** Paint a silhouette clue over your own photo. Only the painted shape is sent, never a new copy of the photo. */
-export function DrawShape({ photo, saveTo, onClose }: { photo: string; saveTo: string; onClose: () => void }) {
+/** Paint a silhouette over your own photo, as the clue or as the photo's cover. Only the painted shape is sent, never a new copy of the photo. */
+export function DrawShape({ photo, saveTo, use, onClose }: { photo: string; saveTo: string; use: 'clue' | 'cover'; onClose: () => void }) {
   const [tool, setTool] = useState<Tool>('outline');
   const [size, setSize] = useState(0.06);
   const [smoothing, setSmoothing] = useState(0.03);
   const [strokes, setStrokes] = useState<(Stroke | Found)[]>([]);
   const [solid, setSolid] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [finding, setFinding] = useState(false);
+  const [finding, setFinding] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [box, setBox] = useState<{ w: number; h: number } | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -94,15 +94,15 @@ export function DrawShape({ photo, saveTo, onClose }: { photo: string; saveTo: s
     setStrokes((all) => [...all, s]);
   };
   const find = async () => {
-    setFinding(true);
+    setFinding('Tracing…');
     setError('');
     try {
-      const image = await cutOut(photo);
+      const image = await cutOut(photo, (n) => setFinding(`Getting the tool… ${Math.round(n * 100)}%`));
       setStrokes((all) => [...all, { tool: 'found', image }]);
     } catch (e) {
       setError(`${cutOutProblem(e)} You can still draw it yourself.`);
     }
-    setFinding(false);
+    setFinding(null);
   };
   const save = async () => {
     setBusy(true);
@@ -120,11 +120,11 @@ export function DrawShape({ photo, saveTo, onClose }: { photo: string; saveTo: s
 
   return (
     <Modal onClose={onClose} className="cc-draw">
-      <h2>Draw your clue</h2>
+      <h2>{use === 'clue' ? 'Draw your clue' : 'Draw the silhouette'}</h2>
       <p className="small">Press Trace it for me to outline the person, then fix it with Paint and Erase. Or draw a line around the shape yourself and let go to fill it in. Shaky lines are smoothed as you draw. Slide Smoothing up for rounder lines, or down for sharp corners.</p>
       <div className="row wrap">
-        <button className="btn small primary" disabled={finding || !box} onClick={find}>
-          {finding ? 'Tracing…' : 'Trace it for me'}
+        <button className="btn small primary" disabled={!!finding || !box} onClick={find}>
+          {finding ?? 'Trace it for me'}
         </button>
         {TOOLS.map(([t, label]) => (
           <button key={t} className={`btn small ${tool === t ? 'on' : ''}`} aria-pressed={tool === t} onClick={() => setTool(t)}>
@@ -159,7 +159,7 @@ export function DrawShape({ photo, saveTo, onClose }: { photo: string; saveTo: s
       {error && <p className="bad">{error}</p>}
       <div className="row wrap">
         <button className="btn primary" disabled={!strokes.length || busy} onClick={save}>
-          {busy ? 'Saving…' : 'Use this as the clue'}
+          {busy ? 'Saving…' : use === 'clue' ? 'Use this as the clue' : 'Use this silhouette'}
         </button>
         <button className="btn" disabled={!strokes.length} onClick={() => setStrokes(strokes.slice(0, -1))}>
           Undo

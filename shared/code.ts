@@ -154,7 +154,7 @@ export interface CodeSettings {
   rounds: number | null;
   /** Seconds to vote each round. 0 = no timer. */
   timer: number;
-  /** The hidden prize shows a little more as letters are found. */
+  /** A blurred prize gets a little clearer as letters are found. */
   tease: boolean;
   /** How the prize photo looks while it is locked. */
   cover: 'blur' | 'silhouette';

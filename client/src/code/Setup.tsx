@@ -131,31 +131,42 @@ export function Setup({ view }: { view: CodeView }) {
   );
 }
 
-/** Sends the room's silhouette a proper outline of the person, once for each photo. Until then a simpler one stands in. */
+/** Where to save an outline of this photo. The photo's id goes along, so a late one can't land on a newer photo. */
+const outlineUrl = (view: CodeView) => `${view.uploadUrl}?outline=${view.drawOn?.match(/(p[a-f0-9]+)\.webp/)?.[1]}`;
+
+/** Gives the black and white cover a proper outline of the person, once for each photo. */
 function useOutline(view: CodeView) {
-  const [state, setState] = useState<{ for: string; text: string } | null>(null);
+  const [state, setState] = useState<{ for: string; text: string; busy: boolean } | null>(null);
+  const [tries, setTries] = useState(0);
   const photo = view.settings.cover === 'silhouette' && !view.outlined ? view.drawOn : null;
-  const saveTo = view.uploadUrl;
+  const saveTo = outlineUrl(view);
   useEffect(() => {
-    if (!photo || !saveTo) return;
-    setState({ for: photo, text: 'Finding the outline…' });
+    if (!photo) return;
+    let current = true;
+    const say = (text: string, busy: boolean) => current && setState({ for: photo, text, busy });
+    say('Finding the outline…', true);
     (async () => {
       try {
-        const png = await toPng(await cutOut(photo));
-        const id = photo.match(/(p[a-f0-9]+)\.webp/)?.[1];
-        const r = await fetch(`${saveTo}?outline=${id}`, { method: 'POST', body: png });
+        const shape = await cutOut(photo, (n) => say(`Getting the outline tool, first time only: ${Math.round(n * 100)}%`, true));
+        if (!current) return; // drawn by hand in the meantime, or a different photo
+        const r = await fetch(saveTo, { method: 'POST', body: await toPng(shape) });
         if (!r.ok) throw new Error('not saved');
-        setState(null);
       } catch (e) {
-        setState({ for: photo, text: `${cutOutProblem(e)} This is a simpler version, which works best on a plain background.` });
+        console.error(e);
+        say(`${cutOutProblem(e)} The room sees a blur unless you draw the silhouette yourself.`, false);
       }
     })();
-  }, [photo, saveTo]);
-  return state && state.for === photo ? state.text : null;
+    return () => {
+      current = false;
+    };
+  }, [photo, saveTo, tries]);
+  const now = photo && state?.for === photo ? state : null;
+  return { text: now?.text, busy: !!now?.busy, failed: !!now && !now.busy, retry: () => setTries(tries + 1) };
 }
 
 function PhotoStep({ view }: { view: CodeView }) {
   const outline = useOutline(view);
+  const [drawing, setDrawing] = useState(false);
   const [ok, setOk] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -183,7 +194,7 @@ function PhotoStep({ view }: { view: CodeView }) {
             </figure>
             {view.teaser && (
               <figure>
-                <img src={view.teaser} alt="What the room sees at the start" />
+                {outline.busy ? <div className="cc-finding">{outline.text}</div> : <img src={view.teaser} alt="What the room sees at the start" />}
                 <figcaption>What the room sees at first</figcaption>
               </figure>
             )}
@@ -197,15 +208,31 @@ function PhotoStep({ view }: { view: CodeView }) {
                 </button>
               ))}
             </div>
-            {view.settings.cover === 'silhouette' && <p className="small muted">{outline ?? 'An outline can show more than a blur does.'}</p>}
-            <label className="check">
-              <input type="checkbox" checked={view.settings.tease} onChange={(e) => send({ t: 'setup', settings: { tease: e.target.checked } })} />
-              Show a little more as they find letters
-            </label>
+            {view.settings.cover === 'silhouette' ? (
+              <>
+                {outline.failed && <p className="bad">{outline.text}</p>}
+                <div className="row wrap">
+                  <button className="btn small" disabled={!view.drawOn} onClick={() => setDrawing(true)}>
+                    Draw or fix the silhouette myself
+                  </button>
+                  {outline.failed && (
+                    <button className="btn small ghost" onClick={outline.retry}>
+                      Try again
+                    </button>
+                  )}
+                </div>
+              </>
+            ) : (
+              <label className="check">
+                <input type="checkbox" checked={view.settings.tease} onChange={(e) => send({ t: 'setup', settings: { tease: e.target.checked } })} />
+                Make the blur a little weaker each time they find more letters. It never gets fully clear.
+              </label>
+            )}
             <button className="btn small" onClick={() => send({ t: 'removePhoto' })}>
               Remove photo
             </button>
           </div>
+          {drawing && view.drawOn && <DrawShape use="cover" photo={view.drawOn} saveTo={outlineUrl(view)} onClose={() => setDrawing(false)} />}
         </div>
       ) : (
         <>
@@ -242,7 +269,7 @@ function ClueStep({ view, body }: { view: CodeView; body: Draft }) {
   const choices = [
     ['none', 'No clue', 'They only have the hints from each round.'],
     ['figure', 'Made from your code', 'A figure built from your Body letters.'],
-    ['drawn', 'Traced from your photo', 'Traced from your photo, by you or for you.'],
+    ['drawn', 'Draw your own', 'Draw the shape over your photo, or have it traced and fix it.'],
   ] as const;
   return (
     <Panel title="3. Give them a silhouette clue (optional)">
@@ -284,7 +311,7 @@ function ClueStep({ view, body }: { view: CodeView; body: Draft }) {
         ) : (
           <p className="bad">Add a photo in step 2 first, so you have something to draw over.</p>
         ))}
-      {drawing && view.drawOn && view.uploadUrl && <DrawShape photo={view.drawOn} saveTo={`${view.uploadUrl}?drawing=1`} onClose={() => setDrawing(false)} />}
+      {drawing && view.drawOn && view.uploadUrl && <DrawShape photo={view.drawOn} use="clue" saveTo={`${view.uploadUrl}?drawing=1`} onClose={() => setDrawing(false)} />}
     </Panel>
   );
 }
