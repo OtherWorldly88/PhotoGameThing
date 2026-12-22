@@ -1,0 +1,276 @@
+// Crack the Code: rules, charts and the shapes sent between server and client.
+// The charts are the "Anatomy code charts": every letter of a code is one square of a 5×5 chart.
+import type { Avatar } from './types.ts';
+
+/** Square letters in reading order. There is no O, so it can't be mistaken for a zero. */
+export const LETTERS = 'ABCDEFGHIJKLMNPQRSTUVWXYZ';
+export const rowOf = (l: string) => Math.floor(LETTERS.indexOf(l) / 5);
+export const colOf = (l: string) => LETTERS.indexOf(l) % 5;
+
+/** A heading: the name, and a short explanation if it needs one. */
+export type Head = [name: string, note?: string];
+export interface Grid {
+  title: string;
+  note: string;
+  rows: Head[];
+  cols: Head[];
+}
+export type ChartId = 'body' | 'breast' | 'vulva' | 'penis';
+export interface Chart {
+  name: string;
+  /** Four grids. The fourth letter is optional. */
+  grids: [Grid, Grid, Grid, Grid];
+}
+
+export const CHARTS: Record<ChartId, Chart> = {
+  body: {
+    name: 'Body',
+    grids: [
+      {
+        title: 'Height and build',
+        note: 'Across: height. Down: build.',
+        cols: [['Under 155 cm'], ['155–165 cm'], ['165–175 cm'], ['175–185 cm'], ['Over 185 cm']],
+        rows: [['Very slim', 'BMI under 18.5'], ['Slim to medium', 'BMI 18.5–25'], ['Medium to full', 'BMI 25–30'], ['Full', 'BMI 30–35'], ['Very full', 'BMI over 35']],
+      },
+      {
+        title: 'Shape and proportions',
+        note: 'Across: leg length. Down: shoulders, waist and hips from the front.',
+        cols: [['Short legs', 'long torso'], ['Shorter legs'], ['Balanced', 'legs half of height'], ['Longer legs'], ['Long legs', 'short torso']],
+        rows: [['Straight', 'all similar'], ['Pear', 'hips wider'], ['Wedge', 'shoulders wider'], ['Hourglass', 'narrow waist'], ['Round', 'waist widest']],
+      },
+      {
+        title: 'Muscle and frame',
+        note: 'Across: bone size, measured around the wrist. Down: muscle.',
+        cols: [['Very fine', 'under 14 cm'], ['Fine', '14–15.5 cm'], ['Medium', '15.5–17 cm'], ['Large', '17–18.5 cm'], ['Very large', 'over 18.5 cm']],
+        rows: [['Soft', 'little shows'], ['Light', 'some shape'], ['Toned', 'clear shape'], ['Muscular', 'well developed'], ['Very muscular', 'heavily developed']],
+      },
+      {
+        title: 'Side profile',
+        note: 'Standing relaxed, seen from the side. Across: seat. Down: belly.',
+        cols: [['Flat seat'], ['Slight seat'], ['Rounded seat'], ['Full seat'], ['Very full seat']],
+        rows: [['Flat belly'], ['Slight curve'], ['Rounded belly'], ['Full belly'], ['Very full belly']],
+      },
+    ],
+  },
+  breast: {
+    name: 'Breast',
+    grids: [
+      {
+        title: 'Shape and size',
+        note: 'Across: size, bust minus under-bust. Down: shape.',
+        cols: [['Very small', 'under 12 cm'], ['Small', '12–16 cm'], ['Medium', '16–20 cm'], ['Large', '20–26 cm'], ['Very large', 'over 26 cm']],
+        rows: [['Round', 'even top and bottom'], ['Teardrop', 'fuller below'], ['Bell', 'narrow top'], ['Cone', 'narrow base'], ['Shallow', 'wide, sits flat']],
+      },
+      {
+        title: 'Nipple height and direction',
+        note: 'Across: direction. Down: height against the fold under the breast.',
+        cols: [['Forward', 'straight ahead'], ['Up'], ['Down'], ['Outward', 'toward arm'], ['Inward', 'to breastbone']],
+        rows: [['High', 'above the fold'], ['Above, full below', 'hangs past the fold'], ['Level', 'at the fold'], ['Below', 'some is lower still'], ['Lowest', 'at the bottom']],
+      },
+      {
+        title: 'Areola and nipple size',
+        note: 'Straight across, at rest and not cold. Across: nipple. Down: areola.',
+        cols: [['Turned in', 'dips inward'], ['Flat', 'does not rise'], ['Small', 'under 1 cm'], ['Medium', '1–1.5 cm'], ['Large', 'over 1.5 cm']],
+        rows: [['Very small', 'under 2.5 cm'], ['Small', '2.5–3.5 cm'], ['Medium', '3.5–4.5 cm'], ['Large', '4.5–6 cm'], ['Very large', 'over 6 cm']],
+      },
+      {
+        title: 'Areola outline and spacing',
+        note: 'Across: spacing at the breastbone, in fingers. Down: outline.',
+        cols: [['Touching', 'no gap'], ['Close', '1 finger'], ['Average', '2 fingers'], ['Wide', '3 fingers'], ['Very wide', '4 or more']],
+        rows: [['Round', 'even circle'], ['Oval', 'longer one way'], ['Uneven', 'irregular edge'], ['Raised', 'stands out'], ['Faint', 'blends in']],
+      },
+    ],
+  },
+  vulva: {
+    name: 'Vulva',
+    grids: [
+      {
+        title: 'Outer and inner lips',
+        note: 'Across: how far the inner lips reach. Down: outer lips.',
+        cols: [['Hidden', 'inside'], ['Level', 'just visible'], ['Short', 'under 2 cm past'], ['Medium', '2–4 cm past'], ['Long', 'over 4 cm past']],
+        rows: [['Flat', 'barely raised'], ['Slim', 'thin and low'], ['Medium', 'gently rounded'], ['Full', 'padded'], ['Very full', 'very rounded']],
+      },
+      {
+        title: 'Inner lip shape',
+        note: 'Across: where it is widest. Down: the edge.',
+        cols: [['Even', 'same all along'], ['Top', 'near the hood'], ['Middle', 'halfway'], ['Bottom', 'low down'], ['Top and bottom', 'dips in the middle']],
+        rows: [['Smooth', 'straight edge'], ['Slightly wavy', 'a few curves'], ['Wavy', 'clear curves'], ['Ruffled', 'many small folds'], ['Scalloped', 'deep folds']],
+      },
+      {
+        title: 'Hood and glans',
+        note: 'Across: how much of the glans shows. Down: hood length.',
+        cols: [['Covered', 'hidden'], ['Tip shows', 'peeks out'], ['Half shows'], ['Shows, small', 'under 5 mm'], ['Shows, large', '5 mm or more']],
+        rows: [['Very short', 'under 1 cm'], ['Short', '1–1.5 cm'], ['Medium', '1.5–2.5 cm'], ['Long', '2.5–3.5 cm'], ['Very long', 'over 3.5 cm']],
+      },
+      {
+        title: 'Colour and opening',
+        note: 'Across: how the outer lips sit. Down: inner lip colour against nearby skin.',
+        cols: [['Closed', 'lips touch'], ['Nearly closed', 'thin gap'], ['Slightly open'], ['Open'], ['Wide open']],
+        rows: [['Pinker', 'lighter'], ['Same', 'matches'], ['Darker', 'a little'], ['Much darker', 'clearly'], ['Dark edge', 'along the rim']],
+      },
+    ],
+  },
+  penis: {
+    name: 'Penis',
+    grids: [
+      {
+        title: 'Length and girth',
+        note: 'Measured erect. Across: length. Down: around the middle.',
+        cols: [['Under 10 cm'], ['10–12 cm'], ['12–14.5 cm'], ['14.5–17 cm'], ['Over 17 cm']],
+        rows: [['Under 10 cm', 'around'], ['10–11 cm', 'around'], ['11–12.5 cm', 'around'], ['12.5–14 cm', 'around'], ['Over 14 cm', 'around']],
+      },
+      {
+        title: 'Curve when erect',
+        note: 'Slightly is 10–30°, clearly is over 30°. Your left is on the left.',
+        cols: [['Clearly left'], ['Slightly left'], ['Straight'], ['Slightly right'], ['Clearly right']],
+        rows: [['Clearly up'], ['Slightly up'], ['Straight'], ['Slightly down'], ['Clearly down']],
+      },
+      {
+        title: 'Foreskin and glans',
+        note: 'At rest. Across: shape of the head. Down: foreskin.',
+        cols: [['Narrow', 'slimmer than shaft'], ['Tapered', 'cone shaped'], ['Rounded', 'dome shaped'], ['Wide', 'wider than shaft'], ['Flared', 'wide rim']],
+        rows: [['None', 'circumcised or stays back'], ['Partial', 'covers the rim'], ['Half', 'covers half'], ['Full', 'covers the glans'], ['Long', 'past the tip']],
+      },
+      {
+        title: 'Scrotum',
+        note: 'At rest, as seen in a mirror. Across: how it hangs. Down: level or not.',
+        cols: [['Tight', 'held close'], ['High'], ['Medium'], ['Low'], ['Very low']],
+        rows: [['Level', 'both the same'], ['Left a little lower'], ['Left clearly lower'], ['Right a little lower'], ['Right clearly lower']],
+      },
+    ],
+  },
+};
+export const CHART_IDS = Object.keys(CHARTS) as ChartId[];
+
+/** 'warm' also marks a letter in the right row or column of its chart; 'exact' only marks letters that are right. */
+export type Clues = 'warm' | 'exact';
+export type Mark = 'hit' | 'near' | 'miss';
+export interface CodeSettings {
+  charts: ChartId[];
+  /** Use the optional fourth letter of each chart. */
+  fourth: boolean;
+  clues: Clues;
+  /** null = the suggested number for the clues in use */
+  rounds: number | null;
+  /** Seconds to vote each round. 0 = no timer. */
+  timer: number;
+  /** The hidden prize shows a little more as letters are found. */
+  tease: boolean;
+  /** How the prize photo looks while it is locked. */
+  cover: 'blur' | 'silhouette';
+  /** Show the room a silhouette drawn from the Body code, as a clue. */
+  figure: boolean;
+}
+export const MIN_ROUNDS = 1;
+export const MAX_ROUNDS = 25;
+/**
+ * Rounds that make a close game. The room makes one guess per round, however many people vote, so this depends only on the
+ * clues. In 1,500 simulated games, half were cracked by round 5 or 6 with row and column hints, and by round 21 to 24 without.
+ */
+export const suggestRounds = (clues: Clues) => (clues === 'warm' ? 6 : 20);
+/** Choices for the round timer, in seconds. 0 = no timer. */
+export const TIMERS = [30, 60, 90, 120, 180, 0];
+
+export interface Slot {
+  chart: ChartId;
+  /** 0 to 3: which grid of the chart */
+  n: number;
+}
+export const slotsOf = (s: Pick<CodeSettings, 'charts' | 'fourth'>): Slot[] =>
+  CHART_IDS.filter((c) => s.charts.includes(c)).flatMap((chart) => Array.from({ length: s.fourth ? 4 : 3 }, (_, n) => ({ chart, n })));
+export const gridOf = (s: Slot) => CHARTS[s.chart].grids[s.n];
+export const describe = (s: Slot, letter: string) => {
+  const g = gridOf(s);
+  return `${g.rows[rowOf(letter)][0]} / ${g.cols[colOf(letter)][0]}`;
+};
+
+export function markLetter(guess: string, answer: string, clues: Clues): Mark {
+  if (guess === answer) return 'hit';
+  return clues === 'warm' && (rowOf(guess) === rowOf(answer) || colOf(guess) === colOf(answer)) ? 'near' : 'miss';
+}
+export const markGuess = (guess: string, code: string, clues: Clues) => [...guess].map((l, i) => markLetter(l, code[i], clues));
+
+/** The letters that still fit every clue so far, for one place in the code. */
+export function stillPossible(slot: number, guesses: { letters: string; marks: Mark[] }[], clues: Clues): string[] {
+  return [...LETTERS].filter((l) => guesses.every((g) => markLetter(g.letters[slot], l, clues) === g.marks[slot]));
+}
+export const validCode = (s: unknown, length: number): s is string => typeof s === 'string' && s.length === length && [...s].every((l) => LETTERS.includes(l));
+
+export interface CodeMember {
+  id: string;
+  name: string;
+  avatar: Avatar;
+  connected: boolean;
+  keeper: boolean;
+  owner: boolean;
+  /** Finished voting this round. */
+  done: boolean;
+}
+/** The room's guess for one round: the letter with the most votes in each place. */
+export interface CodeGuess {
+  round: number;
+  letters: string;
+  marks: Mark[];
+  /** Votes behind each letter. 0 means nobody voted there and it was picked at random. */
+  votes: number[];
+}
+export interface CodePrize {
+  id: string;
+  from: string;
+  mine: boolean;
+  thumb: string;
+  full: string;
+  /** Only the photo's owner gets this: who has opened the full photo. */
+  seenBy?: string[];
+}
+export interface CodeView {
+  code: string;
+  you: string;
+  isKeeper: boolean;
+  solo: boolean;
+  phase: 'lobby' | 'play' | 'over';
+  settings: CodeSettings;
+  suggested: number;
+  round: number;
+  rounds: number;
+  members: CodeMember[];
+  guesses: CodeGuess[];
+  /** Milliseconds left in the round, or null while no timer is running. */
+  endsIn: number | null;
+  /** Who is voting for what, for each place in the code. */
+  tally: Record<string, string[]>[];
+  /** The letters winning right now; null where nobody has voted. */
+  leading: (string | null)[];
+  myVote: (string | null)[] | null;
+  chat: { id: number; name: string; text: string; by: string | null }[];
+  hasPhoto: boolean;
+  /** The hidden prize while the code is still locked. The code holder also sees it while setting up. */
+  teaser: string | null;
+  /** True when the owner drew the silhouette, which stays the same all game. */
+  teaserFixed: boolean;
+  /** The silhouette drawn from the Body code, if it is part of the game. */
+  figure: string | null;
+  /** The keeper's own preview of the photo, and where to upload it. */
+  myPhoto?: string | null;
+  /** The code holder's photo at drawing size, and whether they have drawn a silhouette for it. */
+  drawOn: string | null;
+  drawn: boolean;
+  uploadUrl?: string;
+  /** The keeper sees the code; everyone does once it is cracked or the keeper shows it. */
+  secret: string | null;
+  codeShown: boolean;
+  won: boolean | null;
+  photoShown: boolean;
+  prizes: CodePrize[];
+}
+export type CodeMsg =
+  | { t: 'create' | 'solo'; name: string; avatar: Avatar; device?: string }
+  | { t: 'join'; code: string; name: string; avatar: Avatar; device?: string }
+  | { t: 'resume'; code: string; token: string }
+  | { t: 'setup'; settings: Partial<CodeSettings> }
+  | { t: 'start'; secret: string }
+  | { t: 'vote'; letters: (string | null)[]; done: boolean }
+  | { t: 'chat'; text: string }
+  | { t: 'handover' | 'kick'; id: string }
+  | { t: 'pull'; id: string }
+  | { t: 'reveal' | 'moreTime' | 'extra' | 'stop' | 'showCode' | 'showPhoto' | 'again' | 'claim' | 'removePhoto' | 'dropDrawing' | 'leave' };

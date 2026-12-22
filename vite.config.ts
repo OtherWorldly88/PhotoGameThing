@@ -19,5 +19,6 @@ export default defineConfig({
   build: {
     outDir: '../dist/client',
     emptyOutDir: true,
+    rollupOptions: { input: ['client/index.html', 'client/code.html'] }, // the house party, and Crack the Code
   },
 });

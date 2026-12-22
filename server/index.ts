@@ -10,6 +10,7 @@ import { Game, type Player } from './game.ts';
 import { botsOnTrade, runBots } from './bots.ts';
 import { MAX_UPLOADS, type ClientMsg } from '../shared/types.ts';
 import { acceptUpload, dropUpload } from './photos.ts';
+import { crackTheCode } from './code.ts';
 
 // hosts like Render hand us the port in PORT; locally we default to 3001
 const PORT = Number(process.env.PORT ?? process.env.BCD_PORT ?? 3001);
@@ -36,6 +37,7 @@ const MIME: Record<string, string> = {
 const http = createServer(async (req, res) => {
   try {
     const url = new URL(req.url ?? '/', 'http://x');
+    if (await crackHttp(req, res, url)) return; // the second game, Crack the Code
     // the host adds a photo: POST /upload/<party>/<host key>?tier=N with the image bytes as the body
     const up = url.pathname.match(/^\/upload\/([A-Z]{4})\/(k[a-z0-9]+)$/);
     if (up && req.method === 'POST') {
@@ -127,6 +129,9 @@ function allow(key: string, max: number, ms: number) {
   b.n++;
   return b.n <= max;
 }
+
+// Crack the Code runs beside the house party on the same server, in its own Socket.IO namespace
+const crackHttp = crackTheCode(io, { allow, clientIp });
 
 /** Forget a party only once nobody at all has been connected to it for 45 minutes. A finished party stays open like any other. */
 setInterval(() => {

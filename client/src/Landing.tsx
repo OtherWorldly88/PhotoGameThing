@@ -48,6 +48,11 @@ export function Landing({ kicked, lost }: { kicked: boolean; lost?: boolean }) {
       <div className="landing-card">
         <h1 className="title">Behind Closed Doors</h1>
         <p className="subtitle">A late-night house party. Locked rooms. Keys to share. Not everyone can be trusted.</p>
+        {!invited && (
+          <a className="other-game" href="/code.html">
+            Quicker game: Crack the Code
+          </a>
+        )}
         {kicked && <p className="bad">The host removed you from that party.</p>}
         {lost && !kicked && <p className="bad">That party is gone: the game server restarted, which ends every party in progress. Nobody removed you. Start or join a new one.</p>}
         {!welcome && !invited && !firstVisit && (

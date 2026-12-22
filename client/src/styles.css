@@ -932,3 +932,5 @@ body.board-open .side { padding-bottom: 190px; }
 .how-link { color: #fbf1dc; margin: 4px auto 0; display: block; text-decoration: underline; }
 .welcome-steps li { align-items: flex-start; }
 .welcome-modal .welcome-steps li { font-size: 15px; }
+
+.other-game { align-self: center; color: #ffe6a8; font-weight: 600; }
