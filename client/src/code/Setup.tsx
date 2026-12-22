@@ -224,7 +224,7 @@ function PhotoStep({ view }: { view: CodeView }) {
           <div className="cc-previews">
             <figure>
               <img src={view.myPhoto} alt="Your prize photo" />
-              <figcaption>Your photo</figcaption>
+              <figcaption>{view.animated ? 'Your animation (first frame)' : 'Your photo'}</figcaption>
             </figure>
             {view.teaser && (
               <figure>
@@ -234,6 +234,7 @@ function PhotoStep({ view }: { view: CodeView }) {
             )}
           </div>
           <div>
+            {view.animated && <p className="small">This one is animated. Winners see it move when they open it, unless you give the blurred version, which is a still picture.</p>}
             <p>If the room cracks the code, everyone guessing wins:</p>
             <div className="row wrap" role="radiogroup" aria-label="What the winners get">
               {(['clear', 'blurred'] as const).map((r) => (
@@ -288,7 +289,7 @@ function PhotoStep({ view }: { view: CodeView }) {
           <input
             ref={input}
             type="file"
-            accept="image/*"
+            accept="image/*,.gif,.webp"
             hidden
             onChange={(e) => {
               upload(e.target.files?.[0]);

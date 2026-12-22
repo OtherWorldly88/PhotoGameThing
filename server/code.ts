@@ -28,7 +28,7 @@ import {
   type PrizeWinner,
   type Voter,
 } from '../shared/code.ts';
-import { acceptUpload, blurredImage, dropUpload, teaserImage, uploadThumb, viewImage, type PhotoSource } from './photos.ts';
+import { acceptUpload, blurredImage, dropUpload, hasMotion, motionImage, teaserImage, uploadThumb, viewImage, type PhotoSource } from './photos.ts';
 import { WORDS } from './words.ts';
 import { codeSilhouette, drawnSilhouette, readShape, shapeSilhouette, silhouetteSource, type Shape } from './silhouette.ts';
 
@@ -560,6 +560,7 @@ export class CodeRoom {
       drawnClue: this.drawnClue && (this.phase === 'lobby' ? keeper : this.settings.clue === 'drawn') ? img('c', this.drawnClue.id) : null,
       figure: this.figureId && this.phase !== 'lobby' ? img('f', this.figureId) : null,
       outlined: keeper && !!this.photo?.outline,
+      animated: keeper && !!this.photo && hasMotion(this.photo.src),
       drawOn: keeper && this.phase === 'lobby' && this.photo?.small ? img('o', this.photo.id) : null,
       myPhoto: keeper ? (this.photo ? img('m', this.photo.id) : null) : undefined,
       uploadUrl: keeper ? `/upload/crack/${this.code}/${me.imgKey}` : undefined,
@@ -577,6 +578,7 @@ export class CodeRoom {
           full: p.ownerId === me.id || p.claimed.has(me.id) ? img('p', p.id) : null,
           winners: p.ownerId === me.id ? this.whoSaw(p) : undefined,
           blurred: p.blurred,
+          animated: hasMotion(p.src) && !(p.blurred && p.ownerId !== me.id),
           comments: p.ownerId === me.id || p.claimed.has(me.id) ? p.comments : null,
         })),
     };
@@ -630,12 +632,14 @@ export class CodeRoom {
     }
     const p = this.prizes.find((x) => x.id === id);
     if (kind !== 'p' || !p || (p.ownerId !== me.id && !p.winners.has(me.id))) return null;
-    if (p.ownerId === me.id) return viewImage(p.src, { watermark: null, small });
+    const moving = !small && hasMotion(p.src);
+    if (p.ownerId === me.id) return moving ? motionImage(p.src, null) : viewImage(p.src, { watermark: null, small });
     // the small copy stays blurred for winners, so the photo is only ever clear while it is open and its owner can see that
     if (small) return teaserImage(p.src, 0.5, 0);
     if (!p.claimed.has(me.id)) return null;
     const watermark = `${me.name} · ${this.code}`;
-    return p.blurred ? blurredImage(p.src, watermark) : viewImage(p.src, { watermark });
+    // a blurred prize stays a still picture
+    return p.blurred ? blurredImage(p.src, watermark) : moving ? motionImage(p.src, watermark) : viewImage(p.src, { watermark });
   }
 }
 
@@ -820,7 +824,7 @@ export function crackTheCode(io: Server, { allow, clientIp, page }: Deps) {
           return reply(200);
         }
         const id = key('u');
-        if (!(await acceptUpload(id, bytes))) return reply(415, "That file isn't a photo we can read.");
+        if (!(await acceptUpload(id, bytes, { motion: true }))) return reply(415, "That file isn't a photo we can read.");
         const small = await silhouetteSource(bytes);
         // the room may have moved on, or closed, while the photo was coming in
         if (!ready() || rooms.get(room.code) !== room || !room.member(me.id)) {

@@ -280,6 +280,8 @@ export interface CodePrize {
   full: string | null;
   /** winners only ever get a blurred version of this one */
   blurred: boolean;
+  /** it moves when opened */
+  animated: boolean;
   /** The photo's own chat, for its owner and the winners who have claimed it. null until you may read it. */
   comments: CodeChat[] | null;
   /** Only the photo's owner gets this. */
@@ -336,6 +338,8 @@ export interface CodeView {
   drawOn: string | null;
   /** the photo's black and white cover uses a proper outline of the person */
   outlined: boolean;
+  /** the code holder's photo is an animation, and winners will see it move */
+  animated: boolean;
   uploadUrl?: string;
   /** The keeper sees the code; everyone does once it is cracked or the keeper shows it. */
   secret: string | null;

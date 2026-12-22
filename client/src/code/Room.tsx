@@ -444,7 +444,7 @@ function PrizeCard({ prize: p, onOpen }: { prize: CodePrize; onOpen: (id: string
           </button>
         </div>
       ) : (
-        <div className="small">From {p.from}</div>
+        <div className="small">From {p.from}{p.animated ? ' · animated' : ''}</div>
       )}
     </div>
   );
