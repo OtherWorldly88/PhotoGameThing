@@ -40,11 +40,12 @@ export function setAdult(v: boolean) {
     /* nothing to do */
   }
 }
+export type GameId = 'house' | 'code' | 'strat';
 /** Which game a room code belongs to, or null when no room has it. */
-export async function whereIs(code: string): Promise<'house' | 'code' | null> {
+export async function whereIs(code: string): Promise<GameId | null> {
   try {
     const r = await fetch(`/where/${encodeURIComponent(code)}`, { cache: 'no-store' });
-    return ((await r.json()) as { game: 'house' | 'code' | null }).game;
+    return ((await r.json()) as { game: GameId | null }).game;
   } catch {
     return null;
   }

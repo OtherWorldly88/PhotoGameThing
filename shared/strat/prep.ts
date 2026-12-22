@@ -87,6 +87,7 @@ export function suggestDefence(b: Board, r: Rules, rng: Rng = Math.random) {
   put('archer', 2, 0.3, 0.8);
   put('knight', r.limits.knight, 0, 1);
   put('trap', r.limits.trap, 0, 1);
+  put('wall', r.limits.wall, 0, 1);
 }
 
 /** Lines the attackers up: knights and archers in front, bombers and scouts between them, all of them movable. */

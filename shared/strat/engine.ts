@@ -4,7 +4,7 @@ import { newBoard, onBoard, tileName, unitAt, unitById } from './board.ts';
 import { fight, strikes, type Outcome } from './combat.ts';
 import type { Rules } from './config.ts';
 import { NO_STEP, stepTo } from './movement.ts';
-import { dealPoints, pointsFor, spend, toShared } from './points.ts';
+import { dealPoints, pointsFor, spend, teamPoints, toShared } from './points.ts';
 import { arrange, clearDefence, clearTile, lineUp, place, suggestDefence } from './prep.ts';
 import { blowUp } from './structures.ts';
 import { attackersHoldEnough, whyNotReclaim } from './territory.ts';
@@ -57,6 +57,11 @@ export function beginBattle(g: GameState, r: Rules, here: string[]) {
   note(g, 'The battle begins. The attackers go first.', 'turn');
 }
 
+/** The battle begins by itself once the defender and every attacker here are ready. */
+export function settlePrep(g: GameState, r: Rules, here: string[]) {
+  if (g.phase === 'prep' && g.defenderReady && here.length && here.every((id) => g.ready.includes(id))) beginBattle(g, r, here);
+}
+
 /** Ends the current side's turn. `here` is the attackers who are connected, who share out the next turn's points. */
 export function endTurn(g: GameState, r: Rules, here: string[]) {
   if (g.phase !== 'battle') return;
@@ -94,7 +99,7 @@ export function settleTurn(g: GameState, r: Rules, here: string[]) {
     return;
   }
   if (!here.length) return;
-  const out = g.ap.shared + Object.values(g.ap.by).reduce((a, b) => a + b, 0) <= 0;
+  const out = teamPoints(g) <= 0;
   if (out || here.every((id) => g.passed.includes(id) || g.done.includes(id))) endTurn(g, r, here);
 }
 
@@ -292,7 +297,7 @@ function actPrep(g: GameState, me: Actor, a: Action, r: Rules, here: string[]): 
       g.ready = g.ready.filter((id) => id !== me.id);
       if (a.on === true) g.ready.push(me.id);
     }
-    if (g.defenderReady && here.length && here.every((id) => g.ready.includes(id))) beginBattle(g, r, here);
+    settlePrep(g, r, here);
     return null;
   }
   if (me.side === 'attacker') {

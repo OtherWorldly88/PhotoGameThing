@@ -65,12 +65,14 @@ export interface Rules extends MatchRules {
   holdSeconds: number;
 }
 
+// Tuned by letting computer players play each other (npm run simulate:strat) until the attackers won roughly half the games.
+// Real players will differ: this is a starting point for playtests, nothing more.
 export const MATCHES: Record<number, MatchRules> = {
-  1: { board: 8, army: { scout: 2, knight: 4, archer: 2, bomber: 2 }, budget: 44, limits: { knight: 8, archer: 5, wall: 6, tower: 3, trap: 5 }, attackerAp: 8, defenderAp: 5 },
-  2: { board: 10, army: { scout: 2, knight: 6, archer: 3, bomber: 3 }, budget: 64, limits: { knight: 12, archer: 7, wall: 8, tower: 4, trap: 7 }, attackerAp: 12, defenderAp: 7 },
-  3: { board: 12, army: { scout: 3, knight: 8, archer: 4, bomber: 4 }, budget: 88, limits: { knight: 16, archer: 9, wall: 10, tower: 5, trap: 10 }, attackerAp: 18, defenderAp: 10 },
-  4: { board: 14, army: { scout: 4, knight: 10, archer: 5, bomber: 5 }, budget: 114, limits: { knight: 20, archer: 11, wall: 12, tower: 6, trap: 13 }, attackerAp: 24, defenderAp: 13 },
-  5: { board: 16, army: { scout: 5, knight: 12, archer: 6, bomber: 6 }, budget: 144, limits: { knight: 25, archer: 13, wall: 14, tower: 7, trap: 16 }, attackerAp: 30, defenderAp: 16 },
+  1: { board: 8, army: { scout: 2, knight: 6, archer: 3, bomber: 3 }, budget: 45, limits: { knight: 7, archer: 4, wall: 5, tower: 2, trap: 3 }, attackerAp: 10, defenderAp: 3 },
+  2: { board: 10, army: { scout: 3, knight: 8, archer: 4, bomber: 4 }, budget: 62, limits: { knight: 10, archer: 5, wall: 7, tower: 3, trap: 5 }, attackerAp: 20, defenderAp: 4 },
+  3: { board: 12, army: { scout: 4, knight: 11, archer: 5, bomber: 4 }, budget: 80, limits: { knight: 13, archer: 6, wall: 8, tower: 4, trap: 7 }, attackerAp: 30, defenderAp: 5 },
+  4: { board: 14, army: { scout: 4, knight: 14, archer: 6, bomber: 4 }, budget: 98, limits: { knight: 16, archer: 8, wall: 10, tower: 5, trap: 9 }, attackerAp: 40, defenderAp: 7 },
+  5: { board: 16, army: { scout: 5, knight: 17, archer: 6, bomber: 4 }, budget: 114, limits: { knight: 20, archer: 9, wall: 12, tower: 6, trap: 11 }, attackerAp: 50, defenderAp: 8 },
 };
 
 const COMMON: Omit<Rules, keyof MatchRules> = {
@@ -89,7 +91,7 @@ const COMMON: Omit<Rules, keyof MatchRules> = {
   unitsBlockArrows: false,
   hideAgainOnMove: true,
   attackerRows: 2,
-  win: { share: 0.6, rounds: 15, showPicture: true },
+  win: { share: 0.5, rounds: 15, showPicture: true },
   holdSeconds: 30,
 };
 

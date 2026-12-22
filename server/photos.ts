@@ -200,7 +200,7 @@ export function baseImage(src: PhotoSource): Promise<Buffer> {
 }
 
 /** Text tiled across the picture, burned into the pixels. */
-function watermarkSvg(text: string, w: number, h: number, scale = 1) {
+export function watermarkSvg(text: string, w: number, h: number, scale = 1) {
   const t = esc(text.slice(0, 40));
   const rows: string[] = [];
   for (let y = -h; y < h * 2; y += 150 * scale) for (let x = -w; x < w * 2; x += 420 * scale) rows.push(`<text x="${x}" y="${y}">${t}</text>`);
