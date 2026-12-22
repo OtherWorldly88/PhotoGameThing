@@ -214,6 +214,8 @@ SHEET_TOP = {
     "sheet_characters5.png": 305,
     "sheet_characters6.png": 280,
     "sheet_characters7.png": 290,
+    "sheet_characters8.png": 300,
+    "sheet_characters9.png": 300,
 }
 
 
@@ -245,6 +247,22 @@ def save_bg(name, out, width=1792):
         img = img.resize((width, round(img.height * width / img.width)), Image.LANCZOS)
     img.save(OUT / f"{out}.webp", quality=84, method=6)
     print(f"  {out}.webp {img.size}")
+
+
+def new_avatars():
+    """Sheets 8 and 9 (otters, kangaroo, witches, holiday goblin): one row each, well apart. The holes are white gaps inside a figure."""
+    slice_seams(
+        "sheet_characters8.png",
+        [390, 734, 1026, 1336],
+        ["char_cozy_otter", "char_sailor_otter", "char_glam_otter", "char_tux_otter", "char_kangaroo"],
+        holes=[(846, 487), (1141, 497)],
+    )
+    slice_seams(
+        "sheet_characters9.png",
+        [492, 893, 1302],
+        ["char_autumn_witch", "char_moon_witch", "char_swamp_witch", "char_holiday_goblin"],
+        holes=[(203, 496)],
+    )
 
 
 if __name__ == "__main__":
@@ -304,6 +322,7 @@ if __name__ == "__main__":
          None, None, None, None, None, None, "char_latex_wolf"],
         band=(560, 1000),
     )
+    new_avatars()
     # punk_girl: near-copy of punk. lace_bunny, red_fox, masked_fox: read too young for the outfit.
     for gone in ("char_punk_girl", "char_lace_bunny", "char_red_fox", "char_masked_fox"):
         (OUT / f"{gone}.webp").unlink(missing_ok=True)
