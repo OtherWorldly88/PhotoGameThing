@@ -221,9 +221,14 @@ export interface CodePrize {
   from: string;
   mine: boolean;
   thumb: string;
-  full: string;
-  /** Only the photo's owner gets this: who has opened the full photo. */
-  seenBy?: string[];
+  /** null until you claim it */
+  full: string | null;
+  /** Only the photo's owner gets this. */
+  winners?: PrizeWinner[];
+}
+export interface PrizeWinner {
+  name: string;
+  state: 'viewing' | 'claimed' | 'waiting';
 }
 export interface CodeView {
   code: string;
@@ -275,7 +280,8 @@ export type CodeMsg =
   | { t: 'vote'; letters: (string | null)[]; done: boolean }
   | { t: 'chat'; text: string }
   | { t: 'handover' | 'kick'; id: string }
-  | { t: 'pull'; id: string }
+  | { t: 'pull' | 'claimPrize'; id: string }
+  | { t: 'viewing'; id: string | null }
   | { t: 'reveal' | 'moreTime' | 'extra' | 'stop' | 'showCode' | 'showPhoto' | 'again' | 'claim' | 'removePhoto' | 'dropDrawing' | 'leave' };
 
 export interface PastedCode {

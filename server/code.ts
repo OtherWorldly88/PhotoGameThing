@@ -19,6 +19,7 @@ import {
   type CodeMsg,
   type CodeSettings,
   type CodeView,
+  type PrizeWinner,
 } from '../shared/code.ts';
 import { acceptUpload, dropUpload, teaserImage, uploadThumb, viewImage, type PhotoSource } from './photos.ts';
 import { codeSilhouette, drawnSilhouette, photoSilhouette, silhouetteSource } from './silhouette.ts';
@@ -62,7 +63,10 @@ interface Photo {
 }
 interface Prize extends Photo {
   winners: Set<string>;
-  seenBy: Set<string>;
+  /** winners who have claimed it, by member id. Until then their copy stays blurred. */
+  claimed: Map<string, string>;
+  /** member ids with the full photo on screen right now */
+  viewing: Set<string>;
 }
 
 export class CodeRoom {
@@ -268,7 +272,7 @@ export class CodeRoom {
   /** The photo becomes a prize for everyone who was guessing. */
   private awardPhoto() {
     if (!this.photo) return;
-    this.prizes.push({ ...this.photo, small: undefined, silhouettes: undefined, winners: new Set(this.guessers().map((m) => m.id)), seenBy: new Set() });
+    this.prizes.push({ ...this.photo, small: undefined, silhouettes: undefined, winners: new Set(this.guessers().map((m) => m.id)), claimed: new Map(), viewing: new Set() });
     this.photo = null;
     this.photoShown = true;
     if (this.prizes.length > MAX_PRIZES) this.dropPrize(this.prizes[0]);
@@ -414,6 +418,18 @@ export class CodeRoom {
         if (this.phase !== 'lobby') return 'The game has started.';
         this.drawnClue = null;
         return null;
+      case 'claimPrize': {
+        const p = this.prizes.find((x) => x.id === m.id);
+        if (!p || !p.winners.has(me.id)) return 'That photo is gone.';
+        p.claimed.set(me.id, me.name);
+        return null;
+      }
+      case 'viewing':
+        for (const p of this.prizes) {
+          if (p.id === m.id && p.claimed.has(me.id)) p.viewing.add(me.id);
+          else p.viewing.delete(me.id);
+        }
+        return null;
       case 'pull': {
         const p = this.prizes.find((x) => x.id === m.id);
         if (!p || p.ownerId !== me.id) return 'You can only take back your own photo.';
@@ -510,10 +526,19 @@ export class CodeRoom {
           from: p.from,
           mine: p.ownerId === me.id,
           thumb: img('p', p.id, '?s=1'),
-          full: img('p', p.id),
-          seenBy: p.ownerId === me.id ? [...p.seenBy] : undefined,
+          full: p.ownerId === me.id || p.claimed.has(me.id) ? img('p', p.id) : null,
+          winners: p.ownerId === me.id ? this.whoSaw(p) : undefined,
         })),
     };
+  }
+
+  /** For the photo's owner: each winner, and whether they are looking, have looked, or haven't claimed it yet. */
+  private whoSaw(p: Prize): PrizeWinner[] {
+    const here = this.members
+      .filter((m) => p.winners.has(m.id))
+      .map((m) => ({ name: m.name, state: m.connected && p.viewing.has(m.id) ? ('viewing' as const) : p.claimed.has(m.id) ? ('claimed' as const) : ('waiting' as const) }));
+    const left = [...p.claimed].filter(([id]) => !this.member(id)).map(([, name]) => ({ name, state: 'claimed' as const }));
+    return [...here, ...left];
   }
 
   /** 0 (all blur) to 3, by the share of letters anyone has found. Never clear, however far they get. */
@@ -534,34 +559,34 @@ export class CodeRoom {
     return made;
   }
 
-  image(imgKey: string, kind: string, id: string, small: boolean): { body: Promise<Buffer>; seen: boolean } | null {
+  image(imgKey: string, kind: string, id: string, small: boolean): Promise<Buffer> | null {
     const me = this.members.find((m) => m.imgKey === imgKey);
     if (!me) return null;
     if (kind === 'f') {
       if (!this.figureId || id !== this.figureId || this.phase === 'lobby') return null;
       // Body is always the first chart in a code
       this.figureImage ??= codeSilhouette(this.secret.slice(0, this.settings.fourth ? 4 : 3));
-      return { body: this.figureImage, seen: false };
+      return this.figureImage;
     }
     if (kind === 'c') {
       const clue = this.drawnClue;
       if (!clue || clue.id !== id || (this.phase === 'lobby' ? clue.ownerId !== me.id : this.settings.clue !== 'drawn')) return null;
-      return { body: Promise.resolve(clue.image), seen: false };
+      return Promise.resolve(clue.image);
     }
     if (this.photo?.id === id) {
-      if (kind === 't' && (this.phase !== 'lobby' || this.photo.ownerId === me.id)) return { body: this.cover(this.photo), seen: false };
-      if (kind === 'o' && this.photo.ownerId === me.id && this.photo.small) return { body: Promise.resolve(this.photo.small), seen: false };
+      if (kind === 't' && (this.phase !== 'lobby' || this.photo.ownerId === me.id)) return this.cover(this.photo);
+      if (kind === 'o' && this.photo.ownerId === me.id && this.photo.small) return Promise.resolve(this.photo.small);
       if (kind === 'm' && this.photo.ownerId === me.id && this.photo.src.kind === 'upload') {
-        const body = uploadThumb(this.photo.src.id);
-        return body ? { body, seen: false } : null;
+        return uploadThumb(this.photo.src.id) ?? null;
       }
       return null;
     }
     const p = this.prizes.find((x) => x.id === id);
     if (kind !== 'p' || !p || (p.ownerId !== me.id && !p.winners.has(me.id))) return null;
-    const seen = !small && p.ownerId !== me.id && !p.seenBy.has(me.name);
-    if (seen) p.seenBy.add(me.name);
-    return { body: viewImage(p.src, { watermark: p.ownerId === me.id ? null : `${me.name} · ${this.code}`, small }), seen };
+    if (p.ownerId === me.id) return viewImage(p.src, { watermark: null, small });
+    // the small copy stays blurred for winners, so the photo is only ever clear while it is open and its owner can see that
+    if (small) return teaserImage(p.src, 0.5, 0);
+    return p.claimed.has(me.id) ? viewImage(p.src, { watermark: `${me.name} · ${this.code}` }) : null;
   }
 }
 
@@ -742,8 +767,7 @@ export function crackTheCode(io: Server, { allow, clientIp }: Deps) {
       res.writeHead(404, { 'Content-Type': 'text/plain' }).end('Not yours to see.');
       return true;
     }
-    if (out.seen) send(room);
-    const body = await out.body;
+    const body = await out;
     res.writeHead(200, { 'Content-Type': 'image/webp', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' });
     res.end(body);
     return true;
