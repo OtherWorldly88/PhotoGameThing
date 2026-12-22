@@ -176,3 +176,12 @@
 .cc-drawn { width: 200px; border: 2px solid var(--ink); border-radius: 10px; }
 .cc-figure-row > p { flex: 1 1 200px; }
 @media (max-width: 520px) { .cc-choice.three { grid-template-columns: 1fr; } }
+
+.modal.cc-howto { width: min(620px, calc(100vw - 40px)); box-sizing: border-box; }
+.cc-now { margin: 0; padding: 8px 12px; border-radius: 10px; background: var(--parch-2); }
+.cc-step { min-height: 250px; }
+.cc-step h3 { margin: 4px 0 6px; font-size: 22px; }
+.cc-step p { margin: 0; }
+.cc-step-picture { display: grid; place-items: center; margin-top: 16px; }
+.cc-step-nav { flex-wrap: nowrap; }
+@media (max-width: 520px) { .cc-step { min-height: 320px; } }

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { slotsOf, stillPossible, type CodePrize, type CodeView } from '../../../shared/code.ts';
 import { AvatarImg, Modal, Panel } from '../ui.tsx';
+import { HowTo, useHowTo } from './HowTo.tsx';
 import { leave, send, useSecondsLeft } from './net.ts';
 import { CodeRow, Picker, pick, type Draft } from './Picker.tsx';
 import { Setup } from './Setup.tsx';
@@ -9,6 +10,7 @@ import { play, setSound, useGameSounds, useSoundOn } from './sound.ts';
 export function Room({ view }: { view: CodeView }) {
   useGameSounds(view);
   const soundOn = useSoundOn();
+  const howTo = useHowTo(view);
   const [copied, setCopied] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const prize = view.prizes.find((p) => p.id === open);
@@ -42,6 +44,9 @@ export function Room({ view }: { view: CodeView }) {
           </>
         )}
         <span className="grow" />
+        <button className="btn tiny" onClick={howTo.show}>
+          How to play
+        </button>
         <button className="btn tiny ghost" aria-pressed={soundOn} onClick={() => setSound(!soundOn)}>
           {soundOn ? 'Sound on' : 'Sound off'}
         </button>
@@ -60,6 +65,7 @@ export function Room({ view }: { view: CodeView }) {
           {!view.solo && <Talk view={view} />}
         </aside>
       </main>
+      {howTo.open && <HowTo key={howTo.role} view={view} role={howTo.role} onClose={howTo.close} />}
       {prize?.full && (
         <Modal onClose={() => setOpen(null)} className="cc-photo">
           <img className="cc-full" src={prize.full} alt={`Photo from ${prize.from}`} draggable={false} onContextMenu={(e) => e.preventDefault()} />

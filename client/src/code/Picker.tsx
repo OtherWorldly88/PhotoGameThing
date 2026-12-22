@@ -110,7 +110,10 @@ export function Picker({
     if (e.key === 'Backspace' || e.key.startsWith('Arrow')) e.preventDefault();
   };
   useEffect(() => {
-    const k = (e: KeyboardEvent) => keys.current(e);
+    // keys belong to a pop-up while one is open
+    const k = (e: KeyboardEvent) => {
+      if (!document.querySelector('.modal')) keys.current(e);
+    };
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
   }, []);
