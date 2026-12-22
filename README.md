@@ -304,6 +304,13 @@ A code-guessing game for the same rooms, at `/code.html` (http://localhost:5173/
 - Guess the word: instead of their own code, the host can have the computer pick a five-letter word (`server/words.ts`). Nobody knows it, so the host votes with the room on a keyboard. Or the host types their own real word and watches the room guess it. Each vote is a whole word and must be in the dictionary (`server/dictionary.ts`); the word with the most votes is the guess.
 - An animated GIF or WebP prize keeps moving for the winners, with their name as a layer over it in the browser (up to 60 frames, shrunk to fit 480 pixels; covers, thumbnails and the blurred version use its first frame).
 - The prize can be the actual photo or only a blurred version. The room has one chat. It also shows beside an open prize, and a message sent from there is marked as a comment with that photo's thumbnail. The chat has emojis, and one sent on its own shows large.
+- When the timer runs out the round always closes; with no votes a random guess is made, so a game can't get stuck. An empty room waits.
+- Someone who dropped out can join again under the same name and gets their seat back. A host who leaves, or is gone for a minute, is replaced by a volunteer or anyone present.
+- A player whose own pick was right where the room's guess was wrong gets a private note after the round.
+- Text faces such as `:)` and `<3` become emojis in chat.
+- Word game: `server/dictionary.ts` has an extra list of slang and adult words, and the host can allow any other five-letter word for the room.
+- A room link opens a join screen with only the age box, name, look and a Join button.
+- The host picks the music: Quiz show, Dungeon, Club night or Boss fight (all original, in `client/src/code/music.ts`).
 - After a game, players can ask to host next. The host hands over to one of them or picks at random. Only the current host can remove people.
 - The suggested number of rounds depends on the clues (`suggestRounds` in `shared/code.ts`). The code holder can change it and the timer, and add a round or 30 seconds during the game.
 - Silhouettes: the locked photo can show as a black and white silhouette instead of a blur (`server/silhouette.ts`), found automatically, and the code holder can give the room one silhouette as a clue: a figure made from the Body letters (`shared/figure.ts`), or a shape they trace over their photo (`client/src/code/DrawShape.tsx`).

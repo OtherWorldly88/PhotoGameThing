@@ -21,6 +21,9 @@ import {
   stillPossible,
   suggestRounds,
   TIMERS,
+  TRACKS,
+  withEmojis,
+  type Track,
   validCode,
   type Clues,
   type CodeGuess,
@@ -35,6 +38,8 @@ import { isWord } from './dictionary.ts';
 import { WORDS } from './words.ts';
 import { codeSilhouette, drawnSilhouette, readShape, shapeSilhouette, silhouetteSource, type Shape } from './silhouette.ts';
 
+/** A host who has been disconnected this long is replaced. */
+const HOST_AWAY_MS = 60_000;
 const MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
 const MAX_MEMBERS = 40;
 /** Won photos kept per room. The oldest goes first, so one room can't fill the server's memory. */
@@ -93,7 +98,7 @@ export class CodeRoom {
   /** null only in solo play, where the computer holds the code */
   keeperId: string | null = null;
   phase: CodeView['phase'] = 'lobby';
-  settings: CodeSettings = { charts: ['body'], fourth: true, clues: 'steps', rounds: null, timer: 90, tease: true, cover: 'blur', clue: 'none', mystery: false, ownWord: false, reward: 'clear' };
+  settings: CodeSettings = { charts: ['body'], fourth: true, clues: 'steps', rounds: null, timer: 90, tease: true, cover: 'blur', clue: 'none', mystery: false, ownWord: false, reward: 'clear', music: 'quiz' };
   rounds = 0;
   round = 1;
   secret = '';
@@ -119,6 +124,10 @@ export class CodeRoom {
   prizes: Prize[] = [];
   chat: CodeView['chat'] = [];
   banned = new Set<string>();
+  /** who had a letter right last round when the room's guess didn't */
+  private outvoted = new Map<string, { slot: number; letter: string }[]>();
+  /** word game: words the host allowed on top of the dictionary */
+  allowed = new Set<string>();
   /** people who asked to host the next game */
   volunteers = new Set<string>();
   uploading = false;
@@ -153,7 +162,15 @@ export class CodeRoom {
     if (!clean) return 'Type your name first.';
     if (device && this.banned.has(device)) return 'You were removed from this room.';
     if (this.members.length >= MAX_MEMBERS) return 'This room is full.';
-    if (this.members.some((m) => m.name.toLowerCase() === clean.toLowerCase())) return 'Someone here already has that name.';
+    const same = this.members.find((m) => m.name.toLowerCase() === clean.toLowerCase());
+    if (same?.connected) return 'Someone here already has that name.';
+    if (same) {
+      // they dropped out and came back: they get their old seat, with their photos and prizes
+      same.connected = true;
+      same.device = device ?? same.device;
+      this.say(`${same.name} is back.`);
+      return same;
+    }
     const m: Member = {
       id: key('m'),
       token: key('t'),
@@ -173,7 +190,7 @@ export class CodeRoom {
   }
 
   startSolo() {
-    this.settings = { charts: ['body'], fourth: true, clues: 'steps', rounds: null, timer: 0, tease: true, cover: 'blur', clue: 'none', mystery: false, ownWord: false, reward: 'clear' };
+    this.settings = { charts: ['body'], fourth: true, clues: 'steps', rounds: null, timer: 0, tease: true, cover: 'blur', clue: 'none', mystery: false, ownWord: false, reward: 'clear', music: 'quiz' };
     this.dropPhoto();
     this.photo = { id: key('p'), src: { kind: 'fake', tier: randomInt(1, 7), variant: randomInt(0, 6) }, ownerId: '', from: 'the computer' };
     this.begin(this.slots.map(() => LETTERS[randomInt(LETTERS.length)]).join(''));
@@ -188,6 +205,7 @@ export class CodeRoom {
     this.photoShown = false;
     this.figureId = this.settings.clue === 'figure' && this.settings.charts.includes('body') && !this.settings.mystery ? key('p') : '';
     this.figureImage = null;
+    this.outvoted = new Map();
     this.volunteers.clear();
     this.phase = 'play';
     this.openRound();
@@ -204,8 +222,9 @@ export class CodeRoom {
     this.timer = setTimeout(() => {
       this.timer = null;
       this.endsAt = null;
-      // with no votes at all the round waits, and the first vote starts the clock again
-      if (this.phase === 'play' && this.ballots.size) this.closeRound();
+      // time is up: the room's guess is made from whatever votes are in. With none, a random guess is made so the game can't get stuck.
+      // An empty room waits instead.
+      if (this.phase === 'play' && (this.ballots.size || this.guessers().some((m) => m.connected))) this.closeRound();
       this.onTimer();
     }, seconds * 1000);
     this.timer.unref();
@@ -285,6 +304,12 @@ export class CodeRoom {
             return open[randomInt(open.length)];
           })
           .join('');
+    // quietly tell anyone whose own pick was right where the room's was wrong
+    this.outvoted = new Map();
+    for (const [id, b] of this.ballots) {
+      const mine = [...this.secret].flatMap((l, i) => (b.letters[i] === l && letters[i] !== l ? [{ slot: i, letter: l }] : []));
+      if (mine.length) this.outvoted.set(id, mine);
+    }
     const forWord = this.settings.mystery ? (this.wordVotes().get(letters)?.n ?? 0) : null;
     const votes = [...letters].map((l, i) => forWord ?? tally[i].get(l)?.who.length ?? 0);
     this.guesses.push({ round: this.round, letters, marks: markGuess(letters, this.secret), ...hintsOf(letters, this.secret, this.settings), votes });
@@ -342,6 +367,7 @@ export class CodeRoom {
     if (this.photo && this.photo.ownerId !== m.id) this.dropPhoto(); // never leave someone's photo in another person's hands
     if (!this.photo) this.drawnClue = null; // it belonged to a photo that has been won
     this.keeperId = m.id;
+    this.outvoted = new Map();
     this.volunteers.clear();
     this.phase = 'lobby';
     this.settings = { ...this.settings, fourth: true }; // every new code starts with the 4th letter on
@@ -350,6 +376,24 @@ export class CodeRoom {
     this.guesses = [];
     this.secret = '';
     this.say(`${m.name} sets the next code.`);
+  }
+  /** The host has gone: someone who asked to host, or else anyone here, takes over. Returns true if the host changed. */
+  passHost(): boolean {
+    if (this.solo) return false;
+    const here = this.members.filter((m) => m.connected && m.id !== this.keeperId);
+    if (!here.length) return false;
+    const keen = here.filter((m) => this.volunteers.has(m.id));
+    const next = (keen.length ? keen : here)[randomInt((keen.length ? keen : here).length)];
+    if (this.phase === 'play' && hostPlays(this.settings)) {
+      // nobody knows the word, so the game carries on under a new host
+      this.keeperId = next.id;
+      this.say(`${next.name} is the host now.`);
+      this.checkRound();
+      return true;
+    }
+    if (this.phase === 'play') this.say('The host left, so that game is over.');
+    this.setKeeper(next);
+    return true;
   }
   remove(m: Member) {
     this.members = this.members.filter((x) => x !== m);
@@ -374,7 +418,7 @@ export class CodeRoom {
     const needKeeper = 'Only the person holding the code can do that.';
     switch (m.t) {
       case 'chat': {
-        const text = String(m.text ?? '').trim().slice(0, 300);
+        const text = withEmojis(String(m.text ?? '').trim().slice(0, 300));
         if (text) this.say(text, me);
         return null;
       }
@@ -396,6 +440,7 @@ export class CodeRoom {
         if (typeof s.mystery === 'boolean') next.mystery = s.mystery;
         if (typeof s.ownWord === 'boolean') next.ownWord = s.ownWord;
         if (s.reward === 'clear' || s.reward === 'blurred') next.reward = s.reward;
+        if (TRACKS.includes(s.music as Track)) next.music = s.music as Track;
         this.settings = next;
         return null;
       }
@@ -403,7 +448,8 @@ export class CodeRoom {
         if (!keeper) return needKeeper;
         if (this.phase !== 'lobby') return 'The game has started.';
         const own = this.settings.mystery && this.settings.ownWord;
-        if (own && !(validCode(m.secret, WORD_LENGTH, ALPHABET) && isWord(m.secret))) return 'Type a real 5-letter word for the room to guess.';
+        if (own && !validCode(m.secret, WORD_LENGTH, ALPHABET)) return 'Type a 5-letter word for the room to guess.';
+        if (own) this.allowed.add(m.secret); // the host's own word always counts as a word
         if (!this.settings.mystery && !validCode(m.secret, this.slots.length)) return 'Pick a square for every letter of your code.';
         if (this.uploading) return 'Your photo is still uploading.';
         if (!this.members.some((x) => x !== me && x.connected)) return 'Wait for at least one other player.';
@@ -423,7 +469,8 @@ export class CodeRoom {
         if (this.settings.mystery) {
           // a vote is one whole real word
           if (!picks.every(Boolean)) return 'Finish the word first.';
-          if (!isWord(picks.join(''))) return `${picks.join('')} isn't a word in the dictionary. Try another.`;
+          const word = picks.join('');
+          if (!isWord(word) && !this.allowed.has(word)) return `${word} isn't in the dictionary. Try another, or ask the host to allow it.`;
         }
         const old = this.ballots.get(me.id);
         // a vote keeps its place in line for ties unless it changed
@@ -518,6 +565,16 @@ export class CodeRoom {
         this.setKeeper(to);
         return null;
       }
+      case 'allowWord': {
+        if (!keeper) return needKeeper;
+        const word = String(m.word ?? '').toUpperCase().trim();
+        if (!validCode(word, WORD_LENGTH, ALPHABET)) return 'A word here has exactly 5 letters.';
+        if (isWord(word) || this.allowed.has(word)) return `${word} is already allowed.`;
+        if (this.allowed.size >= 200) return 'That is as many extra words as a room can hold.';
+        this.allowed.add(word);
+        this.say(`${me.name} added ${word} to the words you can guess.`);
+        return null;
+      }
       case 'volunteer': {
         if (this.solo || this.phase !== 'over' || keeper) return null;
         if (m.on === true && !this.volunteers.has(me.id)) {
@@ -537,7 +594,7 @@ export class CodeRoom {
       case 'comment': {
         const p = this.prizes.find((x) => x.id === m.id);
         if (!p || (p.ownerId !== me.id && !p.claimed.has(me.id))) return 'Claim the photo first.';
-        const text = String(m.text ?? '').trim().slice(0, 200);
+        const text = withEmojis(String(m.text ?? '').trim().slice(0, 200));
         // a comment goes into the room's one chat, marked with the photo it is about
         if (text) this.say(text, me, p.id);
         return null;
@@ -595,6 +652,8 @@ export class CodeRoom {
       tally: playing ? this.tally().map((v) => Object.fromEntries([...v].map(([l, x]) => [l, x.who]))) : [],
       leading: playing ? this.leading() : [],
       myVote: this.ballots.get(me.id)?.letters ?? null,
+      outvoted: this.phase === 'lobby' ? [] : (this.outvoted.get(me.id) ?? []),
+      allowed: [...this.allowed],
       chat: this.chat,
       hasPhoto: !!this.photo,
       teaser: this.photo && (keeper || this.phase !== 'lobby') ? img('t', this.photo.id, `?l=${this.teaseLevel()}${this.settings.cover}${this.photo.redrawn ?? ''}`) : null,
@@ -721,6 +780,10 @@ export function crackTheCode(io: Server, { allow, clientIp, page }: Deps) {
       if (!rooms.has(c)) return c;
     }
   };
+  const hostAway = (room: CodeRoom) => {
+    const host = room.member(room.keeperId);
+    return !!host && !host.connected && Date.now() - host.awaySince > HOST_AWAY_MS;
+  };
   const presence = (room: CodeRoom) => {
     const here = new Set([...seats.values()].filter((s) => s.room === room).map((s) => s.memberId));
     for (const m of room.members) {
@@ -734,6 +797,9 @@ export function crackTheCode(io: Server, { allow, clientIp, page }: Deps) {
       if (room.emptySince !== null && Date.now() - room.emptySince > EMPTY_ROOM_MS) {
         room.dispose();
         rooms.delete(code);
+      } else if (room.emptySince === null && !room.solo && hostAway(room)) {
+        // a host who has been gone a minute hands over to someone who is here
+        if (room.passHost()) send(room);
       } else if (room.emptySince === null && room.phase === 'play' && room.members.some((m) => !m.connected)) {
         const before = room.phase + room.round;
         room.checkRound();
@@ -785,8 +851,10 @@ export function crackTheCode(io: Server, { allow, clientIp, page }: Deps) {
         if (!seat || !me) return err('Join a room first.');
         if (m.t === 'leave') {
           seats.delete(socket.id);
+          const hosted = me.id === seat.room.keeperId;
           seat.room.say(`${me.name} left.`);
           seat.room.remove(me);
+          if (hosted) seat.room.passHost();
           presence(seat.room);
         } else {
           const e = seat.room.act(me, m);

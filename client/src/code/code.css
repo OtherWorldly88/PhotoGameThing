@@ -259,3 +259,13 @@
   .cc-main.has-left { grid-template-columns: minmax(0, 1fr); }
 }
 .cc-word { max-width: 200px; text-transform: uppercase; letter-spacing: 6px; font-weight: 700; font-size: 20px; }
+.cc-outvoted { padding: 10px 14px; border-radius: 12px; border: 3px solid var(--good); background: #e4f3e6; color: var(--ink); }
+.cc-allow { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+.cc-allow label { display: grid; gap: 4px; font-size: 14px; }
+.cc-allow input { width: 130px; text-transform: uppercase; letter-spacing: 3px; font-weight: 700; }
+/* arriving by a room link: the room is behind, and one card asks who you are */
+.cc-join-back { position: fixed; inset: 0; overflow: hidden; pointer-events: none; filter: blur(3px) brightness(.55); }
+.cc-join-back .panel { min-height: 120px; }
+.cc-join { position: relative; z-index: 1; min-height: 100vh; display: grid; place-items: center; padding: 16px; }
+.cc-join .landing-card { max-width: 560px; }
+.cc-join .btn.big { width: 100%; justify-content: center; }

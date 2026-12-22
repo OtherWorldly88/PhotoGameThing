@@ -10,7 +10,7 @@ import { play, setMusic, setSound, useGameSounds, useMusicOn, useSoundOn, useThi
 
 export function Room({ view }: { view: CodeView }) {
   useGameSounds(view);
-  useThinkingMusic(view.phase === 'play');
+  useThinkingMusic(view.phase === 'play', view.settings.music);
   const soundOn = useSoundOn();
   const musicOn = useMusicOn();
   const howTo = useHowTo(view);
@@ -104,6 +104,52 @@ function nameLayer(text: string) {
   const safe = text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="220" height="110"><text x="110" y="62" text-anchor="middle" transform="rotate(-24 110 55)" font-family="sans-serif" font-size="17" font-weight="bold" fill="#fff" stroke="#000" stroke-width="0.6" opacity="0.3">${safe}</text></svg>`;
   return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+}
+
+/** Only this player sees it: last round they had a letter right, and the room's guess went another way. */
+function Outvoted({ view }: { view: CodeView }) {
+  const slots = slotsOf(view.settings);
+  const round = view.guesses.length;
+  useEffect(() => {
+    play('hit');
+  }, [round]);
+  const where = (slot: number) => (view.settings.mystery ? `letter ${slot + 1}` : `${slots[slot].chart[0].toUpperCase()}${slots[slot].chart.slice(1)} letter ${slots[slot].n + 1}`);
+  return (
+    <div className="cc-outvoted" role="status">
+      <b>You had it right last round!</b>{' '}
+      {view.outvoted.map((o, i) => (
+        <span key={o.slot}>
+          {i > 0 && ', '}
+          <b>{o.letter}</b> for {where(o.slot)}
+        </span>
+      ))}
+      . The room went with something else. Only you can see this, so tell them.
+    </div>
+  );
+}
+
+/** Word game: the host lets a word through that the dictionary doesn't have. */
+export function AllowWord({ view }: { view: CodeView }) {
+  const [word, setWord] = useState('');
+  return (
+    <form
+      className="cc-allow"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (word.length === 5) send({ t: 'allowWord', word });
+        setWord('');
+      }}
+    >
+      <label>
+        Allow a word the dictionary doesn't have
+        <input value={word} onChange={(e) => setWord(e.target.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 5))} placeholder="5 letters" autoComplete="off" spellCheck={false} />
+      </label>
+      <button className="btn small" disabled={word.length !== 5}>
+        Allow
+      </button>
+      {view.allowed.length > 0 && <span className="small muted">Added: {view.allowed.join(', ')}</span>}
+    </form>
+  );
 }
 
 /** Everyone's vote so far this round, on the left. */
@@ -212,10 +258,12 @@ function Play({ view, onOpen }: { view: CodeView; onOpen: (id: string) => void }
               {ending ? 'Tap again to end it' : 'End game'}
             </button>
           </div>
+          {mystery && <AllowWord view={view} />}
           <p className="small muted">The round ends when the timer runs out, or a few seconds after everyone has voted.</p>
         </Panel>
       )}
       {/* each round starts a fresh guess */}
+      {!over && view.outvoted.length > 0 && <Outvoted view={view} />}
       {!over && (plays || !view.isKeeper) && <Guess key={view.round} view={view} />}
       {view.guesses.length > 0 && (
         <Panel className="cc-board" title={view.solo ? 'Your guesses' : "The room's guesses"}>

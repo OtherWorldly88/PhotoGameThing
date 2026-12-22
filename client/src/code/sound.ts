@@ -1,6 +1,6 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import type { CodeView, Mark } from '../../../shared/code.ts';
-import { thinkingMusic } from './music.ts';
+import { thinkingMusic, type SongName } from './music.ts';
 
 // Every sound is made in the browser from simple tones, so there are no files to load or license.
 export type SoundName = 'pick' | 'done' | 'join' | 'chat' | 'send' | 'start' | 'tick' | 'round' | 'hurry' | 'win' | 'lose' | Mark;
@@ -119,9 +119,24 @@ export const useMusicOn = () => useSyncExternalStore(music.subscribe, music.get)
 
 const MUSIC_LEVEL = 0.32;
 let audio: { ctx: AudioContext; out: AudioNode; music: GainNode } | null = null;
-let tune: Promise<AudioBuffer> | null = null;
+const tunes = new Map<SongName, Promise<AudioBuffer>>();
+let song: SongName = 'quiz';
+let playingSong: SongName | null = null;
+const tuneFor = (ctx: BaseAudioContext, name: SongName) => {
+  if (!tunes.has(name)) tunes.set(name, thinkingMusic(ctx.sampleRate, name));
+  return tunes.get(name)!;
+};
 let playing: AudioBufferSourceNode | null = null;
 let wanted = false;
+let gameOn = false;
+let audition = false;
+/** Lets the host hear the chosen song while setting up, even with their own music switched off. */
+export function auditionMusic(on: boolean, name: SongName) {
+  audition = on;
+  song = name;
+  wanted = audition || gameOn;
+  wake();
+}
 
 /** Browsers only allow sound after a tap or key press, so the audio starts there. */
 function wake() {
@@ -135,7 +150,7 @@ function wake() {
     quiet.gain.value = 0;
     quiet.connect(ctx.destination);
     audio = { ctx, out, music: quiet };
-    if (music.get()) tune = thinkingMusic(ctx.sampleRate); // ready before the first round
+    if (music.get()) void tuneFor(ctx, song); // ready before the first round
   }
   if (audio.ctx.state !== 'running') audio.ctx.resume().catch(() => {});
   void tuneIn();
@@ -158,10 +173,16 @@ async function tuneIn() {
     playing = null;
     return;
   }
+  if (playing && playingSong !== song) {
+    // the host chose another song
+    playing.stop(ctx.currentTime + 0.3);
+    playing = null;
+  }
   if (playing) return;
-  tune ??= thinkingMusic(ctx.sampleRate);
-  const buffer = await tune;
-  if (!wanted || playing) return;
+  const name = song;
+  const buffer = await tuneFor(ctx, name);
+  if (!wanted || playing || name !== song) return;
+  playingSong = name;
   playing = ctx.createBufferSource();
   playing.buffer = buffer;
   playing.loop = true;
@@ -179,16 +200,19 @@ function hush(seconds: number) {
   level.gain.setTargetAtTime(MUSIC_LEVEL, ctx.currentTime + seconds, 0.3);
 }
 /** The thinking music plays through the guessing rounds, and stops for the ending or when this player leaves. */
-export function useThinkingMusic(on: boolean) {
+export function useThinkingMusic(on: boolean, name: SongName = 'quiz') {
   const allowed = useMusicOn();
   useEffect(() => {
-    wanted = on && allowed;
+    song = name;
+    gameOn = on && allowed;
+    wanted = gameOn || audition;
     void tuneIn();
     return () => {
-      wanted = false;
+      gameOn = false;
+      wanted = audition;
       void tuneIn();
     };
-  }, [on, allowed]);
+  }, [on, allowed, name]);
 }
 
 /** Plays what changed since the last update from the server. */
