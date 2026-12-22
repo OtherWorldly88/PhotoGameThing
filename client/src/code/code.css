@@ -259,3 +259,54 @@
   .cc-main.has-left { grid-template-columns: minmax(0, 1fr); }
 }
 .cc-word { max-width: 200px; text-transform: uppercase; letter-spacing: 6px; font-weight: 700; font-size: 20px; }
+.cc-outvoted { padding: 10px 14px; border-radius: 12px; border: 3px solid var(--good); background: #e4f3e6; color: var(--ink); }
+.cc-allow { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+.cc-allow label { display: grid; gap: 4px; font-size: 14px; }
+.cc-allow input { width: 130px; text-transform: uppercase; letter-spacing: 3px; font-weight: 700; }
+/* arriving by a room link: the room is behind, and one card asks who you are */
+.cc-join-back { position: fixed; inset: 0; overflow: hidden; pointer-events: none; filter: blur(3px) brightness(.55); }
+.cc-join-back .panel { min-height: 120px; }
+.cc-join { position: relative; z-index: 1; min-height: 100vh; display: grid; place-items: center; padding: 16px; }
+.cc-join .landing-card { max-width: 560px; }
+.cc-join .btn.big { width: 100%; justify-content: center; }
+/* a roomier side column, a taller chat with bigger text, and larger faces */
+.cc-main { grid-template-columns: minmax(0, 1fr) 380px; max-width: 1200px; }
+.cc-main.has-left { grid-template-columns: 270px minmax(0, 1fr) 380px; max-width: 1480px; }
+.cc-lines { height: 380px; font-size: 16.5px; }
+.cc-lines p + p { margin-top: 8px; }
+.cc-lines p > span:last-child { padding-top: 9px; }
+.cc-lines .sys > span:last-child { padding-top: 0; }
+.cc-about { width: 44px; height: 44px; }
+.cc-sticker { font-size: 46px; }
+.cc-people li { font-size: 17px; }
+.cc-photo-chat .cc-lines { height: min(50vh, 420px); }
+.cc-photo-cols { grid-template-columns: minmax(0, 1fr) 340px; }
+@media (max-width: 1240px) {
+  .cc-main.has-left { grid-template-columns: minmax(0, 1fr) 380px; max-width: 1200px; }
+}
+@media (max-width: 900px) {
+  .cc-main, .cc-main.has-left { grid-template-columns: minmax(0, 1fr); }
+  .cc-lines { height: 300px; }
+}
+@media (max-width: 760px) {
+  .cc-photo-cols { grid-template-columns: 1fr; }
+  .cc-photo-chat .cc-lines { height: 200px; }
+}
+/* Here and the votes are one panel on the left */
+.cc-main.has-left { grid-template-columns: 290px minmax(0, 1fr) 400px; max-width: 1520px; }
+.cc-people li { align-items: flex-start; flex-wrap: wrap; }
+.cc-people .grow { display: grid; gap: 3px; min-width: 0; }
+.cc-people .cc-row { gap: 4px 8px; margin-top: 2px; }
+.cc-people .cc-tiles { gap: 3px; }
+.cc-people .cc-tile { width: 30px; height: 30px; font-size: 15px; border-width: 2px; border-radius: 7px; }
+.cc-people .cc-group > small { font-size: 10.5px; }
+.cc-lines { height: 480px; }
+@media (max-width: 1240px) {
+  .cc-main.has-left { grid-template-columns: minmax(0, 1fr) 400px; max-width: 1200px; }
+}
+@media (max-width: 900px) {
+  .cc-main.has-left { grid-template-columns: minmax(0, 1fr); }
+  .cc-lines { height: 300px; }
+}
+.cc-left .cc-people { max-height: calc(100vh - 180px); gap: 12px; }
+@media (max-width: 1240px) { .cc-left .cc-people { max-height: 320px; } }

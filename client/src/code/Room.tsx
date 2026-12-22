@@ -10,7 +10,7 @@ import { play, setMusic, setSound, useGameSounds, useMusicOn, useSoundOn, useThi
 
 export function Room({ view }: { view: CodeView }) {
   useGameSounds(view);
-  useThinkingMusic(view.phase === 'play');
+  useThinkingMusic(view.phase === 'play', view.settings.music);
   const soundOn = useSoundOn();
   const musicOn = useMusicOn();
   const howTo = useHowTo(view);
@@ -25,7 +25,8 @@ export function Room({ view }: { view: CodeView }) {
     document.addEventListener('visibilitychange', tell);
     return () => document.removeEventListener('visibilitychange', tell);
   }, [looking]);
-  const showVotes = !view.solo && view.phase === 'play';
+  // who is here, with their votes, sits on the left so the chat has the right side
+  const showLeft = !view.solo;
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(`${location.origin}/code.html?code=${view.code}`);
@@ -61,15 +62,18 @@ export function Room({ view }: { view: CodeView }) {
           Leave
         </button>
       </header>
-      <main className={`cc-main ${showVotes ? 'has-left' : ''}`}>
-        {showVotes && <Votes view={view} />}
+      <main className={`cc-main ${showLeft ? 'has-left' : ''}`}>
+        {showLeft && (
+          <aside className="cc-left">
+            <People view={view} />
+          </aside>
+        )}
         <div className="cc-stage">
           {view.phase === 'lobby' ? view.isKeeper ? <Setup view={view} /> : <Waiting view={view} /> : <Play view={view} onOpen={setOpen} />}
         </div>
         <aside className="cc-side">
           <Clue view={view} />
           <Prizes view={view} onOpen={setOpen} />
-          {!view.solo && <People view={view} />}
           {!view.solo && <Talk view={view} />}
         </aside>
       </main>
@@ -106,30 +110,49 @@ function nameLayer(text: string) {
   return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
 }
 
-/** Everyone's vote so far this round, on the left. */
-function Votes({ view }: { view: CodeView }) {
-  const slots = useMemo(() => slotsOf(view.settings), [view.settings]);
-  const voters = view.members.filter((m) => (hostPlays(view.settings) || !m.keeper) && m.connected);
+/** Only this player sees it: last round they had a letter right, and the room's guess went another way. */
+function Outvoted({ view }: { view: CodeView }) {
+  const slots = slotsOf(view.settings);
+  const round = view.guesses.length;
+  useEffect(() => {
+    play('hit');
+  }, [round]);
+  const where = (slot: number) => (view.settings.mystery ? `letter ${slot + 1}` : `${slots[slot].chart[0].toUpperCase()}${slots[slot].chart.slice(1)} letter ${slots[slot].n + 1}`);
   return (
-    <aside className="cc-left">
-      <Panel title="Votes this round">
-        <ul className="cc-ballots">
-          {voters.map((m) => (
-            <li key={m.id}>
-              <span className="cc-who">
-                <Face avatar={m.avatar} size={30} />
-                <b>
-                  {m.name}
-                  {m.id === view.you ? ' (you)' : ''}
-                </b>
-                {m.done && <small>done</small>}
-              </span>
-              {m.vote ? <CodeRow slots={slots} letters={m.vote} /> : <small className="muted">still choosing</small>}
-            </li>
-          ))}
-        </ul>
-      </Panel>
-    </aside>
+    <div className="cc-outvoted" role="status">
+      <b>You had it right last round!</b>{' '}
+      {view.outvoted.map((o, i) => (
+        <span key={o.slot}>
+          {i > 0 && ', '}
+          <b>{o.letter}</b> for {where(o.slot)}
+        </span>
+      ))}
+      . The room went with something else. Only you can see this, so tell them.
+    </div>
+  );
+}
+
+/** Word game: the host lets a word through that the dictionary doesn't have. */
+export function AllowWord({ view }: { view: CodeView }) {
+  const [word, setWord] = useState('');
+  return (
+    <form
+      className="cc-allow"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (word.length === 5) send({ t: 'allowWord', word });
+        setWord('');
+      }}
+    >
+      <label>
+        Allow a word the dictionary doesn't have
+        <input value={word} onChange={(e) => setWord(e.target.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 5))} placeholder="5 letters" autoComplete="off" spellCheck={false} />
+      </label>
+      <button className="btn small" disabled={word.length !== 5}>
+        Allow
+      </button>
+      {view.allowed.length > 0 && <span className="small muted">Added: {view.allowed.join(', ')}</span>}
+    </form>
   );
 }
 
@@ -212,10 +235,12 @@ function Play({ view, onOpen }: { view: CodeView; onOpen: (id: string) => void }
               {ending ? 'Tap again to end it' : 'End game'}
             </button>
           </div>
+          {mystery && <AllowWord view={view} />}
           <p className="small muted">The round ends when the timer runs out, or a few seconds after everyone has voted.</p>
         </Panel>
       )}
       {/* each round starts a fresh guess */}
+      {!over && view.outvoted.length > 0 && <Outvoted view={view} />}
       {!over && (plays || !view.isKeeper) && <Guess key={view.round} view={view} />}
       {view.guesses.length > 0 && (
         <Panel className="cc-board" title={view.solo ? 'Your guesses' : "The room's guesses"}>
@@ -525,16 +550,20 @@ function People({ view }: { view: CodeView }) {
   // only the current host can remove people
   const canRemove = view.isKeeper;
   const [asking, setAsking] = useState<string | null>(null);
+  const slots = useMemo(() => slotsOf(view.settings), [view.settings]);
+  const playing = view.phase === 'play';
   return (
     <Panel title={`Here (${view.members.filter((m) => m.connected).length})`}>
       <ul className="cc-people">
         {view.members.map((m) => (
           <li key={m.id} className={m.connected ? '' : 'away'}>
-            <Face avatar={m.avatar} size={40} />
+            <Face avatar={m.avatar} size={56} />
             <span className="grow">
               {m.name}
               {m.id === view.you ? ' (you)' : ''}
               <small>{!m.connected ? 'away' : m.keeper ? (hostPlays(view.settings) ? 'host' : view.settings.mystery ? 'knows the word' : 'holds the code') : m.wantsHost ? 'wants to host next' : view.phase === 'play' ? (m.voted ? 'has voted' : 'choosing') : ''}</small>
+              {/* their vote so far this round, for everyone to see */}
+              {playing && m.vote && <CodeRow slots={slots} letters={m.vote} />}
             </span>
             {canRemove && m.id !== view.you && (
               <button
@@ -574,7 +603,7 @@ function Lines({ lines, prizes, onSay, max, placeholder }: { lines: CodeChat[]; 
       <div className="cc-lines" ref={list} role="log">
         {lines.map((c) => (
           <p key={c.id} className={c.by ? '' : 'sys'}>
-            {c.avatar && <Face avatar={c.avatar} size={28} />}
+            {c.avatar && <Face avatar={c.avatar} size={44} />}
             {c.photo && <Commented prize={prizes.find((p) => p.id === c.photo)} />}
             <span>
               {c.by && <b>{c.name}: </b>}

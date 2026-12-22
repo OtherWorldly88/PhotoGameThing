@@ -154,6 +154,9 @@ export type Mark = 'hit' | 'near' | 'miss';
 /** The guess-the-word game uses the whole alphabet and a real word. */
 export const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 export const WORD_LENGTH = 5;
+export const TRACKS = ['quiz', 'dungeon', 'club', 'boss'] as const;
+export type Track = (typeof TRACKS)[number];
+export const TRACK_NAMES: Record<Track, string> = { quiz: 'Quiz show', dungeon: 'Dungeon', club: 'Club night', boss: 'Boss fight' };
 export interface CodeSettings {
   charts: ChartId[];
   /** Use the optional fourth letter of each chart. */
@@ -171,11 +174,25 @@ export interface CodeSettings {
   clue: 'none' | 'figure' | 'drawn';
   /** Guess the word: the computer picks a real word, so nobody knows it and the host guesses with the room. */
   mystery: boolean;
+  /** The music that plays while the room guesses. */
+  music: Track;
   /** Word game only: the host typed the word, so they know it and don't guess. */
   ownWord: boolean;
   /** What winners get: the real photo, or only a blurred version of it. */
   reward: 'clear' | 'blurred';
 }
+/** Text faces typed in chat become emojis. */
+const EMOTICONS: Record<string, string> = {
+  ':)': '🙂', ':-)': '🙂', ':D': '😀', ':-D': '😀', 'XD': '😆', 'xD': '😆', ';)': '😉', ';-)': '😉', ':P': '😛', ':-P': '😛', ':p': '😛',
+  ':(': '🙁', ':-(': '🙁', ":'(": '😢', ':O': '😮', ':o': '😮', ':-O': '😮', ':*': '😘', ':-*': '😘', '<3': '❤️', '</3': '💔', ':|': '😐',
+  ':/': '😕', ':-/': '😕', '>:)': '😈', '>:(': '😠', 'B)': '😎', '8)': '😎', 'O:)': '😇', ':3': '😺', '^_^': '😊', '^^': '😊', '-_-': '😑',
+  'o_O': '😳', 'O_o': '😳', ':$': '😳', ';P': '😜', ';p': '😜',
+};
+export const withEmojis = (text: string) =>
+  text
+    .split(/(\s+)/)
+    .map((part) => EMOTICONS[part] ?? part)
+    .join('');
 /** Emojis for the room chat and the chat on a prize photo. One sent on its own shows large, like a sticker. */
 export const EMOJIS = ['😀', '😂', '😍', '😘', '😏', '😮', '🥵', '🙈', '😈', '🤔', '😭', '👏', '👍', '👀', '🙌', '🔥', '❤️', '💯', '🎉', '🏆', '💋', '🍑', '🍆', '✨'];
 export const MIN_ROUNDS = 1;
@@ -328,6 +345,10 @@ export interface CodeView {
   /** The letters winning right now; null where nobody has voted. */
   leading: (string | null)[];
   myVote: (string | null)[] | null;
+  /** Last round you had these letters right, but the room's guess went another way. Only you are told. */
+  outvoted: { slot: number; letter: string }[];
+  /** Word game: extra words the host has allowed on top of the dictionary. */
+  allowed: string[];
   chat: CodeChat[];
   hasPhoto: boolean;
   /** The hidden prize while the code is still locked. The code holder also sees it while setting up. */
@@ -364,6 +385,7 @@ export type CodeMsg =
   | { t: 'chat'; text: string }
   | { t: 'handover' | 'kick'; id: string }
   | { t: 'volunteer'; on: boolean }
+  | { t: 'allowWord'; word: string }
   | { t: 'comment'; id: string; text: string }
   | { t: 'pull' | 'claimPrize'; id: string }
   | { t: 'viewing'; id: string | null }

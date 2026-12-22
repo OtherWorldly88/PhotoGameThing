@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CHART_IDS, CHARTS, describe, gridOf, LETTERS, MAX_ROUNDS, MIN_ROUNDS, readChartCode, slotsOf, TIMERS, type CodeSettings, type CodeView } from '../../../shared/code.ts';
+import { CHART_IDS, CHARTS, describe, gridOf, LETTERS, MAX_ROUNDS, MIN_ROUNDS, readChartCode, slotsOf, TIMERS, type CodeSettings, type CodeView, TRACK_NAMES, TRACKS, type Track } from '../../../shared/code.ts';
+import { AllowWord } from './Room.tsx';
+import { auditionMusic } from './sound.ts';
 import { Panel } from '../ui.tsx';
 import { send } from './net.ts';
 import { cutOut, cutOutProblem, toPng } from './cutout.ts';
@@ -20,6 +22,11 @@ export function Setup({ view }: { view: CodeView }) {
   const others = view.members.filter((m) => !m.keeper && m.connected).length;
   const full = draft.every(Boolean);
   const [word, setWord] = useState('');
+  const [hearing, setHearing] = useState(false);
+  useEffect(() => {
+    auditionMusic(hearing, s.music);
+    return () => auditionMusic(false, s.music);
+  }, [hearing]); // eslint-disable-line react-hooks/exhaustive-deps
   const [pasted, setPasted] = useState('');
   const [pasteNote, setPasteNote] = useState<{ ok: boolean; text: string } | null>(null);
   const paste = (text: string) => {
@@ -87,7 +94,7 @@ export function Setup({ view }: { view: CodeView }) {
             Your secret word
             <input className="cc-word" value={word} onChange={(e) => setWord(e.target.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 5))} placeholder="5 letters" autoComplete="off" spellCheck={false} aria-describedby="cc-word-note" />
             <span id="cc-word-note" className="small muted">
-              It has to be a real word. Nobody sees it until the room gets it or you show it.
+              Any 5 letters will do, so slang and names work too. Nobody sees it until the room gets it or you show it.
             </span>
           </label>
         )}
@@ -158,6 +165,20 @@ export function Setup({ view }: { view: CodeView }) {
             </button>
           )}
         </div>
+        {s.mystery && <AllowWord view={view} />}
+        <label className="field inline">
+          Music while they guess
+          <select value={s.music} onChange={(e) => { set({ music: e.target.value as Track }); if (hearing) auditionMusic(true, e.target.value as Track); }}>
+            {TRACKS.map((t) => (
+              <option key={t} value={t}>
+                {TRACK_NAMES[t]}
+              </option>
+            ))}
+          </select>
+          <button type="button" className="btn small" aria-pressed={hearing} onClick={() => setHearing(!hearing)}>
+            {hearing ? 'Stop' : 'Listen'}
+          </button>
+        </label>
         <label className="field inline">
           Time to vote each round
           <select value={s.timer} onChange={(e) => set({ timer: Number(e.target.value) })}>

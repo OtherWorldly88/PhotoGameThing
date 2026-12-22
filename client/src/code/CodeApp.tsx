@@ -30,6 +30,43 @@ function Front({ gone }: { gone: string | null }) {
   const [code, setCode] = useState(linkCode);
   const [avatar, setAvatar] = useState<Avatar>(() => AVATARS[Math.floor(Math.random() * AVATARS.length)]);
   const ready = adult && !!name.trim();
+  // someone who followed a room link only needs to say who they are
+  if (linkCode.length === 4)
+    return (
+      <div className="cc-room">
+        <div className="cc-join-back" aria-hidden="true">
+          <header className="cc-bar">
+            <span className="brand">Crack the Code</span>
+            <span className="pill amber">Room {linkCode}</span>
+          </header>
+          <main className="cc-main">
+            <div className="cc-stage">
+              <Panel title="The room's guesses"> </Panel>
+              <Panel> </Panel>
+              <Panel> </Panel>
+            </div>
+            <aside className="cc-side">
+              <Panel title="Here"> </Panel>
+              <Panel title="Chat"> </Panel>
+            </aside>
+          </main>
+        </div>
+        <div className="cc-join">
+          <div className="landing-card cc-front">
+            <h1 className="title">Join room {linkCode}</h1>
+            <p className="subtitle">Crack the Code: work out the secret together and win the prize behind it.</p>
+            {gone && <p className="cc-gone">{gone}</p>}
+            <Panel>
+              <Who adult={adult} setAdult={setAdult} name={name} setName={setName} avatar={avatar} setAvatar={setAvatar} />
+              <button className="btn primary big" disabled={!ready} onClick={() => send({ t: 'join', code: linkCode, name, avatar })}>
+                Join the room
+              </button>
+              {!ready && <p className="small muted">Tick the box and type a name to join.</p>}
+            </Panel>
+          </div>
+        </div>
+      </div>
+    );
   return (
     <div className="landing" style={{ backgroundImage: `url(${art('bg_gallery')})` }}>
       <div className="landing-card cc-front">
@@ -37,24 +74,7 @@ function Front({ gone }: { gone: string | null }) {
         <p className="subtitle">One of you picks a secret code from the anatomy charts. Everyone else votes on each letter to guess it together, and wins the photo behind it.</p>
         {gone && <p className="cc-gone">{gone}</p>}
         <Panel>
-          <label className="check">
-            <input type="checkbox" checked={adult} onChange={(e) => setAdult(e.target.checked)} />
-            I'm 18 or over, and fine with adult anatomy words and photos.
-          </label>
-          <label className="field">
-            Your name
-            <input value={name} onChange={(e) => setName(e.target.value)} maxLength={18} placeholder="Eli" />
-          </label>
-          <div className="field">
-            Your look
-            <div className="cc-looks">
-              {AVATARS.map((a) => (
-                <button key={a} className={`avatar-btn ${a === avatar ? 'on' : ''}`} onClick={() => setAvatar(a)} aria-label={a.replace(/_/g, ' ')} aria-pressed={a === avatar}>
-                  <AvatarImg avatar={a} size={48} />
-                </button>
-              ))}
-            </div>
-          </div>
+          <Who adult={adult} setAdult={setAdult} name={name} setName={setName} avatar={avatar} setAvatar={setAvatar} />
         </Panel>
         <div className="landing-split">
           <Panel title="Join a room">
@@ -82,5 +102,31 @@ function Front({ gone }: { gone: string | null }) {
         </a>
       </div>
     </div>
+  );
+}
+
+/** The three things everyone gives before playing: the age box, a name and a look. */
+function Who({ adult, setAdult, name, setName, avatar, setAvatar }: { adult: boolean; setAdult: (v: boolean) => void; name: string; setName: (v: string) => void; avatar: Avatar; setAvatar: (a: Avatar) => void }) {
+  return (
+    <>
+          <label className="check">
+            <input type="checkbox" checked={adult} onChange={(e) => setAdult(e.target.checked)} />
+            I'm 18 or over, and fine with adult anatomy words and photos.
+          </label>
+          <label className="field">
+            Your name
+            <input value={name} onChange={(e) => setName(e.target.value)} maxLength={18} placeholder="Eli" />
+          </label>
+          <div className="field">
+            Your look
+            <div className="cc-looks">
+              {AVATARS.map((a) => (
+                <button key={a} className={`avatar-btn ${a === avatar ? 'on' : ''}`} onClick={() => setAvatar(a)} aria-label={a.replace(/_/g, ' ')} aria-pressed={a === avatar}>
+                  <AvatarImg avatar={a} size={48} />
+                </button>
+              ))}
+            </div>
+          </div>
+    </>
   );
 }
