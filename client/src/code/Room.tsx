@@ -4,8 +4,11 @@ import { AvatarImg, Modal, Panel } from '../ui.tsx';
 import { leave, send, useSecondsLeft } from './net.ts';
 import { CodeRow, Picker, pick, type Draft } from './Picker.tsx';
 import { Setup } from './Setup.tsx';
+import { play, setSound, useGameSounds, useSoundOn } from './sound.ts';
 
 export function Room({ view }: { view: CodeView }) {
+  useGameSounds(view);
+  const soundOn = useSoundOn();
   const [copied, setCopied] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const prize = view.prizes.find((p) => p.id === open);
@@ -31,6 +34,9 @@ export function Room({ view }: { view: CodeView }) {
           </>
         )}
         <span className="grow" />
+        <button className="btn tiny ghost" aria-pressed={soundOn} onClick={() => setSound(!soundOn)}>
+          {soundOn ? 'Sound on' : 'Sound off'}
+        </button>
         <button className="btn tiny ghost" onClick={leave}>
           Leave
         </button>
@@ -77,7 +83,7 @@ function Play({ view }: { view: CodeView }) {
   const slots = useMemo(() => slotsOf(view.settings), [view.settings]);
   const keeper = view.members.find((m) => m.keeper);
   const guessers = view.members.filter((m) => !m.keeper && m.connected);
-  const done = guessers.filter((m) => m.done).length;
+  const done = guessers.filter((m) => m.voted).length;
   const voted = view.tally.some((t) => Object.keys(t).length > 0);
   const over = view.phase === 'over';
   const [ending, setEnding] = useState(false);
@@ -96,8 +102,10 @@ function Play({ view }: { view: CodeView }) {
               ? 'Guess the code.'
               : view.endsIn === null && view.settings.timer > 0
                 ? 'The timer starts with the first vote.'
-                : done
-                  ? `${done} of ${guessers.length} done voting.`
+                : view.closing
+                  ? 'Everyone has voted. Last chance to change yours.'
+                  : done
+                  ? `${done} of ${guessers.length} have voted.`
                   : view.isKeeper
                     ? 'The room is voting.'
                     : 'Vote for each letter. Most votes goes in.'}
@@ -126,7 +134,7 @@ function Play({ view }: { view: CodeView }) {
               {ending ? 'Tap again to end it' : 'End game'}
             </button>
           </div>
-          <p className="small muted">The round ends when the timer runs out or everyone is done voting.</p>
+          <p className="small muted">The round ends when the timer runs out, or a few seconds after everyone has voted.</p>
         </Panel>
       )}
       {/* each round starts a fresh guess */}
@@ -148,6 +156,10 @@ function Play({ view }: { view: CodeView }) {
 
 function Clock() {
   const s = useSecondsLeft();
+  // the last ten seconds tick, the last three louder
+  useEffect(() => {
+    if (s !== null && s > 0 && s <= 10) play(s <= 3 ? 'hurry' : 'tick');
+  }, [s]);
   if (s === null) return null;
   return (
     <span className={`cc-clock ${s <= 10 ? 'low' : ''}`} role="timer">
@@ -355,7 +367,7 @@ function People({ view }: { view: CodeView }) {
             <span className="grow">
               {m.name}
               {m.id === view.you ? ' (you)' : ''}
-              <small>{!m.connected ? 'away' : m.keeper ? 'holds the code' : view.phase === 'play' ? (m.done ? 'done voting' : 'choosing') : ''}</small>
+              <small>{!m.connected ? 'away' : m.keeper ? 'holds the code' : view.phase === 'play' ? (m.voted ? 'has voted' : 'choosing') : ''}</small>
             </span>
             {canRemove && m.id !== view.you && !m.owner && (
               <button

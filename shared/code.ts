@@ -205,6 +205,8 @@ export interface CodeMember {
   owner: boolean;
   /** Finished voting this round. */
   done: boolean;
+  /** has a letter in every place, or said they're done */
+  voted: boolean;
 }
 /** The room's guess for one round: the letter with the most votes in each place. */
 export interface CodeGuess {
@@ -236,6 +238,8 @@ export interface CodeView {
   members: CodeMember[];
   guesses: CodeGuess[];
   /** Milliseconds left in the round, or null while no timer is running. */
+  /** everyone has voted, so the round is about to close */
+  closing: boolean;
   endsIn: number | null;
   /** Who is voting for what, for each place in the code. */
   tally: Record<string, string[]>[];

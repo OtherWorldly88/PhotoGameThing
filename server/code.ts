@@ -29,6 +29,8 @@ const MAX_MEMBERS = 40;
 const MAX_PRIZES = 8;
 /** A dropped connection holds the round this long before everyone else's clues are shown without them. */
 const AWAY_GRACE_MS = 20_000;
+/** Once everyone has voted, this long to change a slip before the round closes. */
+const CLOSING_SECONDS = 5;
 const EMPTY_ROOM_MS = 45 * 60_000;
 
 const key = (prefix: string) => prefix + randomBytes(12).toString('hex');
@@ -80,6 +82,8 @@ export class CodeRoom {
   ballots = new Map<string, Ballot>();
   /** when the round closes, or null while no timer is running */
   endsAt: number | null = null;
+  /** Everyone has voted and the last few seconds are running; `until` is when the timer would have ended. */
+  private closing: { until: number | null } | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private voteNo = 0;
   /** called when the clock moves the game on, so everyone gets the news */
@@ -182,6 +186,7 @@ export class CodeRoom {
     this.timer.unref();
   }
   private openRound() {
+    this.closing = null;
     this.ballots.clear();
     this.clock(this.settings.timer);
   }
@@ -207,11 +212,26 @@ export class CodeRoom {
     return this.tally().map((votes) => [...votes].sort(([, a], [, b]) => b.names.length - a.names.length || a.first - b.first)[0]?.[0] ?? null);
   }
 
-  /** Close the round once everyone still here is done voting. */
+  /** A vote is in once every place has a letter, or its player says they're done. */
+  private hasVoted(id: string) {
+    const b = this.ballots.get(id);
+    return !!b && (b.done || b.letters.every(Boolean));
+  }
+  /** Close the round once everyone still here has voted, with a few seconds to change a slip unless all said they're done. */
   checkRound() {
-    if (this.phase !== 'play' || !this.ballots.size) return;
-    const waiting = this.guessers().some((m) => !this.ballots.get(m.id)?.done && (m.connected || Date.now() - m.awaySince < AWAY_GRACE_MS));
-    if (!waiting) this.closeRound();
+    if (this.phase !== 'play' || (!this.ballots.size && !this.closing)) return;
+    const here = this.guessers().filter((m) => m.connected || Date.now() - m.awaySince < AWAY_GRACE_MS);
+    if (this.ballots.size && here.every((m) => this.ballots.get(m.id)?.done)) return this.closeRound();
+    const allIn = here.every((m) => this.hasVoted(m.id));
+    if (allIn && !this.closing) {
+      this.closing = { until: this.endsAt };
+      if (this.endsAt === null || this.endsAt - Date.now() > CLOSING_SECONDS * 1000) this.clock(CLOSING_SECONDS);
+    } else if (!allIn && this.closing) {
+      // someone took a letter back or just joined, so the round's own timer carries on
+      const { until } = this.closing;
+      this.closing = null;
+      this.clock(until === null ? 0 : Math.max(1, (until - Date.now()) / 1000));
+    }
   }
   /** Count the votes, make the room's one guess and show its clues. */
   private closeRound() {
@@ -334,6 +354,7 @@ export class CodeRoom {
         if (!Array.isArray(picks) || picks.length !== this.slots.length || !picks.every((l) => l === null || validCode(l, 1))) return "That vote didn't work. Try again.";
         if (!picks.some(Boolean)) {
           this.ballots.delete(me.id);
+          this.checkRound();
           return null;
         }
         const old = this.ballots.get(me.id);
@@ -462,8 +483,10 @@ export class CodeRoom {
         keeper: m.id === this.keeperId,
         owner: m.id === this.ownerId,
         done: !!this.ballots.get(m.id)?.done,
+        voted: this.hasVoted(m.id),
       })),
       guesses: this.guesses,
+      closing: this.phase === 'play' && !!this.closing,
       endsIn: this.endsAt === null ? null : Math.max(0, this.endsAt - Date.now()),
       tally: playing ? this.tally().map((v) => Object.fromEntries([...v].map(([l, x]) => [l, x.names]))) : [],
       leading: playing ? this.leading() : [],
