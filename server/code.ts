@@ -29,6 +29,7 @@ import {
   type Voter,
 } from '../shared/code.ts';
 import { acceptUpload, blurredImage, dropUpload, hasMotion, motionImage, teaserImage, uploadThumb, viewImage, type PhotoSource } from './photos.ts';
+import { isWord } from './dictionary.ts';
 import { WORDS } from './words.ts';
 import { codeSilhouette, drawnSilhouette, readShape, shapeSilhouette, silhouetteSource, type Shape } from './silhouette.ts';
 
@@ -229,8 +230,22 @@ export class CodeRoom {
       return votes;
     });
   }
+  /** Word game: the whole word with the most votes. A tie goes to the word voted for first. */
+  private wordVotes() {
+    const words = new Map<string, { n: number; first: number }>();
+    for (const b of this.ballots.values()) {
+      const w = b.letters.join('');
+      const v = words.get(w) ?? { n: 0, first: Infinity };
+      words.set(w, { n: v.n + 1, first: Math.min(v.first, ...b.at) });
+    }
+    return words;
+  }
+  private leadingWord() {
+    return [...this.wordVotes()].sort(([, a], [, b]) => b.n - a.n || a.first - b.first)[0]?.[0] ?? null;
+  }
   /** The letter with the most votes in each place. A tie goes to the letter that got its first vote earliest. */
-  private leading() {
+  private leading(): (string | null)[] {
+    if (this.settings.mystery) return [...(this.leadingWord() ?? '')].concat(this.slots.map(() => '')).slice(0, this.slots.length).map((l) => l || null);
     return this.tally().map((votes) => [...votes].sort(([, a], [, b]) => b.who.length - a.who.length || a.first - b.first)[0]?.[0] ?? null);
   }
 
@@ -258,15 +273,18 @@ export class CodeRoom {
   /** Count the votes, make the room's one guess and show its clues. */
   private closeRound() {
     const tally = this.tally();
-    // a place nobody voted on gets a random letter that still fits the clues
-    const letters = this.leading()
-      .map((l, i) => {
-        if (l) return l;
-        const open = stillPossible(i, this.guesses, lettersOf(this.settings));
-        return open[randomInt(open.length)];
-      })
-      .join('');
-    const votes = [...letters].map((l, i) => tally[i].get(l)?.who.length ?? 0);
+    // a place nobody voted on gets a random letter that still fits the clues; with no votes the word game tries a random word
+    const letters = this.settings.mystery
+      ? (this.leadingWord() ?? WORDS[randomInt(WORDS.length)])
+      : this.leading()
+          .map((l, i) => {
+            if (l) return l;
+            const open = stillPossible(i, this.guesses, lettersOf(this.settings));
+            return open[randomInt(open.length)];
+          })
+          .join('');
+    const forWord = this.settings.mystery ? (this.wordVotes().get(letters)?.n ?? 0) : null;
+    const votes = [...letters].map((l, i) => forWord ?? tally[i].get(l)?.who.length ?? 0);
     this.guesses.push({ round: this.round, letters, marks: markGuess(letters, this.secret), ...hintsOf(letters, this.secret, this.settings), votes });
     if (letters === this.secret) {
       this.finish(true);
@@ -382,6 +400,11 @@ export class CodeRoom {
           this.ballots.delete(me.id);
           this.checkRound();
           return null;
+        }
+        if (this.settings.mystery) {
+          // a vote is one whole real word
+          if (!picks.every(Boolean)) return 'Finish the word first.';
+          if (!isWord(picks.join(''))) return `${picks.join('')} isn't a word in the dictionary. Try another.`;
         }
         const old = this.ballots.get(me.id);
         // a vote keeps its place in line for ties unless it changed
