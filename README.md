@@ -4,6 +4,8 @@ A late-night house party game for a phone or laptop each. The host's photos sit 
 
 This is the first playable prototype. Prize photos are numbered placeholders only.
 
+The same server also runs a second, quicker game: **Crack the Code** at `/code.html` (see its section below).
+
 ## Run it
 
 You need Node 20 or newer.
@@ -291,3 +293,14 @@ gives each a lockpick; one more wrong show-out than there are Lockpickers and th
 - **Got it means got it.** Pressing "Got it" on a vote, key or welcome pop-up stops that kind of pop-up from opening again in that browser. "Show me" only closes the current one. The role button still has everything.
 - **Phone house and living room.** On screens up to 760px wide the house is one floor at a time: floor tabs across the top, then big door cards with the door art, name, lock meter and "Tap to peek". It opens on the door of the day's floor, or the lowest floor with a locked door. The living room is a grid of guests with their latest line under them and the day's desk below; tap a guest to vote them out. The chat button is amber, labelled "Chat", and glows when there are unread lines. No new art is needed.
 - **Welcome without a link.** Opening the site with no party code also shows a welcome pop-up on the first visit: what the game is, then how to get started (join with a code, start a party with friends, play alone with bots, or host). A step banner follows on that first visit. Afterwards a "New here? How to play and join" link under the title reopens it.
+
+## Crack the Code (2026-12-22)
+
+A code-guessing game for the same rooms, at `/code.html` (http://localhost:5173/code.html in development).
+- One player picks a secret code from the anatomy charts: Body, Breast, Vulva and Penis, 3 letters each or 4 with the optional one. Each letter is a square of a 5×5 chart, described in words.
+- Everyone else guesses at the same time. Once every guess is in, the clues show for all of them. One fully right guess wins for the whole room.
+- Clues: "Right letters only", or "Row and column hints too", which also marks a letter in the right row or column of its chart. Squares the clues rule out are crossed off.
+- The suggested number of rounds follows the number of players (`suggestRounds` in `shared/code.ts`). The code holder can change it, or add a round during the game.
+- Optional photo prize: blurred until the code is cracked, then given to everyone who was guessing, with their name across their copy. The owner sees who opened it and can take it back. Photos live in memory only.
+- After a game the same player goes again or hands the code to someone else. "Practise alone" plays against a random code with a placeholder photo.
+- Files: `shared/code.ts` (charts, clues, message shapes), `server/code.ts` (rooms), `client/src/code/` (screens). It has its own Socket.IO namespace, `/crack`, and shares only the photo code with the house party.
