@@ -73,8 +73,10 @@ function playerSteps(view: CodeView): Step[] {
     solo
       ? { title: 'Make a guess', text: 'Tap a letter box, then tap the square you think it is. Fill every box and press Guess.', picture: <CodeRow slots={EXAMPLE} letters="HCM" /> }
       : {
-          title: 'Vote on each letter',
-          text: (word ? 'Tap a letter box, then tap or type a letter.' : 'Tap a letter box, then tap the square you think it is.') + ' Everyone votes, and the letter with the most votes goes into the room’s guess. In a tie, the letter voted for first wins.',
+          title: word ? 'Vote for a word' : 'Vote on each letter',
+          text: word
+            ? 'Type or tap a 5-letter word. It has to be a real word. Everyone votes, and the word with the most votes is the room’s guess. In a tie, the word voted for first wins.'
+            : 'Tap a letter box, then tap the square you think it is. Everyone votes, and the letter with the most votes goes into the room’s guess. In a tie, the letter voted for first wins.',
           picture: <CodeRow slots={EXAMPLE} letters="HCM" votes={[3, 2, 1]} />,
         },
     {

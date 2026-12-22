@@ -139,7 +139,9 @@ function Play({ view, onOpen }: { view: CodeView; onOpen: (id: string) => void }
                   ? `${done} of ${guessers.length} have voted.`
                   : view.isKeeper && !mystery
                     ? 'The room is voting.'
-                    : 'Vote for each letter. Most votes goes in.'}
+                    : mystery
+                      ? 'Vote for a word. Most votes goes in.'
+                      : 'Vote for each letter. Most votes goes in.'}
           </span>
         </div>
       )}
@@ -255,10 +257,11 @@ function Guess({ view }: { view: CodeView }) {
   // every pick counts as a vote straight away, so an unfinished vote still counts when the timer runs out
   const change = (d: Draft) => {
     setDraft(d);
-    if (!view.solo) send({ t: 'vote', letters: d, done: false });
+    // in the word game a vote is a whole word, so half a word isn't sent
+    if (!view.solo && (!settings.mystery || d.every(Boolean) || !d.some(Boolean))) send({ t: 'vote', letters: d, done: false });
   };
   const finish = () => {
-    if (view.solo ? full : any) send({ t: 'vote', letters: draft, done: true });
+    if (view.solo || settings.mystery ? full : any) send({ t: 'vote', letters: draft, done: true });
   };
   const fill = () => change(draft.map((l, i) => l ?? pick(possible[i])));
   return (
@@ -267,7 +270,7 @@ function Guess({ view }: { view: CodeView }) {
         <div className="cc-leading">
           <span>
             <b>Winning right now</b>
-            <small>A tie goes to the letter voted for first.</small>
+            <small>{settings.mystery ? 'A tie goes to the word voted for first.' : 'A tie goes to the letter voted for first.'}</small>
           </span>
           <CodeRow slots={slots} letters={view.leading} />
         </div>
@@ -275,17 +278,19 @@ function Guess({ view }: { view: CodeView }) {
       {!view.solo && <b>Your vote</b>}
       <Picker slots={slots} draft={draft} onChange={change} onEnter={finish} possible={possible} votes={view.solo ? undefined : votes} known={settings.mystery ? known : undefined} />
       <div className="row wrap">
-        <button className="btn primary" disabled={done || (view.solo ? !full : !any)} onClick={finish}>
+        <button className="btn primary" disabled={done || (view.solo || settings.mystery ? !full : !any)} onClick={finish}>
           {view.solo ? 'Guess' : done ? 'Done. Waiting for the others' : "I'm done voting"}
         </button>
-        <button className="btn" disabled={full} onClick={fill}>
-          Fill the rest for me
-        </button>
+        {!settings.mystery && (
+          <button className="btn" disabled={full} onClick={fill}>
+            Fill the rest for me
+          </button>
+        )}
         <button className="btn ghost" disabled={!any} onClick={() => change(draft.map(() => null))}>
           Clear
         </button>
       </div>
-      {!view.solo && <p className="small muted">Your picks count as you tap them. You can change them until the round ends.</p>}
+      {!view.solo && <p className="small muted">{settings.mystery ? 'Your vote counts once it is a whole real word. The word with the most votes is the room’s guess. You can change it until the round ends.' : 'Your picks count as you tap them. You can change them until the round ends.'}</p>}
     </Panel>
   );
 }
