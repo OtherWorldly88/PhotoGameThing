@@ -7,21 +7,22 @@ import { play, revealAt } from './sound.ts';
 export type Draft = (string | null)[];
 export const pick = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
 
-const MARK_WORD: Record<Mark, string> = { hit: 'right', near: 'right row or column', miss: 'wrong' };
+const MARK_WORD: Record<Mark, string> = { hit: 'right', near: 'close', miss: 'wrong' };
+const away = (n: number) => `${n} square${n === 1 ? '' : 's'} away`;
 
 /** One letter of a code. Marks carry a sign as well as a colour, so they don't rely on colour alone. */
-export function Tile({ slot, letter, mark, delay = 0 }: { slot: Slot; letter: string | null; mark?: Mark | null; delay?: number }) {
+export function Tile({ slot, letter, mark, steps, delay = 0 }: { slot: Slot; letter: string | null; mark?: Mark | null; steps?: number; delay?: number }) {
   return (
     <span
       className={`cc-tile n${slot.n} ${mark ?? (letter ? 'filled' : '')}`}
       style={mark ? { animationDelay: `${delay}s` } : undefined}
       title={letter ? describe(slot, letter) : undefined}
-      aria-label={letter ? `${letter}${mark ? `, ${MARK_WORD[mark]}` : ''}` : 'empty'}
+      aria-label={letter ? `${letter}${mark ? `, ${steps ? away(steps) : MARK_WORD[mark]}` : ''}` : 'empty'}
     >
       {letter ?? ''}
-      {mark && mark !== 'miss' && (
+      {mark && (mark !== 'miss' || !!steps) && (
         <i className="cc-sign" aria-hidden="true">
-          {mark === 'hit' ? '✓' : '~'}
+          {mark === 'hit' ? '✓' : steps || '~'}
         </i>
       )}
     </span>
@@ -38,7 +39,7 @@ export function byChart(slots: Slot[]) {
   return groups;
 }
 
-export function CodeRow({ slots, letters, marks, votes }: { slots: Slot[]; letters: string | (string | null)[]; marks?: Mark[] | null; votes?: number[] }) {
+export function CodeRow({ slots, letters, marks, steps, votes }: { slots: Slot[]; letters: string | (string | null)[]; marks?: Mark[] | null; steps?: number[]; votes?: number[] }) {
   const groups = byChart(slots);
   return (
     <span className="cc-row">
@@ -48,7 +49,7 @@ export function CodeRow({ slots, letters, marks, votes }: { slots: Slot[]; lette
           <span className="cc-tiles">
             {g.items.map(({ slot, i }) => (
               <span key={i} className="cc-voted">
-                <Tile slot={slot} letter={letters[i] ?? null} mark={marks?.[i]} delay={revealAt(i, slots.length)} />
+                <Tile slot={slot} letter={letters[i] ?? null} mark={marks?.[i]} steps={marks ? steps?.[i] : undefined} delay={revealAt(i, slots.length)} />
                 {votes && <small>{votes[i] ? `${votes[i]} vote${votes[i] === 1 ? '' : 's'}` : 'random'}</small>}
               </span>
             ))}

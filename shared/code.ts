@@ -142,8 +142,12 @@ export const CHARTS: Record<ChartId, Chart> = {
 };
 export const CHART_IDS = Object.keys(CHARTS) as ChartId[];
 
-/** 'warm' also marks a letter in the right row or column of its chart; 'exact' only marks letters that are right. */
-export type Clues = 'warm' | 'exact';
+/**
+ * 'exact' only marks letters that are right. 'warm' also marks a letter in the right row or column of its chart. 'steps'
+ * tells how many squares a wrong letter is from the right one, which works the same on every chart.
+ */
+export type Clues = 'steps' | 'warm' | 'exact';
+export const CLUES: Clues[] = ['steps', 'warm', 'exact'];
 export type Mark = 'hit' | 'near' | 'miss';
 export interface CodeSettings {
   charts: ChartId[];
@@ -165,9 +169,10 @@ export const MIN_ROUNDS = 1;
 export const MAX_ROUNDS = 25;
 /**
  * Rounds that make a close game. The room makes one guess per round, however many people vote, so this depends only on the
- * clues. In 1,500 simulated games, half were cracked by round 5 or 6 with row and column hints, and by round 21 to 24 without.
+ * clues. In 1,500 simulated games, half were cracked by round 5 or 6 with row and column hints, and by round 21 to 24 without, and by round
+ * 4 or 5 with the number of squares away.
  */
-export const suggestRounds = (clues: Clues) => (clues === 'warm' ? 6 : 20);
+export const suggestRounds = (clues: Clues) => ({ steps: 5, warm: 6, exact: 20 })[clues];
 /** Choices for the round timer, in seconds. 0 = no timer. */
 export const TIMERS = [30, 60, 90, 120, 180, 0];
 
@@ -184,15 +189,24 @@ export const describe = (s: Slot, letter: string) => {
   return `${g.rows[rowOf(letter)][0]} / ${g.cols[colOf(letter)][0]}`;
 };
 
+/** Squares between two letters on a chart, counting across plus down. 0 to 8. */
+export const stepsBetween = (a: string, b: string) => Math.abs(rowOf(a) - rowOf(b)) + Math.abs(colOf(a) - colOf(b));
+/** A wrong letter this close counts as warm. */
+export const CLOSE_STEPS = 2;
+
 export function markLetter(guess: string, answer: string, clues: Clues): Mark {
   if (guess === answer) return 'hit';
+  if (clues === 'steps') return stepsBetween(guess, answer) <= CLOSE_STEPS ? 'near' : 'miss';
   return clues === 'warm' && (rowOf(guess) === rowOf(answer) || colOf(guess) === colOf(answer)) ? 'near' : 'miss';
 }
 export const markGuess = (guess: string, code: string, clues: Clues) => [...guess].map((l, i) => markLetter(l, code[i], clues));
+export const stepsOf = (guess: string, code: string) => [...guess].map((l, i) => stepsBetween(l, code[i]));
 
 /** The letters that still fit every clue so far, for one place in the code. */
-export function stillPossible(slot: number, guesses: { letters: string; marks: Mark[] }[], clues: Clues): string[] {
-  return [...LETTERS].filter((l) => guesses.every((g) => markLetter(g.letters[slot], l, clues) === g.marks[slot]));
+export function stillPossible(slot: number, guesses: { letters: string; marks: Mark[]; steps?: number[] }[], clues: Clues): string[] {
+  return [...LETTERS].filter((l) =>
+    guesses.every((g) => (g.steps ? stepsBetween(g.letters[slot], l) === g.steps[slot] : markLetter(g.letters[slot], l, clues) === g.marks[slot])),
+  );
 }
 export const validCode = (s: unknown, length: number): s is string => typeof s === 'string' && s.length === length && [...s].every((l) => LETTERS.includes(l));
 
@@ -213,6 +227,8 @@ export interface CodeGuess {
   round: number;
   letters: string;
   marks: Mark[];
+  /** With the 'steps' clues: how many squares each letter is from the right one. */
+  steps?: number[];
   /** Votes behind each letter. 0 means nobody voted there and it was picked at random. */
   votes: number[];
 }

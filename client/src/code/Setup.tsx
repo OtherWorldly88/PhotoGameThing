@@ -93,13 +93,17 @@ export function Setup({ view }: { view: CodeView }) {
       <ClueStep view={view} body={draft.slice(0, s.fourth ? 4 : 3)} />
       <Panel title="4. How hard?">
         <div className="cc-choice" role="radiogroup" aria-label="Clues">
+          <button role="radio" aria-checked={s.clues === 'steps'} className={s.clues === 'steps' ? 'on' : ''} onClick={() => set({ clues: 'steps' })}>
+            <b>Warmer or colder</b>
+            <span>Each wrong letter shows how many squares away it is on its chart. Works the same for every chart. Best for most games.</span>
+          </button>
           <button role="radio" aria-checked={s.clues === 'exact'} className={s.clues === 'exact' ? 'on' : ''} onClick={() => set({ clues: 'exact' })}>
             <b>Right letters only</b>
             <span>Each round only shows which letters are correct. A long game, with one guess in 25 at first.</span>
           </button>
           <button role="radio" aria-checked={s.clues === 'warm'} className={s.clues === 'warm' ? 'on' : ''} onClick={() => set({ clues: 'warm' })}>
             <b>Row and column hints too</b>
-            <span>Also shows when a letter is in the right row or column of its chart. Best for most games.</span>
+            <span>Also shows when a letter is in the right row or column of its chart, but not how far.</span>
           </button>
         </div>
         <div className="row wrap">

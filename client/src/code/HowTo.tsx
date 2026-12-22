@@ -60,6 +60,7 @@ function playerSteps(view: CodeView): Step[] {
   const { settings: s, solo } = view;
   const host = view.members.find((m) => m.keeper)?.name ?? 'the host';
   const warm = s.clues === 'warm';
+  const steps = s.clues === 'steps';
   return [
     {
       title: 'Crack the secret code',
@@ -75,10 +76,12 @@ function playerSteps(view: CodeView): Step[] {
         },
     {
       title: 'Read the clues',
-      text: warm
+      text: steps
+        ? 'After each guess, green ✓ means the letter is right. A number tells you how many squares that letter is from the right one on its chart, counting across plus down. A low number means you’re warm. Squares that can’t be right get crossed out for you.'
+        : warm
         ? 'After each guess, green ✓ means the letter is right. Yellow ~ means the right square is in the same row or column of that chart. Grey means neither. Squares that can’t be right get crossed out for you.'
         : 'After each guess, green ✓ means the letter is right and grey means it’s wrong. Squares that can’t be right get crossed out for you.',
-      picture: <CodeRow slots={EXAMPLE} letters="HCM" marks={warm ? ['hit', 'near', 'miss'] : ['hit', 'miss', 'miss']} />,
+      picture: <CodeRow slots={EXAMPLE} letters="HCM" marks={warm || steps ? ['hit', 'near', 'miss'] : ['hit', 'miss', 'miss']} steps={steps ? [0, 1, 4] : undefined} />,
     },
     ...(solo
       ? []

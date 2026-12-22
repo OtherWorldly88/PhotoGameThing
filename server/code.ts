@@ -7,15 +7,18 @@ import type { Server, Socket } from 'socket.io';
 import { AVATARS, type Avatar } from '../shared/types.ts';
 import {
   CHART_IDS,
+  CLUES,
   LETTERS,
   MAX_ROUNDS,
   MIN_ROUNDS,
   markGuess,
+  stepsOf,
   slotsOf,
   stillPossible,
   suggestRounds,
   TIMERS,
   validCode,
+  type Clues,
   type CodeGuess,
   type CodeMsg,
   type CodeSettings,
@@ -83,7 +86,7 @@ export class CodeRoom {
   /** null only in solo play, where the computer holds the code */
   keeperId: string | null = null;
   phase: CodeView['phase'] = 'lobby';
-  settings: CodeSettings = { charts: ['body'], fourth: true, clues: 'warm', rounds: null, timer: 90, tease: true, cover: 'blur', clue: 'none' };
+  settings: CodeSettings = { charts: ['body'], fourth: true, clues: 'steps', rounds: null, timer: 90, tease: true, cover: 'blur', clue: 'none' };
   rounds = 0;
   round = 1;
   secret = '';
@@ -160,7 +163,7 @@ export class CodeRoom {
   }
 
   startSolo() {
-    this.settings = { charts: ['body'], fourth: true, clues: 'warm', rounds: null, timer: 0, tease: true, cover: 'blur', clue: 'none' };
+    this.settings = { charts: ['body'], fourth: true, clues: 'steps', rounds: null, timer: 0, tease: true, cover: 'blur', clue: 'none' };
     this.dropPhoto();
     this.photo = { id: key('p'), src: { kind: 'fake', tier: randomInt(1, 7), variant: randomInt(0, 6) }, ownerId: '', from: 'the computer' };
     this.begin(this.slots.map(() => LETTERS[randomInt(LETTERS.length)]).join(''));
@@ -255,7 +258,7 @@ export class CodeRoom {
       })
       .join('');
     const votes = [...letters].map((l, i) => tally[i].get(l)?.who.length ?? 0);
-    this.guesses.push({ round: this.round, letters, marks: markGuess(letters, this.secret, this.settings.clues), votes });
+    this.guesses.push({ round: this.round, letters, marks: markGuess(letters, this.secret, this.settings.clues), ...(this.settings.clues === 'steps' ? { steps: stepsOf(letters, this.secret) } : {}), votes });
     if (letters === this.secret) {
       this.finish(true);
       this.codeShown = true;
@@ -338,7 +341,7 @@ export class CodeRoom {
         if (Array.isArray(s.charts)) next.charts = CHART_IDS.filter((c) => s.charts!.includes(c));
         if (!next.charts.length) return 'Keep at least one chart.';
         if (typeof s.fourth === 'boolean') next.fourth = s.fourth;
-        if (s.clues === 'warm' || s.clues === 'exact') next.clues = s.clues;
+        if (CLUES.includes(s.clues as Clues)) next.clues = s.clues as Clues;
         if (s.rounds === null) next.rounds = null;
         else if (Number.isInteger(s.rounds)) next.rounds = Math.max(MIN_ROUNDS, Math.min(MAX_ROUNDS, s.rounds!));
         if (TIMERS.includes(s.timer!)) next.timer = s.timer!;

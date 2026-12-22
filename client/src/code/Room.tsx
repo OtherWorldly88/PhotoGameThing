@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { slotsOf, stillPossible, type CodePrize, type CodeView, type Mark } from '../../../shared/code.ts';
+import { slotsOf, stillPossible, type Clues, type CodePrize, type CodeView, type Mark } from '../../../shared/code.ts';
 import { Modal, Panel } from '../ui.tsx';
 import { Face } from './Face.tsx';
 import { HowTo, useHowTo } from './HowTo.tsx';
@@ -162,13 +162,13 @@ function Play({ view, onOpen }: { view: CodeView; onOpen: (id: string) => void }
       {!over && !view.isKeeper && <Guess key={view.round} view={view} />}
       {view.guesses.length > 0 && (
         <Panel className="cc-board" title={view.solo ? 'Your guesses' : "The room's guesses"}>
-          <Legend warm={view.settings.clues === 'warm'} />
+          <Legend clues={view.settings.clues} />
           {[...view.guesses].reverse().map((g) => (
             <div key={g.round} className="cc-guess">
               <span className="cc-by">
                 Round {g.round}: {score(g.marks)}
               </span>
-              <CodeRow slots={slots} letters={g.letters} marks={g.marks} votes={view.solo ? undefined : g.votes} />
+              <CodeRow slots={slots} letters={g.letters} marks={g.marks} steps={g.steps} votes={view.solo ? undefined : g.votes} />
             </div>
           ))}
         </Panel>
@@ -201,7 +201,16 @@ function Clock() {
   );
 }
 
-function Legend({ warm }: { warm: boolean }) {
+function Legend({ clues }: { clues: Clues }) {
+  const warm = clues === 'warm';
+  if (clues === 'steps')
+    return (
+      <p className="cc-legend small">
+        <span className="cc-key hit">✓</span> right letter
+        <span className="cc-key near">2</span>
+        <span className="cc-key miss">5</span> squares away from the right one, counting across plus down
+      </p>
+    );
   return (
     <p className="cc-legend small">
       <span className="cc-key hit">✓</span> right letter
