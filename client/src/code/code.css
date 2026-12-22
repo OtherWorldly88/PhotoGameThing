@@ -292,3 +292,21 @@
   .cc-photo-cols { grid-template-columns: 1fr; }
   .cc-photo-chat .cc-lines { height: 200px; }
 }
+/* Here and the votes are one panel on the left */
+.cc-main.has-left { grid-template-columns: 290px minmax(0, 1fr) 400px; max-width: 1520px; }
+.cc-people li { align-items: flex-start; flex-wrap: wrap; }
+.cc-people .grow { display: grid; gap: 3px; min-width: 0; }
+.cc-people .cc-row { gap: 4px 8px; margin-top: 2px; }
+.cc-people .cc-tiles { gap: 3px; }
+.cc-people .cc-tile { width: 30px; height: 30px; font-size: 15px; border-width: 2px; border-radius: 7px; }
+.cc-people .cc-group > small { font-size: 10.5px; }
+.cc-lines { height: 480px; }
+@media (max-width: 1240px) {
+  .cc-main.has-left { grid-template-columns: minmax(0, 1fr) 400px; max-width: 1200px; }
+}
+@media (max-width: 900px) {
+  .cc-main.has-left { grid-template-columns: minmax(0, 1fr); }
+  .cc-lines { height: 300px; }
+}
+.cc-left .cc-people { max-height: calc(100vh - 180px); gap: 12px; }
+@media (max-width: 1240px) { .cc-left .cc-people { max-height: 320px; } }
