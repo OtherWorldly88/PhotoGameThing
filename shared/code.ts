@@ -274,3 +274,40 @@ export type CodeMsg =
   | { t: 'handover' | 'kick'; id: string }
   | { t: 'pull'; id: string }
   | { t: 'reveal' | 'moreTime' | 'extra' | 'stop' | 'showCode' | 'showPhoto' | 'again' | 'claim' | 'removePhoto' | 'dropDrawing' | 'leave' };
+
+export interface PastedCode {
+  /** Up to 4 letters for each chart that had any. */
+  letters: Partial<Record<ChartId, (string | null)[]>>;
+  /** Charts where left and right differed. A game code has one side, so the left was used. */
+  sided: ChartId[];
+}
+/**
+ * Reads what the chart page copies. "Copy full code" gives `A | Body HCMG | Breast L GKNC · R HKNC | Vulva Both MHLF | Penis –`;
+ * a single chart's "Copy code" gives just `HCMG`, `Both MHLF` or the two sides, which go to the one chart in `charts`.
+ * Returns a message for the player if it can't be read.
+ */
+export function readChartCode(text: string, charts: ChartId[]): PastedCode | string {
+  const clean = text.replace(/[\u2010-\u2015\u2212_]/g, '-').trim();
+  const names = [...clean.matchAll(/\b(body|breast|vulva|penis)\b/gi)];
+  const parts: [ChartId, string][] = names.map((m, i) => [m[1].toLowerCase() as ChartId, clean.slice(m.index + m[0].length, names[i + 1]?.index)]);
+  if (!parts.length) {
+    if (!/[a-z]/i.test(clean)) return 'There are no letters in that code.';
+    if (charts.length !== 1) return 'That code doesn\'t say which chart it is for. Use "Copy full code" on the chart page, or keep one chart selected.';
+    parts.push([charts[0], clean]);
+  }
+  const out: PastedCode = { letters: {}, sided: [] };
+  for (const [chart, part] of parts) {
+    // one code, or one per side; "Both", "L", "R" and separators are only labels
+    const codes = part
+      .replace(/\bboth\b/gi, ' ')
+      .split(/[\s|\u00b7:,;]+/)
+      .filter((w) => w && !/^([lr]|-+)$/i.test(w))
+      .map((w) => w.toUpperCase());
+    if (!codes.length) continue; // not picked on the chart page
+    const bad = codes.find((c) => c.length < 3 || c.length > 4 || ![...c].every((l) => l === '-' || LETTERS.includes(l)));
+    if (bad) return `"${bad.slice(0, 20)}" isn't a code from the ${CHARTS[chart].name} chart.`;
+    if (codes.length > 1 && codes[0] !== codes[1]) out.sided.push(chart);
+    out.letters[chart] = [0, 1, 2, 3].map((i) => (codes[0][i] && codes[0][i] !== '-' ? codes[0][i] : null));
+  }
+  return Object.keys(out.letters).length ? out : 'There are no letters in that code.';
+}

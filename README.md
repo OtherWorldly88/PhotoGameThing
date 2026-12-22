@@ -298,6 +298,7 @@ gives each a lockpick; one more wrong show-out than there are Lockpickers and th
 
 A code-guessing game for the same rooms, at `/code.html` (http://localhost:5173/code.html in development).
 - One player picks a secret code from the anatomy charts: Body, Breast, Vulva and Penis, 3 letters each or 4 with the optional one. Each letter is a square of a 5×5 chart, described in words. Body squares also have a picture.
+- The code holder can paste what the chart page copies ("Copy full code", or one chart's code) and the squares fill in (`readChartCode` in `shared/code.ts`). The 4th letter is on by default; a pasted code with no 4th letters turns it off.
 - The room makes one guess per round. Everyone votes on each letter, live, and the letter with the most votes goes in (a tie goes to the letter voted for first; a place with no votes gets a random letter that still fits). A round ends when its timer runs out or everyone is done. Getting the whole code right wins for the room.
 - Clues: "Row and column hints too" (the default), or "Right letters only", which is much longer. Hints also mark a letter in the right row or column of its chart. Squares the clues rule out are crossed off.
 - The suggested number of rounds depends on the clues (`suggestRounds` in `shared/code.ts`). The code holder can change it and the timer, and add a round or 30 seconds during the game.

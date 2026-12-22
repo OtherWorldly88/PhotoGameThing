@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { CHARTS, CHART_IDS, LETTERS, MAX_ROUNDS, MIN_ROUNDS, TIMERS, slotsOf, type CodeSettings, type CodeView } from '../../../shared/code.ts';
+import { CHARTS, CHART_IDS, LETTERS, MAX_ROUNDS, MIN_ROUNDS, TIMERS, readChartCode, slotsOf, type CodeSettings, type CodeView } from '../../../shared/code.ts';
 import { Panel } from '../ui.tsx';
 import { send } from './net.ts';
 import { DrawShape } from './DrawShape.tsx';
@@ -18,11 +18,34 @@ export function Setup({ view }: { view: CodeView }) {
   const set = (settings: Partial<CodeSettings>) => send({ t: 'setup', settings });
   const others = view.members.filter((m) => !m.keeper && m.connected).length;
   const full = draft.every(Boolean);
+  const [pasted, setPasted] = useState('');
+  const [pasteNote, setPasteNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const paste = (text: string) => {
+    setPasted(text);
+    if (!text.trim()) return setPasteNote(null);
+    const got = readChartCode(text, s.charts);
+    if (typeof got === 'string') return setPasteNote({ ok: false, text: got });
+    const charts = CHART_IDS.filter((c) => got.letters[c]);
+    setPicked({ ...picked, ...Object.fromEntries(charts.flatMap((c) => got.letters[c]!.map((l, n) => [`${c}${n}`, l]))) });
+    // a code copied without any 4th letters is complete as it is
+    set({ charts, fourth: charts.some((c) => got.letters[c]![3]) });
+    const sided = got.sided.map((c) => CHARTS[c].name).join(' and ');
+    setPasteNote({ ok: true, text: `Filled in ${charts.map((c) => CHARTS[c].name).join(', ')}.${sided ? ` Left and right differ for ${sided}, so the left side was used.` : ''}` });
+  };
   const rounds = s.rounds ?? view.suggested;
 
   return (
     <>
       <Panel title="1. Choose your code">
+        <label className="field">
+          Paste a code from the chart page, or pick squares below
+          <input value={pasted} onChange={(e) => paste(e.target.value)} placeholder="A | Body HCMG | Breast HKNC" maxLength={200} autoComplete="off" spellCheck={false} />
+        </label>
+        {pasteNote && (
+          <p className={`small ${pasteNote.ok ? '' : 'bad'}`} role="status">
+            {pasteNote.text}
+          </p>
+        )}
         <div className="row wrap">
           {CHART_IDS.map((c) => (
             <button
