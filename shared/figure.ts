@@ -7,19 +7,23 @@ const FLOOR = 112;
 /** Frames for the front view alone, and with the side view next to it. */
 export const FIGURE_BOX = { front: [20, 8, 104, 108], both: [24, 8, 172, 108] } as const;
 
-const f = (v: number) => +v.toFixed(1);
-const circle = (x: number, y: number, rx: number, ry: number) => `M${f(x - rx)} ${f(y)}a${f(rx)} ${f(ry)} 0 1 0 ${f(2 * rx)} 0a${f(rx)} ${f(ry)} 0 1 0 ${f(-2 * rx)} 0Z`;
-/** The chart leaves a sliver between head and shoulders; solid black needs them joined. */
-const neckPath = (cx: number, H: number, half: number) => `M${f(cx - half * H)} ${f(FLOOR - 0.9 * H)}h${f(2 * half * H)}v${f(0.075 * H)}h${f(-2 * half * H)}Z`;
-/** A closed curve through the midpoints, with the given points as handles. */
-function smooth(p: Point[]) {
-  const mid = (a: Point, b: Point): Point => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-  const s = mid(p[p.length - 1], p[0]);
-  let d = `M${f(s[0])} ${f(s[1])}`;
-  p.forEach((v, i) => {
-    const q = mid(v, p[(i + 1) % p.length]);
-    d += `Q${f(v[0])} ${f(v[1])} ${f(q[0])} ${f(q[1])}`;
-  });
+const f = (v: number) => +v.toFixed(2);
+/** A closed curve that passes through every point. */
+function curve(p: Point[]) {
+  const n = p.length;
+  let d = `M${f(p[0][0])} ${f(p[0][1])}`;
+  for (let i = 0; i < n; i++) {
+    const [a, b, c, e] = [p[(i + n - 1) % n], p[i], p[(i + 1) % n], p[(i + 2) % n]];
+    // handles no longer than a third of their own stretch, so close points next to far ones don't make loops
+    const span = Math.hypot(c[0] - b[0], c[1] - b[1]) / 3;
+    const pull = (from: Point, to: Point): Point => {
+      const len = Math.hypot(to[0] - from[0], to[1] - from[1]) || 1;
+      return [((to[0] - from[0]) / len) * span, ((to[1] - from[1]) / len) * span];
+    };
+    const h1 = pull(a, c);
+    const h2 = pull(b, e);
+    d += `C${f(b[0] + h1[0])} ${f(b[1] + h1[1])} ${f(c[0] - h2[0])} ${f(c[1] - h2[1])} ${f(c[0])} ${f(c[1])}`;
+  }
   return d + 'Z';
 }
 
@@ -38,50 +42,58 @@ function front(cx: number, H: number, { build: B, shape, legs, muscle: M, frame:
   const waist = 0.085 * [0.8, 0.92, 1.08, 1.28, 1.5][B] * S[1];
   const hip = 0.105 * [0.85, 0.95, 1.05, 1.2, 1.38][B] * S[2] * [0.96, 0.98, 1, 1.02, 1.05][F];
   const crotch = [0.43, 0.45, 0.47, 0.49, 0.51][legs];
-  const yWaist = crotch + (0.82 - crotch) * 0.42;
-  const yHip = crotch + (0.82 - crotch) * 0.1;
-  const yKnee = crotch * 0.53;
-  const neck = 0.03 * [0.92, 1, 1.06, 1.16, 1.28][M] * (0.9 + limb * 0.1);
-  const knee = 0.03 * limb * [0.97, 1, 1.03, 1.07, 1.12][M] * [0.94, 0.97, 1, 1.04, 1.08][F];
-  const calf = knee * 1.12 * [0.95, 1, 1.06, 1.14, 1.22][M];
-  const ankle = 0.017 * [0.8, 0.9, 1, 1.12, 1.25][F] * (0.85 + limb * 0.15);
-  const kc = Math.max(hip * 0.46, knee + 0.004);
-  const ac = Math.max(hip * 0.4, ankle + 0.004);
+  const neck = 0.03 * [0.92, 1, 1.07, 1.16, 1.26][M] * (0.85 + limb * 0.15);
+  const thin = 0.85 + limb * 0.15;
+  const knee = 0.029 * (0.35 + limb * 0.65) * [0.97, 1, 1.03, 1.07, 1.12][M] * [0.94, 0.97, 1, 1.04, 1.08][F];
+  const calf = knee * 1.14 * [0.96, 1, 1.03, 1.07, 1.11][M];
+  const ankle = 0.0165 * [0.8, 0.9, 1, 1.12, 1.25][F] * thin;
+  const kneeX = Math.max(hip * 0.5, knee + 0.006);
+  const ankleX = Math.max(hip * 0.46, ankle + 0.012);
+  const yHip = crotch + 0.045;
+  const yWaist = crotch + (0.82 - crotch) * 0.45;
+  const yKnee = crotch * 0.57;
+  const upperArm = 0.024 * limb * [0.9, 1, 1.12, 1.3, 1.5][M];
+  const foreArm = upperArm * 0.86;
+  const wrist = 0.0125 * [0.8, 0.9, 1, 1.12, 1.25][F] * thin;
+  // arms hang a little away from the widest part of the body
+  const xWrist = Math.max(shoulder + 0.045, hip + 0.045, waist + 0.055) + wrist;
+  const xElbow = Math.max(shoulder + 0.012, waist + 0.02 + upperArm, (shoulder + xWrist) / 2);
+  const armpit = Math.min(shoulder * 0.86, shoulder + 0.012 - upperArm);
+  const chest = Math.max(armpit * 0.97, waist * 0.98);
+  // one side from the top of the head to between the legs, all in one line
   const half: Point[] = [
-    [neck, 0.872], [neck, 0.845], [shoulder * 0.55, 0.823], [shoulder, 0.8], [shoulder * 0.97, 0.765],
-    [Math.max(shoulder * 0.86, waist * 0.98), 0.72], [waist * 1.01, yWaist + 0.045], [waist, yWaist],
-    [(waist + hip) / 2 + 0.003, (yWaist + yHip) / 2], [hip, yHip], [hip * 0.99, crotch - 0.03],
-    [kc + knee * 1.35, yKnee + 0.12], [kc + knee, yKnee], [kc + calf, yKnee - 0.1], [ac + ankle, 0.06],
-    [ac + ankle + 0.004, 0.02], [ac + ankle + 0.024, 0], [ac - ankle - 0.004, 0], [ac - ankle, 0.05],
-    [kc - calf * 0.8, yKnee - 0.1], [kc - knee, yKnee], [Math.max(0.006, kc - knee * 1.5), yKnee + 0.1], [0.008, crotch - 0.03],
+    [0.026, 0.993], [0.044, 0.967], [0.048, 0.937], [0.043, 0.905], [Math.max(0.031, neck * 1.02), 0.882], [neck, 0.866], [neck * (1.02 + 0.12 * M), 0.848],
+    [neck + (shoulder - neck) * 0.4, 0.829 + 0.004 * M], [shoulder * 0.82, 0.816], [shoulder + upperArm * 0.12, 0.797],
+    [shoulder + upperArm * 0.62, 0.755], [(shoulder + xElbow) / 2 + upperArm * 0.95, 0.695], [xElbow + foreArm * 0.9, 0.635],
+    [xElbow + (xWrist - xElbow) * 0.3 + foreArm * 0.98, 0.59], [xWrist + wrist, 0.487], [xWrist + 0.019, 0.455], [xWrist + 0.019, 0.42],
+    [xWrist + 0.01, 0.392], [xWrist - 0.002, 0.39], [xWrist - 0.01, 0.42], [xWrist - 0.019, 0.44], [xWrist - wrist, 0.487],
+    [xElbow + (xWrist - xElbow) * 0.3 - foreArm * 0.85, 0.585], [xElbow - foreArm * 0.9, 0.64], [(armpit + xElbow) / 2 - upperArm * 0.45, 0.705],
+    [armpit, 0.748], [chest, 0.715], [(chest * 0.35 + waist * 0.65), (0.715 + yWaist) / 2], [waist, yWaist], [waist * 0.45 + hip * 0.55, (yWaist + yHip) / 2 + 0.005],
+    [hip, yHip], [hip * 0.985, crotch - 0.02], [kneeX * 0.5 + (hip - 0.01) * 0.25 + knee * 1.0 + hip * 0.18, (crotch + yKnee) / 2 + 0.01], [kneeX + knee, yKnee + 0.015],
+    [kneeX + knee * 0.96, yKnee - 0.02], [(kneeX * 2 + ankleX) / 3 + calf, yKnee * 0.74], [ankleX + ankle * 1.25, 0.09], [ankleX + ankle, 0.045],
+    [ankleX + ankle + 0.013, 0.014], [ankleX + ankle + 0.012, 0.001], [ankleX - 0.006, 0], [ankleX - ankle * 1.15, 0.016], [ankleX - ankle, 0.045],
+    [ankleX - ankle * 1.1, 0.09], [(kneeX * 2 + ankleX) / 3 - calf * 0.85, yKnee * 0.72], [kneeX - knee * 0.9, yKnee - 0.02], [kneeX - knee * 0.95, yKnee + 0.02],
+    [Math.max(0.004, (kneeX - knee) * 0.45), (crotch + yKnee) / 2 + 0.02], [0.003, crotch - 0.012],
   ];
   const at = (side: number) => ([x, y]: Point): Point => [cx + side * x * H, FLOOR - y * H];
-  const upperArm = 0.026 * limb * [0.9, 1, 1.1, 1.25, 1.4][M];
-  const wrist = 0.0135 * [0.8, 0.9, 1, 1.12, 1.25][F] * (0.9 + limb * 0.1);
-  const xWrist = Math.max(shoulder, hip + 0.025, waist + 0.02) + 0.014;
-  const xElbow = (shoulder + xWrist) / 2 + 0.006;
-  const arm: Point[] = [
-    [shoulder * 0.8, 0.8], [shoulder, 0.808], [shoulder + upperArm * 1.2, 0.775], [xElbow + upperArm, 0.63],
-    [xWrist + wrist + 0.003, 0.5], [xWrist + 0.02, 0.445], [xWrist + 0.008, 0.39], [xWrist - 0.013, 0.42],
-    [xWrist - wrist, 0.5], [xElbow - upperArm * 0.8, 0.63], [shoulder * 0.84, 0.72],
-  ];
-  const body = [...half.map(at(1)), at(1)([0, crotch]), ...[...half].reverse().map(at(-1))];
-  return [smooth(arm.map(at(1))), smooth(arm.map(at(-1))), smooth(body), neckPath(cx, H, neck), circle(cx, FLOOR - 0.937 * H, 0.05 * H, 0.064 * H)];
+  return [curve([at(1)([0, 1]), ...half.map(at(1)), at(1)([0, crotch]), ...[...half].reverse().map(at(-1))])];
 }
 
 function side(cx: number, H: number, build: number, belly: number, seat: number): string[] {
   const t = [0.85, 0.95, 1.05, 1.2, 1.38][build];
   const b = [0, 0.015, 0.035, 0.06, 0.09][belly];
   const s = [0, 0.012, 0.025, 0.04, 0.055][seat];
+  // facing right, all in one line from the top of the head down the front and back up behind
   const body: Point[] = [
-    [0.028, 0.872], [0.03, 0.84], [0.06 * t, 0.78], [0.075 * t, 0.72], [0.068 * t + b * 0.3, 0.69], [0.062 * t + b * 0.78, 0.64],
-    [0.058 * t + b, 0.59], [0.055 * t + b * 0.9, 0.55], [0.052 * t + b * 0.45, 0.51], [0.05 * t, 0.47], [0.055 * t, 0.4],
-    [0.04 * t, 0.28], [0.034 * t, 0.25], [0.036 * t, 0.14], [0.028, 0.05], [0.085, 0.012], [0.085, 0], [-0.035, 0], [-0.034, 0.05],
-    [-0.05 * t, 0.17], [-0.032 * t, 0.27], [-0.055 * t, 0.4], [-0.06 * t - s * 0.55, 0.44], [-0.066 * t - s, 0.48],
-    [-0.064 * t - s * 0.92, 0.52], [-0.058 * t - s * 0.45, 0.56], [-0.045 * t, 0.62], [-0.07 * t, 0.74], [-0.062 * t, 0.8],
-    [-0.03, 0.845], [-0.028, 0.872],
+    [0.008, 1], [0.035, 0.99], [0.05, 0.965], [0.05, 0.945], [0.061, 0.925], [0.052, 0.914], [0.05, 0.89], [0.04, 0.877], [0.022, 0.87], [0.026, 0.845],
+    [0.05 * t, 0.805], [0.068 * t, 0.755], [0.069 * t + b * 0.2, 0.71], [0.06 * t + b * 0.65, 0.655], [0.055 * t + b, 0.6], [0.053 * t + b * 0.9, 0.555],
+    [0.05 * t + b * 0.4, 0.512], [0.052 * t, 0.47], [0.054 * t, 0.41], [0.043 * t, 0.32], [0.038 * t, 0.275], [0.03 * t, 0.235], [0.026 * t, 0.16],
+    [0.02, 0.07], [0.034, 0.042], [0.078, 0.018], [0.09, 0.006], [0.082, 0], [-0.03, 0], [-0.038, 0.014], [-0.027, 0.055], [-0.034 * t, 0.11],
+    [-0.048 * t, 0.185], [-0.033 * t, 0.26], [-0.037 * t, 0.3], [-0.052 * t, 0.39], [-0.055 * t - s * 0.35, 0.435], [-0.063 * t - s * 0.85, 0.468],
+    [-0.064 * t - s, 0.505], [-0.055 * t - s * 0.62, 0.553], [-0.04 * t, 0.615], [-0.052 * t, 0.69], [-0.064 * t, 0.76], [-0.053 * t, 0.81], [-0.03, 0.845],
+    [-0.03, 0.872], [-0.046, 0.9], [-0.053, 0.94], [-0.04, 0.98],
   ];
-  return [smooth(body.map(([x, y]) => [cx + x * H, FLOOR - y * H])), neckPath(cx, H, 0.027), circle(cx + 0.012 * H, FLOOR - 0.937 * H, 0.055 * H, 0.064 * H)];
+  return [curve(body.map(([x, y]) => [cx + x * H, FLOOR - y * H]))];
 }
 
 /** Outlines for a Body code of 3 or 4 letters. Letters not picked yet are drawn as average. */

@@ -1,7 +1,8 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { CHARTS, CHART_IDS, LETTERS, MAX_ROUNDS, MIN_ROUNDS, TIMERS, readChartCode, slotsOf, type CodeSettings, type CodeView } from '../../../shared/code.ts';
 import { Panel } from '../ui.tsx';
 import { send } from './net.ts';
+import { cutOut, cutOutProblem, toPng } from './cutout.ts';
 import { DrawShape } from './DrawShape.tsx';
 import { Figure } from './Figure.tsx';
 import { Picker, pick, type Draft } from './Picker.tsx';
@@ -130,7 +131,31 @@ export function Setup({ view }: { view: CodeView }) {
   );
 }
 
+/** Sends the room's silhouette a proper outline of the person, once for each photo. Until then a simpler one stands in. */
+function useOutline(view: CodeView) {
+  const [state, setState] = useState<{ for: string; text: string } | null>(null);
+  const photo = view.settings.cover === 'silhouette' && !view.outlined ? view.drawOn : null;
+  const saveTo = view.uploadUrl;
+  useEffect(() => {
+    if (!photo || !saveTo) return;
+    setState({ for: photo, text: 'Finding the outline…' });
+    (async () => {
+      try {
+        const png = await toPng(await cutOut(photo));
+        const id = photo.match(/(p[a-f0-9]+)\.webp/)?.[1];
+        const r = await fetch(`${saveTo}?outline=${id}`, { method: 'POST', body: png });
+        if (!r.ok) throw new Error('not saved');
+        setState(null);
+      } catch (e) {
+        setState({ for: photo, text: `${cutOutProblem(e)} This is a simpler version, which works best on a plain background.` });
+      }
+    })();
+  }, [photo, saveTo]);
+  return state && state.for === photo ? state.text : null;
+}
+
 function PhotoStep({ view }: { view: CodeView }) {
+  const outline = useOutline(view);
   const [ok, setOk] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -172,7 +197,7 @@ function PhotoStep({ view }: { view: CodeView }) {
                 </button>
               ))}
             </div>
-            {view.settings.cover === 'silhouette' && <p className="small muted">Works best on a plain background. An outline can show more than a blur does.</p>}
+            {view.settings.cover === 'silhouette' && <p className="small muted">{outline ?? 'An outline can show more than a blur does.'}</p>}
             <label className="check">
               <input type="checkbox" checked={view.settings.tease} onChange={(e) => send({ t: 'setup', settings: { tease: e.target.checked } })} />
               Show a little more as they find letters
@@ -217,7 +242,7 @@ function ClueStep({ view, body }: { view: CodeView; body: Draft }) {
   const choices = [
     ['none', 'No clue', 'They only have the hints from each round.'],
     ['figure', 'Made from your code', 'A figure built from your Body letters.'],
-    ['drawn', 'Drawn by you', 'You trace the shape over your photo.'],
+    ['drawn', 'Traced from your photo', 'Traced from your photo, by you or for you.'],
   ] as const;
   return (
     <Panel title="3. Give them a silhouette clue (optional)">

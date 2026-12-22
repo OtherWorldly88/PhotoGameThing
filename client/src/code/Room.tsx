@@ -337,7 +337,7 @@ function Clue({ view }: { view: CodeView }) {
     <Panel title="Clue">
       <figure className="cc-teaser cc-clue">
         <img src={src} alt={view.drawnClue ? 'A black silhouette drawn by the code holder' : 'A black silhouette of a standing figure'} draggable={false} />
-        <figcaption>{view.drawnClue ? 'Drawn by hand from the prize photo.' : 'Made from the Body letters of the code. A taller code makes a taller figure.'}</figcaption>
+        <figcaption>{view.drawnClue ? 'Drawn from the prize photo.' : 'Made from the Body letters of the code. A taller code makes a taller figure.'}</figcaption>
       </figure>
     </Panel>
   );

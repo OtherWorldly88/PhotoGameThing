@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react';
 import { Modal } from '../ui.tsx';
+import { cutOut, cutOutProblem, toPng } from './cutout.ts';
 import { smooth } from './smooth.ts';
 
 type Tool = 'outline' | 'brush' | 'erase';
@@ -9,6 +10,11 @@ interface Stroke {
   /** in shares of the picture, so strokes fit at any size */
   points: [number, number][];
 }
+/** The person's shape, found automatically. It sits among the strokes, so it can be painted on, erased from and undone. */
+interface Found {
+  tool: 'found';
+  image: HTMLCanvasElement;
+}
 const TOOLS: [Tool, string][] = [
   ['outline', 'Draw around'],
   ['brush', 'Paint'],
@@ -16,7 +22,12 @@ const TOOLS: [Tool, string][] = [
 ];
 
 /** `smoothing` is a share of the picture's width. A finished outline is smoothed as a loop, so its join is smooth too. */
-function paint(g: CanvasRenderingContext2D, s: Stroke, smoothing: number, drawing = false) {
+function paint(g: CanvasRenderingContext2D, s: Stroke | Found, smoothing: number, drawing = false) {
+  if (s.tool === 'found') {
+    g.globalCompositeOperation = 'source-over';
+    g.drawImage(s.image, 0, 0, g.canvas.width, g.canvas.height);
+    return;
+  }
   const { width: w, height: h } = g.canvas;
   g.globalCompositeOperation = s.tool === 'erase' ? 'destination-out' : 'source-over';
   g.fillStyle = g.strokeStyle = '#000';
@@ -38,9 +49,10 @@ export function DrawShape({ photo, saveTo, onClose }: { photo: string; saveTo: s
   const [tool, setTool] = useState<Tool>('outline');
   const [size, setSize] = useState(0.06);
   const [smoothing, setSmoothing] = useState(0.03);
-  const [strokes, setStrokes] = useState<Stroke[]>([]);
+  const [strokes, setStrokes] = useState<(Stroke | Found)[]>([]);
   const [solid, setSolid] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [finding, setFinding] = useState(false);
   const [error, setError] = useState('');
   const [box, setBox] = useState<{ w: number; h: number } | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -81,11 +93,22 @@ export function DrawShape({ photo, saveTo, onClose }: { photo: string; saveTo: s
     if (s.tool === 'outline' && s.points.length < 3) return redraw();
     setStrokes((all) => [...all, s]);
   };
+  const find = async () => {
+    setFinding(true);
+    setError('');
+    try {
+      const image = await cutOut(photo);
+      setStrokes((all) => [...all, { tool: 'found', image }]);
+    } catch (e) {
+      setError(`${cutOutProblem(e)} You can still draw it yourself.`);
+    }
+    setFinding(false);
+  };
   const save = async () => {
     setBusy(true);
     setError('');
     try {
-      const png = await new Promise<Blob | null>((done) => canvas.current!.toBlob(done, 'image/png'));
+      const png = await toPng(canvas.current!);
       const r = await fetch(saveTo, { method: 'POST', body: png });
       if (r.ok) return onClose();
       setError((await r.json().catch(() => ({}))).error ?? 'That did not save. Try again.');
@@ -98,8 +121,11 @@ export function DrawShape({ photo, saveTo, onClose }: { photo: string; saveTo: s
   return (
     <Modal onClose={onClose} className="cc-draw">
       <h2>Draw your clue</h2>
-      <p className="small">Draw a line around the shape and let go to fill it in. Shaky lines are smoothed as you draw. Slide Smoothing up for rounder lines, or down for sharp corners.</p>
+      <p className="small">Press Trace it for me to outline the person, then fix it with Paint and Erase. Or draw a line around the shape yourself and let go to fill it in. Shaky lines are smoothed as you draw. Slide Smoothing up for rounder lines, or down for sharp corners.</p>
       <div className="row wrap">
+        <button className="btn small primary" disabled={finding || !box} onClick={find}>
+          {finding ? 'Tracing…' : 'Trace it for me'}
+        </button>
         {TOOLS.map(([t, label]) => (
           <button key={t} className={`btn small ${tool === t ? 'on' : ''}`} aria-pressed={tool === t} onClick={() => setTool(t)}>
             {label}
