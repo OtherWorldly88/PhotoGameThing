@@ -161,11 +161,11 @@ function Waiting({ view }: { view: CodeView }) {
   return (
     <Panel className="cc-wait">
       {keeper?.connected && <Face avatar={keeper.avatar} size={72} />}
-      <h2>{keeper?.connected ? `${keeper.name} is choosing a code` : 'Nobody is holding the code'}</h2>
-      <p>When the game starts, you all make one guess together each round. Everyone votes on each letter, and the letter with the most votes goes in. Talk it over before the timer runs out.</p>
+      <h2>{keeper?.connected ? `${keeper.name} is ${view.settings.mystery ? 'setting up a word game' : 'choosing a code'}` : 'Nobody is hosting'}</h2>
+      <p>When the game starts, you all make one guess together each round. {view.settings.mystery ? 'Everyone votes for a word, and the word with the most votes goes in.' : 'Everyone votes on each letter, and the letter with the most votes goes in.'} Talk it over before the timer runs out.</p>
       {!keeper?.connected && (
         <button className="btn primary" onClick={() => send({ t: 'claim' })}>
-          I'll set the next code
+          I'll host the next game
         </button>
       )}
     </Panel>
@@ -194,7 +194,7 @@ function Play({ view, onOpen }: { view: CodeView; onOpen: (id: string) => void }
           <Clock />
           <span>
             {view.solo
-              ? 'Guess the code.'
+              ? view.settings.mystery ? 'Guess the word.' : 'Guess the code.'
               : view.endsIn === null && view.settings.timer > 0
                 ? 'The timer starts with the first vote.'
                 : view.closing
@@ -371,7 +371,7 @@ function Ending({ view, onOpen }: { view: CodeView; onOpen: (id: string) => void
   const keen = next.filter((m) => m.wantsHost);
   const me = view.members.find((m) => m.id === view.you);
   const mystery = view.settings.mystery;
-  const holder = view.solo ? 'The computer' : (keeper?.name ?? 'The code holder');
+  const holder = view.solo ? 'The computer' : (keeper?.name ?? (mystery ? 'The host' : 'The code holder'));
   const prize = justWon(view);
   // on a phone the voting buttons sit far below, so bring the result and the prize into view
   useEffect(() => {
@@ -429,7 +429,7 @@ function Ending({ view, onOpen }: { view: CodeView; onOpen: (id: string) => void
             {next.length > 0 && (
               <select
                 value=""
-                aria-label="Let someone else set the next code"
+                aria-label="Let someone else host the next game"
                 onChange={(e) => {
                   if (e.target.value) send({ t: 'handover', id: e.target.value });
                 }}
@@ -456,12 +456,12 @@ function Ending({ view, onOpen }: { view: CodeView; onOpen: (id: string) => void
       )}
       {view.solo && (
         <button className="btn primary" onClick={() => send({ t: 'again' })}>
-          New code
+          {mystery ? 'New word' : 'New code'}
         </button>
       )}
       {!view.solo && !view.isKeeper && !keeper?.connected && (
         <button className="btn primary" onClick={() => send({ t: 'claim' })}>
-          I'll set the next code
+          I'll host the next game
         </button>
       )}
     </Panel>
@@ -533,7 +533,7 @@ function Prizes({ view, onOpen }: { view: CodeView; onOpen: (id: string) => void
         <figure className={`cc-teaser cc-hidden ${view.teaserKind ?? ''}`}>
           <span className="cc-tag">Prize</span>
           <img src={teaser} alt="The prize photo, hidden" draggable={false} onContextMenu={(e) => e.preventDefault()} />
-          <figcaption>{view.settings.tease && view.settings.cover === 'blur' ? 'Crack the code to win it. It shows a little more as you find letters.' : 'Crack the code to win it.'}</figcaption>
+          <figcaption>{view.settings.tease && view.settings.cover === 'blur' ? `${view.settings.mystery ? 'Guess the word' : 'Crack the code'} to win it. It shows a little more as you find letters.` : `${view.settings.mystery ? 'Guess the word' : 'Crack the code'} to win it.`}</figcaption>
         </figure>
       )}
       {teaser && prizes.length > 0 && <b>Photos</b>}

@@ -273,7 +273,7 @@ function PhotoStep({ view }: { view: CodeView }) {
           </div>
           <div>
             {view.animated && <p className="small">This one is animated. Winners see it move when they open it, unless you give the blurred version, which is a still picture.</p>}
-            <p>If the room cracks the code, everyone guessing wins:</p>
+            <p>If the room {view.settings.mystery ? 'gets the word' : 'cracks the code'}, everyone guessing wins:</p>
             <div className="row wrap" role="radiogroup" aria-label="What the winners get">
               {(['clear', 'blurred'] as const).map((r) => (
                 <button key={r} role="radio" aria-checked={view.settings.reward === r} className={`btn small ${view.settings.reward === r ? 'on' : ''}`} onClick={() => send({ t: 'setup', settings: { reward: r } })}>

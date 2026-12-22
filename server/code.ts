@@ -377,7 +377,7 @@ export class CodeRoom {
     this.ballots.clear();
     this.guesses = [];
     this.secret = '';
-    this.say(`${m.name} sets the next code.`);
+    this.say(`${m.name} hosts the next game.`);
   }
   /** The host has gone: someone who asked to host, or else anyone here, takes over. Returns true if the host changed. */
   passHost(): boolean {
@@ -459,8 +459,8 @@ export class CodeRoom {
         return null;
       }
       case 'vote': {
-        if (this.phase !== 'play') return 'There is no code to guess right now.';
-        if (keeper && !hostPlays(this.settings)) return 'You already know the code.';
+        if (this.phase !== 'play') return 'There is nothing to guess right now.';
+        if (keeper && !hostPlays(this.settings)) return this.settings.mystery ? 'You already know the word.' : 'You already know the code.';
         const picks = m.letters;
         if (!Array.isArray(picks) || picks.length !== this.slots.length || !picks.every((l) => l === null || validCode(l, 1, lettersOf(this.settings)))) return "That vote didn't work. Try again.";
         if (!picks.some(Boolean)) {
@@ -561,7 +561,7 @@ export class CodeRoom {
         return null;
       case 'handover': {
         if (!keeper) return needKeeper;
-        if (this.phase === 'play') return 'Finish this code first.';
+        if (this.phase === 'play') return 'Finish this game first.';
         const to = this.member(m.id);
         if (!to?.connected) return "They aren't here right now.";
         this.setKeeper(to);
@@ -587,7 +587,7 @@ export class CodeRoom {
       }
       case 'handoverRandom': {
         if (!keeper) return needKeeper;
-        if (this.phase === 'play') return 'Finish this code first.';
+        if (this.phase === 'play') return 'Finish this game first.';
         const keen = this.members.filter((x) => x.connected && this.volunteers.has(x.id));
         if (!keen.length) return 'Nobody has asked to host yet.';
         this.setKeeper(keen[randomInt(keen.length)]);
@@ -603,7 +603,7 @@ export class CodeRoom {
       }
       case 'claim': {
         if (this.solo) return null;
-        if (this.phase === 'play') return 'Finish this code first.';
+        if (this.phase === 'play') return 'Finish this game first.';
         if (this.member(this.keeperId)?.connected) return 'The code holder is still here.';
         this.setKeeper(me);
         return null;

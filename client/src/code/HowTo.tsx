@@ -42,10 +42,12 @@ export function useHowTo(view: CodeView) {
 function rightNow(view: CodeView) {
   const keeper = view.members.find((m) => m.keeper);
   const name = keeper?.name ?? 'The host';
-  if (view.phase === 'lobby') return view.isKeeper ? "You're setting the code. The room is waiting for you." : keeper?.connected ? `${name} is choosing a code. The game starts when it's ready.` : 'Nobody is setting a code yet. You can take the turn.';
-  if (view.phase === 'over') return view.won ? 'The code has been cracked.' : 'The rounds ran out and the code held.';
+  const w = view.settings.mystery;
+  if (view.phase === 'lobby') return view.isKeeper ? `You're setting ${w ? 'up the word game' : 'the code'}. The room is waiting for you.` : keeper?.connected ? `${name} is ${w ? 'setting up a word game' : 'choosing a code'}. The game starts when it's ready.` : 'Nobody is hosting yet. You can take the turn.';
+  if (view.phase === 'over') return view.won ? (w ? 'The room got the word.' : 'The code has been cracked.') : w ? 'The rounds ran out and the word stayed secret.' : 'The rounds ran out and the code held.';
   const round = `Round ${view.round} of ${view.rounds}.`;
-  if (view.solo) return `${round} You're guessing the computer's code.`;
+  if (view.solo) return `${round} You're guessing the computer's ${w ? 'word' : 'code'}.`;
+  if (w) return view.isKeeper && view.settings.ownWord ? `${round} The room is guessing your word.` : `${round} Everyone is guessing the word.`;
   return view.isKeeper ? `${round} The room is voting on your code.` : `${round} Everyone is voting on ${name}'s code.`;
 }
 
@@ -64,7 +66,7 @@ function playerSteps(view: CodeView): Step[] {
   const word = s.mystery;
   return [
     {
-      title: 'Crack the secret code',
+      title: word ? 'Guess the secret word' : 'Crack the secret code',
       text: word
         ? s.ownWord
           ? 'The host picks a secret 5-letter word. Work it out together before the rounds run out.'
@@ -104,8 +106,8 @@ function playerSteps(view: CodeView): Step[] {
     {
       title: 'Claim the prize',
       text: solo
-        ? 'Crack the code and a practice picture appears, blurred. Click it to claim it.'
-        : `${host === 'the host' ? 'The host' : host} may add a photo as the prize. Crack the code and it appears, blurred. Click it to claim it. The person whose photo it is can see while you have it open.`,
+        ? `${word ? 'Guess the word' : 'Crack the code'} and a practice picture appears, blurred. Click it to claim it.`
+        : `${host === 'the host' ? 'The host' : host} may add a photo as the prize. ${word ? 'Guess the word' : 'Crack the code'} and it appears, blurred. Click it to claim it. The person whose photo it is can see while you have it open.`,
     },
   ];
 }
