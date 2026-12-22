@@ -158,8 +158,8 @@ export interface CodeSettings {
   tease: boolean;
   /** How the prize photo looks while it is locked. */
   cover: 'blur' | 'silhouette';
-  /** Show the room a silhouette drawn from the Body code, as a clue. */
-  figure: boolean;
+  /** The silhouette the room gets as a clue: made from the Body letters, or drawn by hand over the photo. */
+  clue: 'none' | 'figure' | 'drawn';
 }
 export const MIN_ROUNDS = 1;
 export const MAX_ROUNDS = 25;

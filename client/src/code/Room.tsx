@@ -40,7 +40,7 @@ export function Room({ view }: { view: CodeView }) {
           {view.phase === 'lobby' ? view.isKeeper ? <Setup view={view} /> : <Waiting view={view} /> : <Play view={view} />}
         </div>
         <aside className="cc-side">
-          <Clues view={view} />
+          <Clue view={view} />
           <Prizes view={view} onOpen={setOpen} />
           {!view.solo && <People view={view} />}
           {!view.solo && <Talk view={view} />}
@@ -292,23 +292,16 @@ function Ending({ view }: { view: CodeView }) {
   );
 }
 
-/** Everything the code holder chose to give away: the shape they drew, and the figure from their Body letters. */
-function Clues({ view }: { view: CodeView }) {
-  if (view.phase === 'lobby' || (!view.drawnClue && !view.figure)) return null;
+/** The silhouette the code holder chose to give away. */
+function Clue({ view }: { view: CodeView }) {
+  const src = view.phase === 'lobby' ? null : (view.drawnClue ?? view.figure);
+  if (!src) return null;
   return (
-    <Panel title={view.drawnClue && view.figure ? 'Clues' : 'Clue'}>
-      {view.drawnClue && (
-        <figure className="cc-teaser cc-clue">
-          <img src={view.drawnClue} alt="A black silhouette drawn by the code holder" draggable={false} />
-          <figcaption>Drawn by hand from the prize photo.</figcaption>
-        </figure>
-      )}
-      {view.figure && (
-        <figure className="cc-teaser cc-clue">
-          <img src={view.figure} alt="A black silhouette of a standing figure" draggable={false} />
-          <figcaption>Drawn from the Body letters of the code. A taller code makes a taller figure.</figcaption>
-        </figure>
-      )}
+    <Panel title="Clue">
+      <figure className="cc-teaser cc-clue">
+        <img src={src} alt={view.drawnClue ? 'A black silhouette drawn by the code holder' : 'A black silhouette of a standing figure'} draggable={false} />
+        <figcaption>{view.drawnClue ? 'Drawn by hand from the prize photo.' : 'Made from the Body letters of the code. A taller code makes a taller figure.'}</figcaption>
+      </figure>
     </Panel>
   );
 }

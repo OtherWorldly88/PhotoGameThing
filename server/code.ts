@@ -71,7 +71,7 @@ export class CodeRoom {
   /** null only in solo play, where the computer holds the code */
   keeperId: string | null = null;
   phase: CodeView['phase'] = 'lobby';
-  settings: CodeSettings = { charts: ['body'], fourth: true, clues: 'warm', rounds: null, timer: 90, tease: true, cover: 'blur', figure: false };
+  settings: CodeSettings = { charts: ['body'], fourth: true, clues: 'warm', rounds: null, timer: 90, tease: true, cover: 'blur', clue: 'none' };
   rounds = 0;
   round = 1;
   secret = '';
@@ -146,7 +146,7 @@ export class CodeRoom {
   }
 
   startSolo() {
-    this.settings = { charts: ['body'], fourth: true, clues: 'warm', rounds: null, timer: 0, tease: true, cover: 'blur', figure: false };
+    this.settings = { charts: ['body'], fourth: true, clues: 'warm', rounds: null, timer: 0, tease: true, cover: 'blur', clue: 'none' };
     this.dropPhoto();
     this.photo = { id: key('p'), src: { kind: 'fake', tier: randomInt(1, 7), variant: randomInt(0, 6) }, ownerId: '', from: 'the computer' };
     this.begin(this.slots.map(() => LETTERS[randomInt(LETTERS.length)]).join(''));
@@ -159,7 +159,7 @@ export class CodeRoom {
     this.won = null;
     this.codeShown = false;
     this.photoShown = false;
-    this.figureId = this.settings.figure && this.settings.charts.includes('body') ? key('p') : '';
+    this.figureId = this.settings.clue === 'figure' && this.settings.charts.includes('body') ? key('p') : '';
     this.figureImage = null;
     this.phase = 'play';
     this.openRound();
@@ -314,7 +314,7 @@ export class CodeRoom {
         if (TIMERS.includes(s.timer!)) next.timer = s.timer!;
         if (typeof s.tease === 'boolean') next.tease = s.tease;
         if (s.cover === 'blur' || s.cover === 'silhouette') next.cover = s.cover;
-        if (typeof s.figure === 'boolean') next.figure = s.figure;
+        if (s.clue === 'none' || s.clue === 'figure' || s.clue === 'drawn') next.clue = s.clue;
         this.settings = next;
         return null;
       }
@@ -471,7 +471,7 @@ export class CodeRoom {
       chat: this.chat,
       hasPhoto: !!this.photo,
       teaser: this.photo && (keeper || this.phase !== 'lobby') ? img('t', this.photo.id, `?l=${this.teaseLevel()}${this.settings.cover}`) : null,
-      drawnClue: this.drawnClue && (keeper || this.phase !== 'lobby') ? img('c', this.drawnClue.id) : null,
+      drawnClue: this.drawnClue && (this.phase === 'lobby' ? keeper : this.settings.clue === 'drawn') ? img('c', this.drawnClue.id) : null,
       figure: this.figureId && this.phase !== 'lobby' ? img('f', this.figureId) : null,
       drawOn: keeper && this.phase === 'lobby' && this.photo?.small ? img('o', this.photo.id) : null,
       myPhoto: keeper ? (this.photo ? img('m', this.photo.id) : null) : undefined,
@@ -522,7 +522,7 @@ export class CodeRoom {
     }
     if (kind === 'c') {
       const clue = this.drawnClue;
-      if (!clue || clue.id !== id || (this.phase === 'lobby' && clue.ownerId !== me.id)) return null;
+      if (!clue || clue.id !== id || (this.phase === 'lobby' ? clue.ownerId !== me.id : this.settings.clue !== 'drawn')) return null;
       return { body: Promise.resolve(clue.image), seen: false };
     }
     if (this.photo?.id === id) {
@@ -687,6 +687,7 @@ export function crackTheCode(io: Server, { allow, clientIp }: Deps) {
           const image = await drawnSilhouette(bytes);
           if (!image) return reply(415, 'Paint over some of the photo first.');
           if (!photo || room.photo !== photo || !ready()) return reply(409, 'Too late, the game moved on.');
+          room.settings = { ...room.settings, clue: 'drawn' };
           room.drawnClue = { id: key('p'), image, ownerId: me.id };
           return reply(200);
         }

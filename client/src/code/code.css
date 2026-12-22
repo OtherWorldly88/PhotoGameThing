@@ -162,4 +162,7 @@
 .cc-cell.out .cc-pic { opacity: .35; }
 @media (max-width: 520px) { .cc-pic { height: 62px; } .cc-corner { left: 4px; top: 2px; font-size: 14px; } }
 
-.cc-mine > .cc-clue-step { flex: 1 1 100%; border-top: 2px solid var(--parch-2); padding-top: 12px; }
+.cc-choice.three { grid-template-columns: repeat(3, 1fr); }
+.cc-drawn { width: 200px; border: 2px solid var(--ink); border-radius: 10px; }
+.cc-figure-row > p { flex: 1 1 200px; }
+@media (max-width: 520px) { .cc-choice.three { grid-template-columns: 1fr; } }
