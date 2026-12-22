@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { CHARTS, LETTERS, colOf, describe, gridOf, rowOf, type Mark, type Slot } from '../../../shared/code.ts';
+import { CHARTS, LETTERS, colOf, describe, gridOf, rowOf, type Mark, type Slot, type Voter } from '../../../shared/code.ts';
+import { Face } from './Face.tsx';
 import { SquarePicture } from './Figure.tsx';
 import { play, revealAt } from './sound.ts';
 
@@ -75,7 +76,7 @@ export function Picker({
   onChange: (d: Draft) => void;
   onEnter?: () => void;
   possible?: string[][];
-  votes?: (slot: number, letter: string) => string[];
+  votes?: (slot: number, letter: string) => Voter[];
 }) {
   const [at, setAt] = useState(() => Math.max(0, draft.findIndex((l) => !l)));
   const active = Math.min(at, slots.length - 1);
@@ -158,14 +159,15 @@ export function Picker({
             ...[...LETTERS].slice(y * 5, y * 5 + 5).map((l) => {
               const out = possible && !possible[active].includes(l);
               const who = votes?.(active, l) ?? [];
+              const names = who.map((v) => v.name).join(', ');
               return (
                 <button
                   key={l}
                   type="button"
                   className={`cc-cell ${slot.chart === 'body' ? 'pic' : ''} ${draft[active] === l ? 'on' : ''} ${out ? 'out' : ''}`}
                   onClick={() => put(l)}
-                  title={who.length ? `Votes: ${who.join(', ')}` : undefined}
-                  aria-label={`${l}: ${grid.rows[rowOf(l)][0]}, ${grid.cols[colOf(l)][0]}${out ? ', ruled out' : ''}${who.length ? `, votes: ${who.join(', ')}` : ''}`}
+                  title={who.length ? `Votes: ${names}` : undefined}
+                  aria-label={`${l}: ${grid.rows[rowOf(l)][0]}, ${grid.cols[colOf(l)][0]}${out ? ', ruled out' : ''}${who.length ? `, votes: ${names}` : ''}`}
                 >
                   {slot.chart === 'body' ? (
                     <>
@@ -175,7 +177,14 @@ export function Picker({
                   ) : (
                     l
                   )}
-                  {who.length > 0 && <small>{who.length > 1 ? `${who.length} votes` : who[0]}</small>}
+                  {who.length > 0 && (
+                    <span className="cc-voters">
+                      {who.slice(0, who.length > 3 ? 2 : 3).map((v, i) => (
+                        <Face key={i} avatar={v.avatar} size={26} />
+                      ))}
+                      {who.length > 3 && <b>+{who.length - 2}</b>}
+                    </span>
+                  )}
                 </button>
               );
             }),

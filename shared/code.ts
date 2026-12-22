@@ -226,8 +226,11 @@ export interface CodePrize {
   /** Only the photo's owner gets this. */
   winners?: PrizeWinner[];
 }
-export interface PrizeWinner {
+export interface Voter {
   name: string;
+  avatar: Avatar;
+}
+export interface PrizeWinner extends Voter {
   state: 'viewing' | 'claimed' | 'waiting';
 }
 export interface CodeView {
@@ -247,11 +250,11 @@ export interface CodeView {
   closing: boolean;
   endsIn: number | null;
   /** Who is voting for what, for each place in the code. */
-  tally: Record<string, string[]>[];
+  tally: Record<string, Voter[]>[];
   /** The letters winning right now; null where nobody has voted. */
   leading: (string | null)[];
   myVote: (string | null)[] | null;
-  chat: { id: number; name: string; text: string; by: string | null }[];
+  chat: { id: number; name: string; avatar: Avatar | null; text: string; by: string | null }[];
   hasPhoto: boolean;
   /** The hidden prize while the code is still locked. The code holder also sees it while setting up. */
   teaser: string | null;

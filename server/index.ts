@@ -111,10 +111,10 @@ const http = createServer(async (req, res) => {
     const s = await stat(file).catch(() => null);
     if (!s || s.isDirectory()) file = join(DIST, 'index.html');
     let body: Buffer = await readFile(file);
-    // pages are checked for updates on every visit; built files have a new name whenever they change, so they can be kept
-    const keep = /[/\\]assets[/\\]/.test(file) ? 'public, max-age=31536000, immutable' : 'no-cache';
+    // pages are checked for updates on every visit; built files have a new name whenever they change, so they can be kept; art is kept for a day
+    const keep = /[/\\]assets[/\\]/.test(file) ? 'public, max-age=31536000, immutable' : /[/\\]art[/\\]/.test(file) ? 'public, max-age=86400' : 'no-cache';
     const head: Record<string, string> = { 'Content-Type': MIME[extname(file)] ?? 'application/octet-stream', 'Cache-Control': keep };
-    if (keep !== 'no-cache' && /\.(js|css|wasm)$/.test(file) && /\bgzip\b/.test(String(req.headers['accept-encoding'] ?? ''))) {
+    if (keep.includes('immutable') && /\.(js|css|wasm)$/.test(file) && /\bgzip\b/.test(String(req.headers['accept-encoding'] ?? ''))) {
       let small = zipped.get(file);
       if (!small) zipped.set(file, (small = zip(body)));
       body = await small;

@@ -21,6 +21,7 @@ import {
   type CodeSettings,
   type CodeView,
   type PrizeWinner,
+  type Voter,
 } from '../shared/code.ts';
 import { acceptUpload, dropUpload, teaserImage, uploadThumb, viewImage, type PhotoSource } from './photos.ts';
 import { codeSilhouette, drawnSilhouette, readShape, shapeSilhouette, silhouetteSource, type Shape } from './silhouette.ts';
@@ -69,7 +70,7 @@ interface Photo {
 interface Prize extends Photo {
   winners: Set<string>;
   /** winners who have claimed it, by member id. Until then their copy stays blurred. */
-  claimed: Map<string, string>;
+  claimed: Map<string, Voter>;
   /** member ids with the full photo on screen right now */
   viewing: Set<string>;
 }
@@ -130,7 +131,7 @@ export class CodeRoom {
     return suggestRounds(this.settings.clues);
   }
   say(text: string, by: Member | null = null) {
-    this.chat.push({ id: ++this.chatId, name: by?.name ?? '', text, by: by?.id ?? null });
+    this.chat.push({ id: ++this.chatId, name: by?.name ?? '', avatar: by?.avatar ?? null, text, by: by?.id ?? null });
     if (this.chat.length > 150) this.chat.shift();
   }
 
@@ -203,13 +204,13 @@ export class CodeRoom {
   /** Votes for each place: letter -> the people behind it, and when its first vote came in. */
   private tally() {
     return this.slots.map((_, i) => {
-      const votes = new Map<string, { names: string[]; first: number }>();
+      const votes = new Map<string, { who: Voter[]; first: number }>();
       for (const [id, b] of this.ballots) {
         const l = b.letters[i];
         const who = this.member(id);
         if (!l || !who) continue;
-        const v = votes.get(l) ?? { names: [], first: Infinity };
-        v.names.push(who.name);
+        const v = votes.get(l) ?? { who: [], first: Infinity };
+        v.who.push({ name: who.name, avatar: who.avatar });
         v.first = Math.min(v.first, b.at[i]);
         votes.set(l, v);
       }
@@ -218,7 +219,7 @@ export class CodeRoom {
   }
   /** The letter with the most votes in each place. A tie goes to the letter that got its first vote earliest. */
   private leading() {
-    return this.tally().map((votes) => [...votes].sort(([, a], [, b]) => b.names.length - a.names.length || a.first - b.first)[0]?.[0] ?? null);
+    return this.tally().map((votes) => [...votes].sort(([, a], [, b]) => b.who.length - a.who.length || a.first - b.first)[0]?.[0] ?? null);
   }
 
   /** A vote is in once every place has a letter, or its player says they're done. */
@@ -253,7 +254,7 @@ export class CodeRoom {
         return open[randomInt(open.length)];
       })
       .join('');
-    const votes = [...letters].map((l, i) => tally[i].get(l)?.names.length ?? 0);
+    const votes = [...letters].map((l, i) => tally[i].get(l)?.who.length ?? 0);
     this.guesses.push({ round: this.round, letters, marks: markGuess(letters, this.secret, this.settings.clues), votes });
     if (letters === this.secret) {
       this.finish(true);
@@ -426,7 +427,7 @@ export class CodeRoom {
       case 'claimPrize': {
         const p = this.prizes.find((x) => x.id === m.id);
         if (!p || !p.winners.has(me.id)) return 'That photo is gone.';
-        p.claimed.set(me.id, me.name);
+        p.claimed.set(me.id, { name: me.name, avatar: me.avatar });
         return null;
       }
       case 'viewing':
@@ -509,7 +510,7 @@ export class CodeRoom {
       guesses: this.guesses,
       closing: this.phase === 'play' && !!this.closing,
       endsIn: this.endsAt === null ? null : Math.max(0, this.endsAt - Date.now()),
-      tally: playing ? this.tally().map((v) => Object.fromEntries([...v].map(([l, x]) => [l, x.names]))) : [],
+      tally: playing ? this.tally().map((v) => Object.fromEntries([...v].map(([l, x]) => [l, x.who]))) : [],
       leading: playing ? this.leading() : [],
       myVote: this.ballots.get(me.id)?.letters ?? null,
       chat: this.chat,
@@ -542,8 +543,8 @@ export class CodeRoom {
   private whoSaw(p: Prize): PrizeWinner[] {
     const here = this.members
       .filter((m) => p.winners.has(m.id))
-      .map((m) => ({ name: m.name, state: m.connected && p.viewing.has(m.id) ? ('viewing' as const) : p.claimed.has(m.id) ? ('claimed' as const) : ('waiting' as const) }));
-    const left = [...p.claimed].filter(([id]) => !this.member(id)).map(([, name]) => ({ name, state: 'claimed' as const }));
+      .map((m) => ({ name: m.name, avatar: m.avatar, state: m.connected && p.viewing.has(m.id) ? ('viewing' as const) : p.claimed.has(m.id) ? ('claimed' as const) : ('waiting' as const) }));
+    const left = [...p.claimed].filter(([id]) => !this.member(id)).map(([, who]) => ({ ...who, state: 'claimed' as const }));
     return [...here, ...left];
   }
 
