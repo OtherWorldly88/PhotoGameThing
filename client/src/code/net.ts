@@ -4,6 +4,7 @@ import type { CodeMsg, CodeView } from '../../../shared/code.ts';
 
 // Each browser tab is its own seat, so one person can test with several tabs.
 const KEY = 'crack-seat';
+const TRIED = 'crack-reloaded-for';
 
 let socket: Socket | null = null;
 let view: CodeView | null = null;
@@ -24,6 +25,13 @@ function connect() {
   socket.on('connect', () => {
     const seat = JSON.parse(sessionStorage.getItem(KEY) ?? 'null');
     if (seat) socket!.emit('msg', { t: 'resume', ...seat } satisfies CodeMsg);
+  });
+  // a tab left open through an update would keep running the old game, so it loads the new one, once per version
+  socket.on('version', (now: string) => {
+    const mine = document.querySelector('script[type=module][src^="/assets/"]')?.getAttribute('src');
+    if (!mine || mine === now || sessionStorage.getItem(TRIED) === now) return;
+    sessionStorage.setItem(TRIED, now);
+    location.reload();
   });
   socket.on('joined', (seat: { code: string; token: string }) => {
     sessionStorage.setItem(KEY, JSON.stringify(seat));
