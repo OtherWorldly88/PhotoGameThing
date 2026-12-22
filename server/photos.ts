@@ -189,6 +189,14 @@ export function viewImage(src: PhotoSource, opts: { pieces?: { of: number; shown
   });
 }
 
+/** The whole photo, blurred enough that it stays a tease. For prizes whose owner only gives a blurred version. */
+export function blurredImage(src: PhotoSource, watermark: string | null) {
+  return remember(`blurred|${srcKey(src)}|${watermark ?? ''}`, async () => {
+    const base = sharp(await baseImage(src)).blur(16);
+    return (watermark ? base.composite([{ input: watermarkSvg(watermark, W, H) }]) : base).webp({ quality: 70 }).toBuffer();
+  });
+}
+
 /** Teaser sizes are all the same square, whatever the door holds, so the picture gives nothing away but colour. */
 const TEASE = 420;
 /**

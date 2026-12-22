@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { slotsOf, stillPossible, type Clues, type CodePrize, type CodeView, type Mark } from '../../../shared/code.ts';
+import { EMOJIS, lettersOf, slotsOf, stillPossible, type Clues, type CodeChat, type CodePrize, type CodeView, type Mark } from '../../../shared/code.ts';
 import { Modal, Panel } from '../ui.tsx';
 import { Face } from './Face.tsx';
 import { HowTo, useHowTo } from './HowTo.tsx';
@@ -74,10 +74,19 @@ export function Room({ view }: { view: CodeView }) {
       {howTo.open && <HowTo key={howTo.role} view={view} role={howTo.role} onClose={howTo.close} />}
       {prize?.full && (
         <Modal onClose={() => setOpen(null)} className="cc-photo">
-          <img className="cc-full" src={prize.full} alt={`Photo from ${prize.from}`} draggable={false} onContextMenu={(e) => e.preventDefault()} />
-          <p className="small muted">
-            {prize.mine ? 'Your photo, as the winners see it, without their name across it.' : `From ${prize.from}. Your name is on this copy, and ${prize.from} can see while you have it open.`}
-          </p>
+          <div className="cc-photo-cols">
+            <div>
+              <img className="cc-full" src={prize.full} alt={`Photo from ${prize.from}`} draggable={false} onContextMenu={(e) => e.preventDefault()} />
+              <p className="small muted">
+                {prize.mine
+                  ? prize.blurred
+                    ? 'Your photo. You see it clearly, and the winners only get a blurred version.'
+                    : 'Your photo, as the winners see it, without their name across it.'
+                  : `From ${prize.from}${prize.blurred ? ', who chose to give a blurred version' : ''}. Your name is on this copy, and ${prize.from} can see while you have it open.`}
+              </p>
+            </div>
+            <PhotoChat prize={prize} />
+          </div>
         </Modal>
       )}
     </div>
@@ -103,7 +112,8 @@ function Waiting({ view }: { view: CodeView }) {
 function Play({ view, onOpen }: { view: CodeView; onOpen: (id: string) => void }) {
   const slots = useMemo(() => slotsOf(view.settings), [view.settings]);
   const keeper = view.members.find((m) => m.keeper);
-  const guessers = view.members.filter((m) => !m.keeper && m.connected);
+  const mystery = view.settings.mystery;
+  const guessers = view.members.filter((m) => (mystery || !m.keeper) && m.connected);
   const done = guessers.filter((m) => m.voted).length;
   const voted = view.tally.some((t) => Object.keys(t).length > 0);
   const over = view.phase === 'over';
@@ -127,7 +137,7 @@ function Play({ view, onOpen }: { view: CodeView; onOpen: (id: string) => void }
                   ? 'Everyone has voted. Last chance to change yours.'
                   : done
                   ? `${done} of ${guessers.length} have voted.`
-                  : view.isKeeper
+                  : view.isKeeper && !mystery
                     ? 'The room is voting.'
                     : 'Vote for each letter. Most votes goes in.'}
           </span>
@@ -135,10 +145,14 @@ function Play({ view, onOpen }: { view: CodeView; onOpen: (id: string) => void }
       )}
       {!over && view.isKeeper && (
         <Panel className="cc-keeper">
-          <div className="cc-mycode">
-            <span>Your code</span>
-            <CodeRow slots={slots} letters={view.secret ?? ''} />
-          </div>
+          {mystery ? (
+            <b>You're the host. The computer picked the word, so you guess too.</b>
+          ) : (
+            <div className="cc-mycode">
+              <span>Your code</span>
+              <CodeRow slots={slots} letters={view.secret ?? ''} />
+            </div>
+          )}
           <div className="row wrap">
             <button className="btn primary" disabled={!voted} onClick={() => send({ t: 'reveal' })}>
               End the round now
@@ -159,16 +173,16 @@ function Play({ view, onOpen }: { view: CodeView; onOpen: (id: string) => void }
         </Panel>
       )}
       {/* each round starts a fresh guess */}
-      {!over && !view.isKeeper && <Guess key={view.round} view={view} />}
+      {!over && (mystery || !view.isKeeper) && <Guess key={view.round} view={view} />}
       {view.guesses.length > 0 && (
         <Panel className="cc-board" title={view.solo ? 'Your guesses' : "The room's guesses"}>
-          <Legend clues={view.settings.clues} />
+          <Legend clues={view.settings.mystery ? 'exact' : view.settings.clues} word={view.settings.mystery} />
           {[...view.guesses].reverse().map((g) => (
             <div key={g.round} className="cc-guess">
               <span className="cc-by">
                 Round {g.round}: {score(g.marks)}
               </span>
-              <CodeRow slots={slots} letters={g.letters} marks={g.marks} steps={g.steps} votes={view.solo ? undefined : g.votes} />
+              <CodeRow slots={slots} letters={g.letters} marks={g.marks} steps={g.steps} lines={g.lines} votes={view.solo ? undefined : g.votes} />
             </div>
           ))}
         </Panel>
@@ -179,7 +193,7 @@ function Play({ view, onOpen }: { view: CodeView; onOpen: (id: string) => void }
 
 /** "2 right, 1 close, 1 wrong" */
 function score(marks: Mark[]) {
-  const words = { hit: 'right', near: 'close', miss: 'wrong' };
+  const words = { hit: 'right', near: 'in the wrong place', miss: 'wrong' };
   return (['hit', 'near', 'miss'] as const)
     .map((m) => [marks.filter((x) => x === m).length, words[m]] as const)
     .filter(([n]) => n)
@@ -201,25 +215,22 @@ function Clock() {
   );
 }
 
-function Legend({ clues }: { clues: Clues }) {
-  const warm = clues === 'warm';
-  if (clues === 'steps')
-    return (
-      <p className="cc-legend small">
-        <span className="cc-key hit">✓</span> right letter
-        <span className="cc-key near">2</span>
-        <span className="cc-key miss">5</span> squares away from the right one, counting across plus down
-      </p>
-    );
+function Legend({ clues, word }: { clues: Clues; word: boolean }) {
   return (
     <p className="cc-legend small">
       <span className="cc-key hit">✓</span> right letter
-      {warm && (
+      <span className="cc-key near">⇄</span> in the {word ? 'word' : 'code'}, but in another place
+      <span className="cc-key miss" /> not in the {word ? 'word' : 'code'}
+      {clues === 'steps' && (
         <>
-          <span className="cc-key near">~</span> right row or column of that chart
+          <span className="cc-key miss">3</span> the number is how many squares away the right one is, across plus down
         </>
       )}
-      <span className="cc-key miss" /> {warm ? 'neither' : 'wrong letter'}
+      {clues === 'warm' && (
+        <>
+          <span className="cc-key miss">┼</span> the right square is in the same row or column
+        </>
+      )}
     </p>
   );
 }
@@ -227,7 +238,14 @@ function Legend({ clues }: { clues: Clues }) {
 function Guess({ view }: { view: CodeView }) {
   const slots = useMemo(() => slotsOf(view.settings), [view.settings]);
   const { guesses, settings } = view;
-  const possible = useMemo(() => slots.map((_, i) => stillPossible(i, guesses, settings.clues)), [slots, guesses, settings.clues]);
+  const possible = useMemo(() => slots.map((_, i) => stillPossible(i, guesses, lettersOf(settings))), [slots, guesses, settings]);
+  // word game: what each letter has turned out to be, for the keyboard
+  const known = useMemo(() => {
+    const best: Record<string, Mark> = {};
+    const rank = { miss: 0, near: 1, hit: 2 };
+    for (const g of guesses) [...g.letters].forEach((l, i) => (best[l] = rank[g.marks[i]] > rank[best[l] ?? 'miss'] ? g.marks[i] : (best[l] ?? 'miss')));
+    return best;
+  }, [guesses]);
   // letters the clues have already settled are filled in
   const [draft, setDraft] = useState<Draft>(() => view.myVote ?? possible.map((p) => (p.length === 1 ? p[0] : null)));
   const done = !!view.members.find((m) => m.id === view.you)?.done;
@@ -255,7 +273,7 @@ function Guess({ view }: { view: CodeView }) {
         </div>
       )}
       {!view.solo && <b>Your vote</b>}
-      <Picker slots={slots} draft={draft} onChange={change} onEnter={finish} possible={possible} votes={view.solo ? undefined : votes} />
+      <Picker slots={slots} draft={draft} onChange={change} onEnter={finish} possible={possible} votes={view.solo ? undefined : votes} known={settings.mystery ? known : undefined} />
       <div className="row wrap">
         <button className="btn primary" disabled={done || (view.solo ? !full : !any)} onClick={finish}>
           {view.solo ? 'Guess' : done ? 'Done. Waiting for the others' : "I'm done voting"}
@@ -279,6 +297,9 @@ function Ending({ view, onOpen }: { view: CodeView; onOpen: (id: string) => void
   const slots = slotsOf(view.settings);
   const keeper = view.members.find((m) => m.keeper);
   const next = view.members.filter((m) => !m.keeper && m.connected);
+  const keen = next.filter((m) => m.wantsHost);
+  const me = view.members.find((m) => m.id === view.you);
+  const mystery = view.settings.mystery;
   const holder = view.solo ? 'The computer' : (keeper?.name ?? 'The code holder');
   const prize = justWon(view);
   // on a phone the voting buttons sit far below, so bring the result and the prize into view
@@ -287,7 +308,7 @@ function Ending({ view, onOpen }: { view: CodeView; onOpen: (id: string) => void
   }, []);
   return (
     <Panel className={`cc-ending ${view.won ? 'won' : ''}`}>
-      <h2>{view.won ? view.solo ? 'You cracked it!' : 'The room cracked it!' : view.isKeeper ? 'Your code held!' : 'The code held'}</h2>
+      <h2>{view.won ? view.solo ? 'You cracked it!' : mystery ? 'The room got the word!' : 'The room cracked it!' : mystery ? 'The word stayed secret' : view.isKeeper ? 'Your code held!' : 'The code held'}</h2>
       {view.secret && (
         <div className="cc-answer">
           <CodeRow slots={slots} letters={view.secret} marks={view.won ? slots.map(() => 'hit' as const) : null} />
@@ -310,7 +331,7 @@ function Ending({ view, onOpen }: { view: CodeView; onOpen: (id: string) => void
               )}
               {!view.codeShown && (
                 <button className="btn" onClick={() => send({ t: 'showCode' })}>
-                  Show them the code
+                  {mystery ? 'Show the word' : 'Show them the code'}
                 </button>
               )}
               {view.hasPhoto && (
@@ -322,8 +343,18 @@ function Ending({ view, onOpen }: { view: CodeView; onOpen: (id: string) => void
           )}
           <div className="row wrap">
             <button className="btn primary" onClick={() => send({ t: 'again' })}>
-              Set another code
+              {mystery ? 'Host another game' : 'Set another code'}
             </button>
+            {keen.map((m) => (
+              <button key={m.id} className="btn" onClick={() => send({ t: 'handover', id: m.id })}>
+                Let {m.name} host
+              </button>
+            ))}
+            {keen.length > 1 && (
+              <button className="btn" onClick={() => send({ t: 'handoverRandom' })}>
+                Pick one of them at random
+              </button>
+            )}
             {next.length > 0 && (
               <select
                 value=""
@@ -341,7 +372,16 @@ function Ending({ view, onOpen }: { view: CodeView; onOpen: (id: string) => void
               </select>
             )}
           </div>
+          {keen.length > 0 && <p className="small">{keen.map((m) => m.name).join(', ')} asked to host next.</p>}
         </>
+      )}
+      {!view.solo && !view.isKeeper && keeper?.connected && (
+        <div className="row wrap">
+          <button className={`btn ${me?.wantsHost ? 'on' : 'primary'}`} aria-pressed={!!me?.wantsHost} onClick={() => send({ t: 'volunteer', on: !me?.wantsHost })}>
+            {me?.wantsHost ? 'You asked to host next. Tap to undo' : 'I want to host next'}
+          </button>
+          <span className="small muted">{keeper.name} picks who goes next.</span>
+        </div>
       )}
       {view.solo && (
         <button className="btn primary" onClick={() => send({ t: 'again' })}>
@@ -364,6 +404,7 @@ function Clue({ view }: { view: CodeView }) {
   return (
     <Panel title="Clue">
       <figure className="cc-teaser cc-clue">
+        <span className="cc-tag">Clue</span>
         <img src={src} alt={view.drawnClue ? 'A black silhouette drawn by the code holder' : 'A black silhouette of a standing figure'} draggable={false} />
         <figcaption>{view.drawnClue ? 'Drawn from the prize photo.' : 'Made from the Body letters of the code. A taller code makes a taller figure.'}</figcaption>
       </figure>
@@ -386,7 +427,7 @@ function PrizeCard({ prize: p, onOpen }: { prize: CodePrize; onOpen: (id: string
     <div>
       <button className="cc-thumb" onClick={open}>
         <img src={p.thumb} alt={p.mine ? 'Open your photo' : `The photo from ${p.from}, blurred`} draggable={false} onContextMenu={(e) => e.preventDefault()} />
-        {!p.mine && <span className="cc-claim-label">{p.full ? 'Look again' : 'Click to claim your prize'}</span>}
+        {!p.mine && <span className="cc-claim-label">{p.full ? 'Look again' : p.blurred ? 'Click to claim your prize (a blurred version)' : 'Click to claim your prize'}</span>}
       </button>
       {p.mine ? (
         <div className="small cc-seen">
@@ -418,7 +459,8 @@ function Prizes({ view, onOpen }: { view: CodeView; onOpen: (id: string) => void
   return (
     <Panel title={teaser ? 'The prize' : 'Photos'} className="cc-prizes">
       {teaser && (
-        <figure className="cc-teaser">
+        <figure className={`cc-teaser cc-hidden ${view.teaserKind ?? ''}`}>
+          <span className="cc-tag">Prize</span>
           <img src={teaser} alt="The prize photo, hidden" draggable={false} onContextMenu={(e) => e.preventDefault()} />
           <figcaption>{view.settings.tease && view.settings.cover === 'blur' ? 'Crack the code to win it. It shows a little more as you find letters.' : 'Crack the code to win it.'}</figcaption>
         </figure>
@@ -434,8 +476,8 @@ function Prizes({ view, onOpen }: { view: CodeView; onOpen: (id: string) => void
 }
 
 function People({ view }: { view: CodeView }) {
-  const me = view.members.find((m) => m.id === view.you);
-  const canRemove = view.isKeeper || me?.owner;
+  // only the current host can remove people
+  const canRemove = view.isKeeper;
   const [asking, setAsking] = useState<string | null>(null);
   return (
     <Panel title={`Here (${view.members.filter((m) => m.connected).length})`}>
@@ -446,9 +488,9 @@ function People({ view }: { view: CodeView }) {
             <span className="grow">
               {m.name}
               {m.id === view.you ? ' (you)' : ''}
-              <small>{!m.connected ? 'away' : m.keeper ? 'holds the code' : view.phase === 'play' ? (m.voted ? 'has voted' : 'choosing') : ''}</small>
+              <small>{!m.connected ? 'away' : m.keeper ? (view.settings.mystery ? 'host' : 'holds the code') : m.wantsHost ? 'wants to host next' : view.phase === 'play' ? (m.voted ? 'has voted' : 'choosing') : ''}</small>
             </span>
-            {canRemove && m.id !== view.you && !m.owner && (
+            {canRemove && m.id !== view.you && (
               <button
                 className={`btn tiny ${asking === m.id ? 'danger' : 'ghost'}`}
                 onClick={() => {
@@ -467,36 +509,74 @@ function People({ view }: { view: CodeView }) {
   );
 }
 
-function Talk({ view }: { view: CodeView }) {
+/** Chat lines and the box to add one, with an emoji picker. A line that is only one emoji is shown large, like a sticker. */
+function Lines({ lines, onSay, max, placeholder, empty }: { lines: CodeChat[]; onSay: (text: string) => void; max: number; placeholder: string; empty?: string }) {
   const [text, setText] = useState('');
+  const [picking, setPicking] = useState(false);
   const list = useRef<HTMLDivElement>(null);
-  const last = view.chat[view.chat.length - 1]?.id;
+  const last = lines[lines.length - 1]?.id;
   useEffect(() => {
     list.current?.scrollTo({ top: list.current.scrollHeight });
   }, [last]);
+  const say = (words: string) => {
+    if (!words.trim()) return;
+    onSay(words);
+    play('send');
+  };
   return (
-    <Panel title="Chat" className="cc-talk">
+    <>
       <div className="cc-lines" ref={list} role="log">
-        {view.chat.map((c) => (
+        {!lines.length && empty && <p className="sys">{empty}</p>}
+        {lines.map((c) => (
           <p key={c.id} className={c.by ? '' : 'sys'}>
             {c.avatar && <Face avatar={c.avatar} size={28} />}
             <span>
               {c.by && <b>{c.name}: </b>}
-              {c.text}
+              {EMOJIS.includes(c.text) ? <span className="cc-sticker">{c.text}</span> : c.text}
             </span>
           </p>
         ))}
       </div>
+      {picking && (
+        <div className="cc-stickers" role="group" aria-label="Emojis">
+          {EMOJIS.map((s) => (
+            <button key={s} type="button" onClick={() => setText((t) => (t + s).slice(0, max))} aria-label={`Add ${s}`}>
+              {s}
+            </button>
+          ))}
+        </div>
+      )}
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          if (text.trim()) send({ t: 'chat', text });
+          say(text);
           setText('');
         }}
       >
-        <input value={text} onChange={(e) => setText(e.target.value)} maxLength={300} placeholder="Say something" aria-label="Chat message" />
+        <button type="button" className="btn small ghost cc-emoji" aria-pressed={picking} aria-label="Emojis" onClick={() => setPicking(!picking)}>
+          😊
+        </button>
+        <input value={text} onChange={(e) => setText(e.target.value)} maxLength={max} placeholder={placeholder} aria-label={placeholder} />
         <button className="btn small">Send</button>
       </form>
+    </>
+  );
+}
+
+function Talk({ view }: { view: CodeView }) {
+  return (
+    <Panel title="Chat" className="cc-talk">
+      <Lines lines={view.chat} onSay={(text) => send({ t: 'chat', text })} max={300} placeholder="Say something" />
     </Panel>
+  );
+}
+
+/** A photo's own chat, next to it while it is open. Its owner and the winners who claimed it can read and write. */
+function PhotoChat({ prize }: { prize: CodePrize }) {
+  return (
+    <section className="cc-talk cc-photo-chat" aria-label="Chat about this photo">
+      <h3>Chat about this photo</h3>
+      <Lines lines={prize.comments ?? []} onSay={(text) => send({ t: 'comment', id: prize.id, text })} max={200} placeholder="Comment on the photo" empty="Say what you think. An emoji sent on its own shows as a big sticker." />
+    </section>
   );
 }

@@ -25,7 +25,8 @@ function markSeen(role: Role) {
 
 /** Opens by itself the first time someone plays each role, and from the button in the top bar after that. */
 export function useHowTo(view: CodeView) {
-  const role: Role = view.isKeeper ? 'host' : 'player';
+  // in the word game the host plays along once it starts
+  const role: Role = view.isKeeper && !(view.settings.mystery && view.phase !== 'lobby') ? 'host' : 'player';
   const [open, setOpen] = useState(false);
   useEffect(() => {
     if (!hasSeen(role)) setOpen(true);
@@ -59,29 +60,34 @@ interface Step {
 function playerSteps(view: CodeView): Step[] {
   const { settings: s, solo } = view;
   const host = view.members.find((m) => m.keeper)?.name ?? 'the host';
-  const warm = s.clues === 'warm';
-  const steps = s.clues === 'steps';
+  const steps = s.clues === 'steps' && !s.mystery;
+  const word = s.mystery;
   return [
     {
       title: 'Crack the secret code',
-      text: `${solo ? 'The computer' : 'The host'} picks a secret code. Each letter stands for one square on a chart. ${solo ? 'Work it out' : 'Work it out together'} before the rounds run out.`,
+      text: word
+        ? 'The computer picks a secret 5-letter word. Nobody knows it, not even the host. Work it out together before the rounds run out.'
+        : `${solo ? 'The computer' : 'The host'} picks a secret code. Each letter stands for one square on a chart. ${solo ? 'Work it out' : 'Work it out together'} before the rounds run out.`,
       picture: <CodeRow slots={EXAMPLE} letters={[null, null, null]} />,
     },
     solo
       ? { title: 'Make a guess', text: 'Tap a letter box, then tap the square you think it is. Fill every box and press Guess.', picture: <CodeRow slots={EXAMPLE} letters="HCM" /> }
       : {
           title: 'Vote on each letter',
-          text: 'Tap a letter box, then tap the square you think it is. Everyone votes, and the letter with the most votes goes into the room’s guess. In a tie, the letter voted for first wins.',
+          text: (word ? 'Tap a letter box, then tap or type a letter.' : 'Tap a letter box, then tap the square you think it is.') + ' Everyone votes, and the letter with the most votes goes into the room’s guess. In a tie, the letter voted for first wins.',
           picture: <CodeRow slots={EXAMPLE} letters="HCM" votes={[3, 2, 1]} />,
         },
     {
       title: 'Read the clues',
-      text: steps
-        ? 'After each guess, green ✓ means the letter is right. A number tells you how many squares that letter is from the right one on its chart, counting across plus down. A low number means you’re warm. Squares that can’t be right get crossed out for you.'
-        : warm
-        ? 'After each guess, green ✓ means the letter is right. Yellow ~ means the right square is in the same row or column of that chart. Grey means neither. Squares that can’t be right get crossed out for you.'
-        : 'After each guess, green ✓ means the letter is right and grey means it’s wrong. Squares that can’t be right get crossed out for you.',
-      picture: <CodeRow slots={EXAMPLE} letters="HCM" marks={warm || steps ? ['hit', 'near', 'miss'] : ['hit', 'miss', 'miss']} steps={steps ? [0, 1, 4] : undefined} />,
+      text:
+        `After each guess, green ✓ means the letter is right. Yellow ⇄ means that letter is in the ${word ? 'word' : 'code'}, but in another place. Grey means it isn’t there at all. ` +
+        (steps
+          ? 'A number tells you how many squares that letter is from the right one on its chart, counting across plus down. '
+          : s.clues === 'warm' && !word
+            ? 'A ┼ means the right square is in the same row or column of that chart. '
+            : '') +
+        `${word ? 'Letters' : 'Squares'} that can’t be right get crossed out for you.`,
+      picture: <CodeRow slots={EXAMPLE} letters="HCM" marks={['hit', 'miss', 'miss']} steps={steps ? [0, 1, 4] : undefined} lines={s.clues === 'warm' && !word ? [false, true, false] : undefined} />,
     },
     ...(solo
       ? []
