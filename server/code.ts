@@ -656,13 +656,13 @@ export class CodeRoom {
     const p = this.prizes.find((x) => x.id === id);
     if (kind !== 'p' || !p || (p.ownerId !== me.id && !p.winners.has(me.id))) return null;
     const moving = !small && hasMotion(p.src);
-    if (p.ownerId === me.id) return moving ? motionImage(p.src, null) : viewImage(p.src, { watermark: null, small });
+    if (p.ownerId === me.id) return moving ? motionImage(p.src) : viewImage(p.src, { watermark: null, small });
     // the small copy stays blurred for winners, so the photo is only ever clear while it is open and its owner can see that
     if (small) return teaserImage(p.src, 0.5, 0);
     if (!p.claimed.has(me.id)) return null;
     const watermark = `${me.name} · ${this.code}`;
     // a blurred prize stays a still picture
-    return p.blurred ? blurredImage(p.src, watermark) : moving ? motionImage(p.src, watermark) : viewImage(p.src, { watermark });
+    return p.blurred ? blurredImage(p.src, watermark) : moving ? motionImage(p.src) : viewImage(p.src, { watermark });
   }
 }
 

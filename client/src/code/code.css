@@ -235,3 +235,6 @@
 .cc-key-btn .cc-voters { right: -4px; bottom: -6px; }
 .cc-key-btn .cc-voters .cc-face { width: 18px !important; height: 18px !important; }
 .cc-talk form .cc-emoji { padding: 0 8px; min-height: 0; font-size: 18px; }
+.cc-full-wrap { position: relative; width: fit-content; max-width: 100%; margin: 0 auto; }
+.cc-full-wrap .cc-full { width: auto; max-width: 100%; }
+.cc-mark { position: absolute; inset: 0; pointer-events: none; border-radius: 10px; background-repeat: repeat; }
