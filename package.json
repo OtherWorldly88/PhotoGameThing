@@ -13,6 +13,7 @@
     "start": "node server/index.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "simulate": "tsx server/simulate.ts",
+    "test": "node --test \"test/**/*.test.ts\"",
     "slice-art": "python tools/slice_art.py"
   },
   "dependencies": {
