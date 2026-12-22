@@ -23,7 +23,7 @@ import {
   type PrizeWinner,
 } from '../shared/code.ts';
 import { acceptUpload, dropUpload, teaserImage, uploadThumb, viewImage, type PhotoSource } from './photos.ts';
-import { codeSilhouette, drawnSilhouette, outlineSilhouette, photoSilhouette, readShape, silhouetteSource, type Shape } from './silhouette.ts';
+import { codeSilhouette, drawnSilhouette, readShape, shapeSilhouette, silhouetteSource, type Shape } from './silhouette.ts';
 
 const MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
 const MAX_MEMBERS = 40;
@@ -60,9 +60,11 @@ interface Photo {
   from: string;
   /** a small copy to make silhouettes from; practice photos have none */
   small?: Buffer;
-  silhouettes?: Map<number, Promise<Buffer>>;
+  silhouette?: Promise<Buffer>;
   /** the person's outline, found in the owner's browser */
   outline?: Shape;
+  /** counts new outlines, so browsers fetch the changed picture */
+  redrawn?: number;
 }
 interface Prize extends Photo {
   winners: Set<string>;
@@ -275,7 +277,7 @@ export class CodeRoom {
   /** The photo becomes a prize for everyone who was guessing. */
   private awardPhoto() {
     if (!this.photo) return;
-    this.prizes.push({ ...this.photo, small: undefined, silhouettes: undefined, outline: undefined, winners: new Set(this.guessers().map((m) => m.id)), claimed: new Map(), viewing: new Set() });
+    this.prizes.push({ ...this.photo, small: undefined, silhouette: undefined, outline: undefined, winners: new Set(this.guessers().map((m) => m.id)), claimed: new Map(), viewing: new Set() });
     this.photo = null;
     this.photoShown = true;
     if (this.prizes.length > MAX_PRIZES) this.dropPrize(this.prizes[0]);
@@ -512,7 +514,7 @@ export class CodeRoom {
       myVote: this.ballots.get(me.id)?.letters ?? null,
       chat: this.chat,
       hasPhoto: !!this.photo,
-      teaser: this.photo && (keeper || this.phase !== 'lobby') ? img('t', this.photo.id, `?l=${this.teaseLevel()}${this.settings.cover}${this.photo.outline ? 'o' : ''}`) : null,
+      teaser: this.photo && (keeper || this.phase !== 'lobby') ? img('t', this.photo.id, `?l=${this.teaseLevel()}${this.settings.cover}${this.photo.redrawn ?? ''}`) : null,
       drawnClue: this.drawnClue && (this.phase === 'lobby' ? keeper : this.settings.clue === 'drawn') ? img('c', this.drawnClue.id) : null,
       figure: this.figureId && this.phase !== 'lobby' ? img('f', this.figureId) : null,
       outlined: keeper && !!this.photo?.outline,
@@ -555,12 +557,9 @@ export class CodeRoom {
   }
 
   private cover(photo: Photo): Promise<Buffer> {
-    const level = this.teaseLevel();
-    if (this.settings.cover !== 'silhouette' || !photo.small) return teaserImage(photo.src, 0.5, level);
-    photo.silhouettes ??= new Map();
-    let made = photo.silhouettes.get(level);
-    if (!made) photo.silhouettes.set(level, (made = photo.outline ? outlineSilhouette(photo.outline, level) : photoSilhouette(photo.small, level)));
-    return made;
+    // until there is an outline, found or drawn, a silhouette falls back to the blur
+    if (this.settings.cover !== 'silhouette' || !photo.outline) return teaserImage(photo.src, 0.5, this.teaseLevel());
+    return (photo.silhouette ??= shapeSilhouette(photo.outline));
   }
 
   image(imgKey: string, kind: string, id: string, small: boolean): Promise<Buffer> | null {
@@ -744,7 +743,8 @@ export function crackTheCode(io: Server, { allow, clientIp, page }: Deps) {
         const photo = mine();
         if (!shape || !photo) return reply(shape ? 409 : 415, 'That outline did not work.');
         photo.outline = shape;
-        photo.silhouettes = undefined;
+        photo.redrawn = (photo.redrawn ?? 0) + 1;
+        photo.silhouette = undefined;
         send(room);
         return reply(200);
       }

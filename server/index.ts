@@ -5,6 +5,8 @@ import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { networkInterfaces } from 'node:os';
+import { promisify } from 'node:util';
+import { gzip } from 'node:zlib';
 import { Server, type Socket } from 'socket.io';
 import { Game, type Player } from './game.ts';
 import { botsOnTrade, runBots } from './bots.ts';
@@ -34,6 +36,10 @@ const MIME: Record<string, string> = {
   '.json': 'application/json',
   '.wasm': 'application/wasm',
 };
+
+/** Built files, compressed once each: the outline tool shrinks from 14 MB to 4. */
+const zipped = new Map<string, Promise<Buffer>>();
+const zip = promisify(gzip);
 
 const http = createServer(async (req, res) => {
   try {
@@ -104,10 +110,18 @@ const http = createServer(async (req, res) => {
     let file = join(DIST, path || 'index.html');
     const s = await stat(file).catch(() => null);
     if (!s || s.isDirectory()) file = join(DIST, 'index.html');
-    const body = await readFile(file);
+    let body: Buffer = await readFile(file);
     // pages are checked for updates on every visit; built files have a new name whenever they change, so they can be kept
     const keep = /[/\\]assets[/\\]/.test(file) ? 'public, max-age=31536000, immutable' : 'no-cache';
-    res.writeHead(200, { 'Content-Type': MIME[extname(file)] ?? 'application/octet-stream', 'Cache-Control': keep });
+    const head: Record<string, string> = { 'Content-Type': MIME[extname(file)] ?? 'application/octet-stream', 'Cache-Control': keep };
+    if (keep !== 'no-cache' && /\.(js|css|wasm)$/.test(file) && /\bgzip\b/.test(String(req.headers['accept-encoding'] ?? ''))) {
+      let small = zipped.get(file);
+      if (!small) zipped.set(file, (small = zip(body)));
+      body = await small;
+      head['Content-Encoding'] = 'gzip';
+      head.Vary = 'Accept-Encoding';
+    }
+    res.writeHead(200, head);
     res.end(body);
   } catch {
     res.writeHead(404, { 'Content-Type': 'text/plain' });
