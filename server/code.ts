@@ -40,6 +40,8 @@ import { codeSilhouette, drawnSilhouette, readShape, shapeSilhouette, silhouette
 
 /** A host who has been disconnected this long is replaced. */
 const HOST_AWAY_MS = 60_000;
+/** Someone away this long is taken off the list. They can come back in with the room link. */
+const AWAY_KICK_MS = Number(process.env.AWAY_KICK_MS) || 3 * 60_000;
 const MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
 const MAX_MEMBERS = 40;
 /** Won photos kept per room. The oldest goes first, so one room can't fill the server's memory. */
@@ -349,11 +351,12 @@ export class CodeRoom {
    */
   private warmPrize() {
     const src = (this.photo ?? this.prizes[this.prizes.length - 1])?.src;
-    if (!src || hasMotion(src)) return;
+    if (!src) return;
     const blurred = this.settings.reward === 'blurred';
+    const moving = hasMotion(src);
     const names = this.guessers().map((m) => `${m.name} · ${this.code}`);
     void (async () => {
-      for (const watermark of names) await (blurred ? blurredImage(src, watermark) : viewImage(src, { watermark })).catch(() => null);
+      for (const watermark of names) await (blurred ? blurredImage(src, watermark) : moving ? motionImage(src, watermark) : viewImage(src, { watermark })).catch(() => null);
     })();
   }
   private dropPrize(p: Prize) {
@@ -377,7 +380,7 @@ export class CodeRoom {
     this.ballots.clear();
     this.guesses = [];
     this.secret = '';
-    this.say(`${m.name} sets the next code.`);
+    this.say(`${m.name} hosts the next game.`);
   }
   /** The host has gone: someone who asked to host, or else anyone here, takes over. Returns true if the host changed. */
   passHost(): boolean {
@@ -407,6 +410,15 @@ export class CodeRoom {
     if (this.drawnClue?.ownerId === m.id) this.drawnClue = null;
     if (this.ownerId === m.id) this.ownerId = (this.members.find((x) => x.connected) ?? this.members[0])?.id ?? '';
     this.checkRound();
+  }
+  /** Takes people who have been away too long off the list. Nobody is blocked, so they can join again. */
+  sweep() {
+    const gone = this.members.filter((m) => !m.connected && m.id !== this.keeperId && Date.now() - m.awaySince > AWAY_KICK_MS);
+    for (const m of gone) {
+      this.remove(m);
+      this.say(`${m.name} was away too long and left the room.`);
+    }
+    return gone.length > 0;
   }
   dispose() {
     this.clock(0);
@@ -459,8 +471,8 @@ export class CodeRoom {
         return null;
       }
       case 'vote': {
-        if (this.phase !== 'play') return 'There is no code to guess right now.';
-        if (keeper && !hostPlays(this.settings)) return 'You already know the code.';
+        if (this.phase !== 'play') return 'There is nothing to guess right now.';
+        if (keeper && !hostPlays(this.settings)) return this.settings.mystery ? 'You already know the word.' : 'You already know the code.';
         const picks = m.letters;
         if (!Array.isArray(picks) || picks.length !== this.slots.length || !picks.every((l) => l === null || validCode(l, 1, lettersOf(this.settings)))) return "That vote didn't work. Try again.";
         if (!picks.some(Boolean)) {
@@ -561,7 +573,7 @@ export class CodeRoom {
         return null;
       case 'handover': {
         if (!keeper) return needKeeper;
-        if (this.phase === 'play') return 'Finish this code first.';
+        if (this.phase === 'play') return 'Finish this game first.';
         const to = this.member(m.id);
         if (!to?.connected) return "They aren't here right now.";
         this.setKeeper(to);
@@ -587,7 +599,7 @@ export class CodeRoom {
       }
       case 'handoverRandom': {
         if (!keeper) return needKeeper;
-        if (this.phase === 'play') return 'Finish this code first.';
+        if (this.phase === 'play') return 'Finish this game first.';
         const keen = this.members.filter((x) => x.connected && this.volunteers.has(x.id));
         if (!keen.length) return 'Nobody has asked to host yet.';
         this.setKeeper(keen[randomInt(keen.length)]);
@@ -603,7 +615,7 @@ export class CodeRoom {
       }
       case 'claim': {
         if (this.solo) return null;
-        if (this.phase === 'play') return 'Finish this code first.';
+        if (this.phase === 'play') return 'Finish this game first.';
         if (this.member(this.keeperId)?.connected) return 'The code holder is still here.';
         this.setKeeper(me);
         return null;
@@ -744,7 +756,7 @@ export class CodeRoom {
     if (!p.claimed.has(me.id)) return null;
     const watermark = `${me.name} · ${this.code}`;
     // a blurred prize stays a still picture
-    return p.blurred ? blurredImage(p.src, watermark) : moving ? motionImage(p.src) : viewImage(p.src, { watermark });
+    return p.blurred ? blurredImage(p.src, watermark) : moving ? motionImage(p.src, watermark) : viewImage(p.src, { watermark });
   }
 }
 
@@ -805,6 +817,8 @@ export function crackTheCode(io: Server, { allow, clientIp, page }: Deps) {
       } else if (room.emptySince === null && !room.solo && hostAway(room)) {
         // a host who has been gone a minute hands over to someone who is here
         if (room.passHost()) send(room);
+      } else if (room.emptySince === null && !room.solo && room.sweep()) {
+        send(room);
       } else if (room.emptySince === null && room.phase === 'play' && room.members.some((m) => !m.connected)) {
         const before = room.phase + room.round;
         room.checkRound();

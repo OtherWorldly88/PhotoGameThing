@@ -84,10 +84,24 @@ async function makeMotion(id: string, bytes: Buffer) {
     /* too big or not a real animation: the still stands in */
   }
 }
-/** An animated upload, for its owner and the winners. The viewer's name is laid over it in the browser, not put into the frames. */
-export function motionImage(src: PhotoSource): Promise<Buffer> {
+/**
+ * An animated upload. The owner gets it as it is. A winner's copy has their name put into every frame, in the same place each
+ * time so it sits still like one layer, because a name laid over it in the browser is not in the file they can save.
+ */
+export function motionImage(src: PhotoSource, watermark: string | null = null): Promise<Buffer> {
   const b = src.kind === 'upload' ? motions.get(src.id) : undefined;
-  return b ? Promise.resolve(b) : Promise.reject(new Error('no animation'));
+  if (!b) return Promise.reject(new Error('no animation'));
+  if (!watermark) return Promise.resolve(b);
+  return remember(`motion|${srcKey(src)}|${watermark}`, async () => {
+    const meta = await sharp(b, { animated: true }).metadata();
+    const w = meta.width ?? MOTION_SIDE;
+    const h = meta.pageHeight ?? meta.height ?? MOTION_SIDE;
+    // a tiled layer as tall as one frame lands on every frame alike
+    return sharp(b, { animated: true })
+      .composite([{ input: watermarkSvg(watermark, w, h, 0.5), tile: true }])
+      .webp({ quality: 68, effort: 2, loop: meta.loop ?? 0, delay: meta.delay })
+      .toBuffer();
+  }, 40);
 }
 /** A small preview of an upload for the host's lobby. */
 export function uploadThumb(id: string) {
@@ -186,12 +200,12 @@ export function baseImage(src: PhotoSource): Promise<Buffer> {
 }
 
 /** Text tiled across the picture, burned into the pixels. */
-function watermarkSvg(text: string, w: number, h: number) {
+function watermarkSvg(text: string, w: number, h: number, scale = 1) {
   const t = esc(text.slice(0, 40));
   const rows: string[] = [];
-  for (let y = -h; y < h * 2; y += 150) for (let x = -w; x < w * 2; x += 420) rows.push(`<text x="${x}" y="${y}">${t}</text>`);
+  for (let y = -h; y < h * 2; y += 150 * scale) for (let x = -w; x < w * 2; x += 420 * scale) rows.push(`<text x="${x}" y="${y}">${t}</text>`);
   return Buffer.from(
-    `<svg width="${w}" height="${h}"><g transform="rotate(-24 ${w / 2} ${h / 2})" font-family="sans-serif" font-size="34" font-weight="bold" fill="#fff" stroke="#000" stroke-width="1" opacity="0.22">${rows.join('')}</g></svg>`,
+    `<svg width="${w}" height="${h}"><g transform="rotate(-24 ${w / 2} ${h / 2})" font-family="sans-serif" font-size="${34 * scale}" font-weight="bold" fill="#fff" stroke="#000" stroke-width="${scale}" opacity="0.22">${rows.join('')}</g></svg>`,
   );
 }
 

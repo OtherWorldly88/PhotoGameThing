@@ -8,6 +8,14 @@ import { CodeRow, Picker, pick, type Draft } from './Picker.tsx';
 import { Setup } from './Setup.tsx';
 import { play, setMusic, setSound, useGameSounds, useMusicOn, useSoundOn, useThinkingMusic } from './sound.ts';
 
+type Tab = 'game' | 'chat' | 'people' | 'prize';
+const TABS: { id: Tab; name: string; icon: string }[] = [
+  { id: 'game', name: 'Game', icon: '🎯' },
+  { id: 'chat', name: 'Chat', icon: '💬' },
+  { id: 'people', name: 'Here', icon: '👥' },
+  { id: 'prize', name: 'Prize', icon: '🎁' },
+];
+
 export function Room({ view }: { view: CodeView }) {
   useGameSounds(view);
   useThinkingMusic(view.phase === 'play', view.settings.music);
@@ -27,6 +35,18 @@ export function Room({ view }: { view: CodeView }) {
   }, [looking]);
   // who is here, with their votes, sits on the left so the chat has the right side
   const showLeft = !view.solo;
+  const [tab, setTab] = useState<Tab>('game');
+  const hasPrize = !!view.teaser || view.prizes.length > 0 || !!view.figure || !!view.drawnClue;
+  // lines said since the phone's chat tab was last open
+  const said = view.chat.filter((c) => c.name).length;
+  const [seen, setSeen] = useState(said);
+  useEffect(() => {
+    if (tab === 'chat') setSeen(said);
+  }, [tab, said]);
+  const unread = Math.max(0, said - seen);
+  useEffect(() => {
+    if ((tab === 'prize' && !hasPrize) || (view.solo && tab !== 'game' && tab !== 'prize')) setTab('game');
+  }, [tab, hasPrize, view.solo]);
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(`${location.origin}/code.html?code=${view.code}`);
@@ -50,7 +70,8 @@ export function Room({ view }: { view: CodeView }) {
         )}
         <span className="grow" />
         <button className="btn tiny" onClick={howTo.show}>
-          How to play
+          <span className="cc-long">How to play</span>
+          <span className="cc-short">Help</span>
         </button>
         <button className="btn tiny ghost" aria-pressed={soundOn} onClick={() => setSound(!soundOn)}>
           {soundOn ? 'Sound on' : 'Sound off'}
@@ -62,7 +83,7 @@ export function Room({ view }: { view: CodeView }) {
           Leave
         </button>
       </header>
-      <main className={`cc-main ${showLeft ? 'has-left' : ''}`}>
+      <main className={`cc-main tab-${tab} ${showLeft ? 'has-left' : ''}`}>
         {showLeft && (
           <aside className="cc-left">
             <People view={view} />
@@ -77,6 +98,16 @@ export function Room({ view }: { view: CodeView }) {
           {!view.solo && <Talk view={view} />}
         </aside>
       </main>
+      {/* on a phone one part shows at a time, so the game fits without a long scroll */}
+      <nav className="cc-tabs" aria-label="Parts of the room">
+        {TABS.filter((t) => (t.id === 'game' ? true : t.id === 'prize' ? hasPrize : !view.solo)).map((t) => (
+          <button key={t.id} type="button" aria-pressed={tab === t.id} className={tab === t.id ? 'on' : ''} onClick={() => setTab(t.id)}>
+            <span aria-hidden="true">{t.icon}</span>
+            {t.id === 'people' ? `${t.name} (${view.members.filter((m) => m.connected).length})` : t.id === 'prize' && !view.teaser ? 'Clue' : t.name}
+            {t.id === 'chat' && unread > 0 && <i className="cc-unread">{unread > 9 ? '9+' : unread}</i>}
+          </button>
+        ))}
+      </nav>
       {howTo.open && <HowTo key={howTo.role} view={view} role={howTo.role} onClose={howTo.close} />}
       {prize?.full && (
         <Modal onClose={() => setOpen(null)} className="cc-photo">
@@ -85,7 +116,6 @@ export function Room({ view }: { view: CodeView }) {
               <div className="cc-full-wrap">
                 <img className="cc-full" src={prize.full} alt={`Photo from ${prize.from}`} draggable={false} onContextMenu={(e) => e.preventDefault()} />
                 {/* an animation keeps its frames clean, so the viewer's name is one layer over the top */}
-                {prize.animated && !prize.mine && <span className="cc-mark" aria-hidden="true" style={{ backgroundImage: nameLayer(`${view.members.find((m) => m.id === view.you)?.name ?? ''} · ${view.code}`) }} />}
               </div>
               <p className="small muted">
                 {prize.mine
@@ -103,12 +133,6 @@ export function Room({ view }: { view: CodeView }) {
   );
 }
 
-/** The viewer's name, tiled at a slant, as a CSS background. */
-function nameLayer(text: string) {
-  const safe = text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="220" height="110"><text x="110" y="62" text-anchor="middle" transform="rotate(-24 110 55)" font-family="sans-serif" font-size="17" font-weight="bold" fill="#fff" stroke="#000" stroke-width="0.6" opacity="0.3">${safe}</text></svg>`;
-  return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
-}
 
 /** Only this player sees it: last round they had a letter right, and the room's guess went another way. */
 function Outvoted({ view }: { view: CodeView }) {
@@ -161,11 +185,11 @@ function Waiting({ view }: { view: CodeView }) {
   return (
     <Panel className="cc-wait">
       {keeper?.connected && <Face avatar={keeper.avatar} size={72} />}
-      <h2>{keeper?.connected ? `${keeper.name} is choosing a code` : 'Nobody is holding the code'}</h2>
-      <p>When the game starts, you all make one guess together each round. Everyone votes on each letter, and the letter with the most votes goes in. Talk it over before the timer runs out.</p>
+      <h2>{keeper?.connected ? `${keeper.name} is ${view.settings.mystery ? 'setting up a word game' : 'choosing a code'}` : 'Nobody is hosting'}</h2>
+      <p>When the game starts, you all make one guess together each round. {view.settings.mystery ? 'Everyone votes for a word, and the word with the most votes goes in.' : 'Everyone votes on each letter, and the letter with the most votes goes in.'} Talk it over before the timer runs out.</p>
       {!keeper?.connected && (
         <button className="btn primary" onClick={() => send({ t: 'claim' })}>
-          I'll set the next code
+          I'll host the next game
         </button>
       )}
     </Panel>
@@ -194,7 +218,7 @@ function Play({ view, onOpen }: { view: CodeView; onOpen: (id: string) => void }
           <Clock />
           <span>
             {view.solo
-              ? 'Guess the code.'
+              ? view.settings.mystery ? 'Guess the word.' : 'Guess the code.'
               : view.endsIn === null && view.settings.timer > 0
                 ? 'The timer starts with the first vote.'
                 : view.closing
@@ -371,7 +395,7 @@ function Ending({ view, onOpen }: { view: CodeView; onOpen: (id: string) => void
   const keen = next.filter((m) => m.wantsHost);
   const me = view.members.find((m) => m.id === view.you);
   const mystery = view.settings.mystery;
-  const holder = view.solo ? 'The computer' : (keeper?.name ?? 'The code holder');
+  const holder = view.solo ? 'The computer' : (keeper?.name ?? (mystery ? 'The host' : 'The code holder'));
   const prize = justWon(view);
   // on a phone the voting buttons sit far below, so bring the result and the prize into view
   useEffect(() => {
@@ -429,7 +453,7 @@ function Ending({ view, onOpen }: { view: CodeView; onOpen: (id: string) => void
             {next.length > 0 && (
               <select
                 value=""
-                aria-label="Let someone else set the next code"
+                aria-label="Let someone else host the next game"
                 onChange={(e) => {
                   if (e.target.value) send({ t: 'handover', id: e.target.value });
                 }}
@@ -456,12 +480,12 @@ function Ending({ view, onOpen }: { view: CodeView; onOpen: (id: string) => void
       )}
       {view.solo && (
         <button className="btn primary" onClick={() => send({ t: 'again' })}>
-          New code
+          {mystery ? 'New word' : 'New code'}
         </button>
       )}
       {!view.solo && !view.isKeeper && !keeper?.connected && (
         <button className="btn primary" onClick={() => send({ t: 'claim' })}>
-          I'll set the next code
+          I'll host the next game
         </button>
       )}
     </Panel>
@@ -473,7 +497,7 @@ function Clue({ view }: { view: CodeView }) {
   const src = view.phase === 'lobby' ? null : (view.drawnClue ?? view.figure);
   if (!src) return null;
   return (
-    <Panel title="Clue">
+    <Panel title="Clue" className="cc-cluebox">
       <figure className="cc-teaser cc-clue">
         <span className="cc-tag">Clue</span>
         <img src={src} alt={view.drawnClue ? 'A black silhouette drawn by the code holder' : 'A black silhouette of a standing figure'} draggable={false} />
@@ -533,7 +557,7 @@ function Prizes({ view, onOpen }: { view: CodeView; onOpen: (id: string) => void
         <figure className={`cc-teaser cc-hidden ${view.teaserKind ?? ''}`}>
           <span className="cc-tag">Prize</span>
           <img src={teaser} alt="The prize photo, hidden" draggable={false} onContextMenu={(e) => e.preventDefault()} />
-          <figcaption>{view.settings.tease && view.settings.cover === 'blur' ? 'Crack the code to win it. It shows a little more as you find letters.' : 'Crack the code to win it.'}</figcaption>
+          <figcaption>{view.settings.tease && view.settings.cover === 'blur' ? `${view.settings.mystery ? 'Guess the word' : 'Crack the code'} to win it. It shows a little more as you find letters.` : `${view.settings.mystery ? 'Guess the word' : 'Crack the code'} to win it.`}</figcaption>
         </figure>
       )}
       {teaser && prizes.length > 0 && <b>Photos</b>}

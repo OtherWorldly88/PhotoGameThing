@@ -167,7 +167,20 @@ export function Setup({ view }: { view: CodeView }) {
         </div>
         {s.mystery && <AllowWord view={view} />}
         <label className="field inline">
-          Music while they guess
+          Time to vote each round
+          <select value={s.timer} onChange={(e) => set({ timer: Number(e.target.value) })}>
+            {TIMERS.map((t) => (
+              <option key={t} value={t}>
+                {t === 0 ? 'No timer' : t < 60 || t % 60 ? `${t} seconds` : `${t / 60} minute${t === 60 ? '' : 's'}`}
+              </option>
+            ))}
+          </select>
+        </label>
+      </Panel>
+      <Panel title={s.mystery ? '4. Music' : '5. Music'}>
+        <p className="small muted">Plays for everyone while they guess. Press Listen to hear it first.</p>
+        <label className="field inline">
+          Song
           <select value={s.music} onChange={(e) => { set({ music: e.target.value as Track }); if (hearing) auditionMusic(true, e.target.value as Track); }}>
             {TRACKS.map((t) => (
               <option key={t} value={t}>
@@ -178,16 +191,6 @@ export function Setup({ view }: { view: CodeView }) {
           <button type="button" className="btn small" aria-pressed={hearing} onClick={() => setHearing(!hearing)}>
             {hearing ? 'Stop' : 'Listen'}
           </button>
-        </label>
-        <label className="field inline">
-          Time to vote each round
-          <select value={s.timer} onChange={(e) => set({ timer: Number(e.target.value) })}>
-            {TIMERS.map((t) => (
-              <option key={t} value={t}>
-                {t === 0 ? 'No timer' : t < 60 || t % 60 ? `${t} seconds` : `${t / 60} minute${t === 60 ? '' : 's'}`}
-              </option>
-            ))}
-          </select>
         </label>
       </Panel>
       <div className="cc-go">
@@ -270,7 +273,7 @@ function PhotoStep({ view }: { view: CodeView }) {
           </div>
           <div>
             {view.animated && <p className="small">This one is animated. Winners see it move when they open it, unless you give the blurred version, which is a still picture.</p>}
-            <p>If the room cracks the code, everyone guessing wins:</p>
+            <p>If the room {view.settings.mystery ? 'gets the word' : 'cracks the code'}, everyone guessing wins:</p>
             <div className="row wrap" role="radiogroup" aria-label="What the winners get">
               {(['clear', 'blurred'] as const).map((r) => (
                 <button key={r} role="radio" aria-checked={view.settings.reward === r} className={`btn small ${view.settings.reward === r ? 'on' : ''}`} onClick={() => send({ t: 'setup', settings: { reward: r } })}>
