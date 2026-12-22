@@ -73,7 +73,7 @@ export class CodeRoom {
   /** null only in solo play, where the computer holds the code */
   keeperId: string | null = null;
   phase: CodeView['phase'] = 'lobby';
-  settings: CodeSettings = { charts: ['body'], fourth: false, clues: 'warm', rounds: null, timer: 90, tease: true, cover: 'blur', figure: false };
+  settings: CodeSettings = { charts: ['body'], fourth: true, clues: 'warm', rounds: null, timer: 90, tease: true, cover: 'blur', figure: false };
   rounds = 0;
   round = 1;
   secret = '';
@@ -146,7 +146,7 @@ export class CodeRoom {
   }
 
   startSolo() {
-    this.settings = { charts: ['body'], fourth: false, clues: 'warm', rounds: null, timer: 0, tease: true, cover: 'blur', figure: false };
+    this.settings = { charts: ['body'], fourth: true, clues: 'warm', rounds: null, timer: 0, tease: true, cover: 'blur', figure: false };
     this.dropPhoto();
     this.photo = { id: key('p'), src: { kind: 'fake', tier: randomInt(1, 7), variant: randomInt(0, 6) }, ownerId: '', from: 'the computer' };
     this.begin(this.slots.map(() => LETTERS[randomInt(LETTERS.length)]).join(''));
@@ -265,6 +265,7 @@ export class CodeRoom {
     if (this.photo && this.photo.ownerId !== m.id) this.dropPhoto(); // never leave someone's photo in another person's hands
     this.keeperId = m.id;
     this.phase = 'lobby';
+    this.settings = { ...this.settings, fourth: true }; // every new code starts with the 4th letter on
     this.clock(0);
     this.ballots.clear();
     this.guesses = [];
