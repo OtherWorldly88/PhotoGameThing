@@ -307,4 +307,5 @@ A code-guessing game for the same rooms, at `/code.html` (http://localhost:5173/
 - After a game the same player goes again or hands the code to someone else. "Practise alone" plays against a random code with a placeholder photo.
 - A how-to-play pop-up (`client/src/code/HowTo.tsx`) opens the first time someone hosts or guesses, with a version for each, and from the How to play button after that.
 - Sound effects are made in the browser from simple tones (`client/src/code/sound.ts`), with a Sound on/off button in the top bar.
+- Lines drawn for the clue are smoothed as they are drawn (`client/src/code/smooth.ts`); a slider sets how much.
 - Files: `shared/code.ts` (charts, clues, message shapes), `server/code.ts` (rooms), `client/src/code/` (screens). It has its own Socket.IO namespace, `/crack`, and shares only the photo code with the house party.

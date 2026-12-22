@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react';
 import { Modal } from '../ui.tsx';
+import { smooth } from './smooth.ts';
 
 type Tool = 'outline' | 'brush' | 'erase';
 interface Stroke {
@@ -14,14 +15,18 @@ const TOOLS: [Tool, string][] = [
   ['erase', 'Erase'],
 ];
 
-function paint(g: CanvasRenderingContext2D, s: Stroke) {
+/** `smoothing` is a share of the picture's width. A finished outline is smoothed as a loop, so its join is smooth too. */
+function paint(g: CanvasRenderingContext2D, s: Stroke, smoothing: number, drawing = false) {
   const { width: w, height: h } = g.canvas;
   g.globalCompositeOperation = s.tool === 'erase' ? 'destination-out' : 'source-over';
   g.fillStyle = g.strokeStyle = '#000';
   g.lineCap = g.lineJoin = 'round';
   g.lineWidth = s.tool === 'outline' ? 2 : s.size * w;
   g.beginPath();
-  s.points.forEach(([x, y], i) => (i ? g.lineTo(x * w, y * h) : g.moveTo(x * w, y * h)));
+  const loop = s.tool === 'outline' && !drawing;
+  const line = smooth(s.points.map(([x, y]) => [x * w, y * h]), smoothing * w, loop);
+  line.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+  if (loop) g.closePath();
   // a single tap still leaves a dot
   if (s.points.length === 1 && s.tool !== 'outline') g.lineTo(s.points[0][0] * w + 0.01, s.points[0][1] * h);
   if (s.tool === 'outline') g.fill();
@@ -32,6 +37,7 @@ function paint(g: CanvasRenderingContext2D, s: Stroke) {
 export function DrawShape({ photo, saveTo, onClose }: { photo: string; saveTo: string; onClose: () => void }) {
   const [tool, setTool] = useState<Tool>('outline');
   const [size, setSize] = useState(0.06);
+  const [smoothing, setSmoothing] = useState(0.03);
   const [strokes, setStrokes] = useState<Stroke[]>([]);
   const [solid, setSolid] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -45,12 +51,12 @@ export function DrawShape({ photo, saveTo, onClose }: { photo: string; saveTo: s
     if (!g) return;
     g.globalCompositeOperation = 'source-over';
     g.clearRect(0, 0, g.canvas.width, g.canvas.height);
-    for (const s of strokes) paint(g, s);
-    if (live.current) paint(g, live.current);
-  }, [strokes]);
+    for (const s of strokes) paint(g, s, smoothing);
+    if (live.current) paint(g, live.current, smoothing, true);
+  }, [strokes, smoothing]);
   useEffect(redraw, [redraw, box]);
 
-  const at = (e: PointerEvent): [number, number] => {
+  const at = (e: { clientX: number; clientY: number }): [number, number] => {
     const r = canvas.current!.getBoundingClientRect();
     return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height];
   };
@@ -62,7 +68,9 @@ export function DrawShape({ photo, saveTo, onClose }: { photo: string; saveTo: s
   };
   const move = (e: PointerEvent) => {
     if (!live.current || !e.isPrimary) return;
-    live.current.points.push(at(e));
+    // a quick stroke reports several positions at once; using them all keeps its curve
+    const all = e.nativeEvent.getCoalescedEvents?.() ?? [];
+    for (const p of all.length ? all : [e]) live.current.points.push(at(p));
     redraw();
   };
   const up = () => {
@@ -90,7 +98,7 @@ export function DrawShape({ photo, saveTo, onClose }: { photo: string; saveTo: s
   return (
     <Modal onClose={onClose} className="cc-draw">
       <h2>Draw your clue</h2>
-      <p className="small">Draw a line around the shape and let go to fill it in. Add more shapes, then tidy up with Paint and Erase.</p>
+      <p className="small">Draw a line around the shape and let go to fill it in. Shaky lines are smoothed as you draw. Slide Smoothing up for rounder lines, or down for sharp corners.</p>
       <div className="row wrap">
         {TOOLS.map(([t, label]) => (
           <button key={t} className={`btn small ${tool === t ? 'on' : ''}`} aria-pressed={tool === t} onClick={() => setTool(t)}>
@@ -103,6 +111,10 @@ export function DrawShape({ photo, saveTo, onClose }: { photo: string; saveTo: s
             <input type="range" min={0.01} max={0.2} step={0.005} value={size} onChange={(e) => setSize(Number(e.target.value))} />
           </label>
         )}
+        <label className="field inline">
+          Smoothing
+          <input type="range" min={0} max={0.08} step={0.005} value={smoothing} onChange={(e) => setSmoothing(Number(e.target.value))} />
+        </label>
       </div>
       <div className={`cc-easel ${solid ? 'solid' : ''}`}>
         <img
