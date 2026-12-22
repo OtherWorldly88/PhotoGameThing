@@ -1,14 +1,27 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { slotsOf, stillPossible, type CodeView } from '../../../shared/code.ts';
+import { slotsOf, stillPossible, type CodePrize, type CodeView } from '../../../shared/code.ts';
 import { AvatarImg, Modal, Panel } from '../ui.tsx';
+import { HowTo, useHowTo } from './HowTo.tsx';
 import { leave, send, useSecondsLeft } from './net.ts';
 import { CodeRow, Picker, pick, type Draft } from './Picker.tsx';
 import { Setup } from './Setup.tsx';
+import { play, setSound, useGameSounds, useSoundOn } from './sound.ts';
 
 export function Room({ view }: { view: CodeView }) {
+  useGameSounds(view);
+  const soundOn = useSoundOn();
+  const howTo = useHowTo(view);
   const [copied, setCopied] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const prize = view.prizes.find((p) => p.id === open);
+  // the photo's owner sees who has it open right now; a hidden tab doesn't count
+  const looking = prize?.full && !prize.mine ? prize.id : null;
+  useEffect(() => {
+    const tell = () => send({ t: 'viewing', id: document.hidden ? null : looking });
+    tell();
+    document.addEventListener('visibilitychange', tell);
+    return () => document.removeEventListener('visibilitychange', tell);
+  }, [looking]);
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(`${location.origin}/code.html?code=${view.code}`);
@@ -31,33 +44,33 @@ export function Room({ view }: { view: CodeView }) {
           </>
         )}
         <span className="grow" />
+        <button className="btn tiny" onClick={howTo.show}>
+          How to play
+        </button>
+        <button className="btn tiny ghost" aria-pressed={soundOn} onClick={() => setSound(!soundOn)}>
+          {soundOn ? 'Sound on' : 'Sound off'}
+        </button>
         <button className="btn tiny ghost" onClick={leave}>
           Leave
         </button>
       </header>
       <main className="cc-main">
         <div className="cc-stage">
-          {view.phase === 'lobby' ? view.isKeeper ? <Setup view={view} /> : <Waiting view={view} /> : <Play view={view} />}
+          {view.phase === 'lobby' ? view.isKeeper ? <Setup view={view} /> : <Waiting view={view} /> : <Play view={view} onOpen={setOpen} />}
         </div>
         <aside className="cc-side">
-          {view.figure && (
-            <Panel title={view.phase === 'over' ? 'The silhouette' : 'Your clue'}>
-              <figure className="cc-teaser cc-clue">
-                <img src={view.figure} alt="A black silhouette of a standing figure" draggable={false} />
-                <figcaption>Drawn from the Body letters of the code. A taller code makes a taller figure.</figcaption>
-              </figure>
-            </Panel>
-          )}
+          <Clue view={view} />
           <Prizes view={view} onOpen={setOpen} />
           {!view.solo && <People view={view} />}
           {!view.solo && <Talk view={view} />}
         </aside>
       </main>
-      {prize && (
+      {howTo.open && <HowTo key={howTo.role} view={view} role={howTo.role} onClose={howTo.close} />}
+      {prize?.full && (
         <Modal onClose={() => setOpen(null)} className="cc-photo">
           <img className="cc-full" src={prize.full} alt={`Photo from ${prize.from}`} draggable={false} onContextMenu={(e) => e.preventDefault()} />
           <p className="small muted">
-            {prize.mine ? 'Your photo, as the winners see it, without their name across it.' : `From ${prize.from}. Your name is on this copy, and ${prize.from} can see that you opened it.`}
+            {prize.mine ? 'Your photo, as the winners see it, without their name across it.' : `From ${prize.from}. Your name is on this copy, and ${prize.from} can see while you have it open.`}
           </p>
         </Modal>
       )}
@@ -80,18 +93,18 @@ function Waiting({ view }: { view: CodeView }) {
   );
 }
 
-function Play({ view }: { view: CodeView }) {
+function Play({ view, onOpen }: { view: CodeView; onOpen: (id: string) => void }) {
   const slots = useMemo(() => slotsOf(view.settings), [view.settings]);
   const keeper = view.members.find((m) => m.keeper);
   const guessers = view.members.filter((m) => !m.keeper && m.connected);
-  const done = guessers.filter((m) => m.done).length;
+  const done = guessers.filter((m) => m.voted).length;
   const voted = view.tally.some((t) => Object.keys(t).length > 0);
   const over = view.phase === 'over';
   const [ending, setEnding] = useState(false);
   return (
     <>
       {over ? (
-        <Ending view={view} />
+        <Ending view={view} onOpen={onOpen} />
       ) : (
         <div className="cc-status">
           <b>
@@ -103,8 +116,10 @@ function Play({ view }: { view: CodeView }) {
               ? 'Guess the code.'
               : view.endsIn === null && view.settings.timer > 0
                 ? 'The timer starts with the first vote.'
-                : done
-                  ? `${done} of ${guessers.length} done voting.`
+                : view.closing
+                  ? 'Everyone has voted. Last chance to change yours.'
+                  : done
+                  ? `${done} of ${guessers.length} have voted.`
                   : view.isKeeper
                     ? 'The room is voting.'
                     : 'Vote for each letter. Most votes goes in.'}
@@ -133,7 +148,7 @@ function Play({ view }: { view: CodeView }) {
               {ending ? 'Tap again to end it' : 'End game'}
             </button>
           </div>
-          <p className="small muted">The round ends when the timer runs out or everyone is done voting.</p>
+          <p className="small muted">The round ends when the timer runs out, or a few seconds after everyone has voted.</p>
         </Panel>
       )}
       {/* each round starts a fresh guess */}
@@ -155,6 +170,10 @@ function Play({ view }: { view: CodeView }) {
 
 function Clock() {
   const s = useSecondsLeft();
+  // the last ten seconds tick, the last three louder
+  useEffect(() => {
+    if (s !== null && s > 0 && s <= 10) play(s <= 3 ? 'hurry' : 'tick');
+  }, [s]);
   if (s === null) return null;
   return (
     <span className={`cc-clock ${s <= 10 ? 'low' : ''}`} role="timer">
@@ -225,12 +244,19 @@ function Guess({ view }: { view: CodeView }) {
   );
 }
 
-function Ending({ view }: { view: CodeView }) {
+/** The photo this game was played for, once it has been given out. The ending shows it large. */
+const justWon = (view: CodeView) => (view.phase === 'over' && view.photoShown ? view.prizes[view.prizes.length - 1] : undefined);
+
+function Ending({ view, onOpen }: { view: CodeView; onOpen: (id: string) => void }) {
   const slots = slotsOf(view.settings);
   const keeper = view.members.find((m) => m.keeper);
   const next = view.members.filter((m) => !m.keeper && m.connected);
   const holder = view.solo ? 'The computer' : (keeper?.name ?? 'The code holder');
-  const prize = view.photoShown ? view.prizes[view.prizes.length - 1] : undefined;
+  const prize = justWon(view);
+  // on a phone the voting buttons sit far below, so bring the result and the prize into view
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
   return (
     <Panel className={`cc-ending ${view.won ? 'won' : ''}`}>
       <h2>{view.won ? view.solo ? 'You cracked it!' : 'The room cracked it!' : view.isKeeper ? 'Your code held!' : 'The code held'}</h2>
@@ -239,7 +265,11 @@ function Ending({ view }: { view: CodeView }) {
           <CodeRow slots={slots} letters={view.secret} marks={view.won ? slots.map(() => 'hit' as const) : null} />
         </div>
       )}
-      {view.won && prize && <p>{view.isKeeper ? 'Everyone who was guessing now has your photo.' : 'The photo is yours. Open it under Photos.'}</p>}
+      {prize && (
+        <div className="cc-claim">
+          <PrizeCard prize={prize} onOpen={onOpen} />
+        </div>
+      )}
       {!view.won && !view.isKeeper && <p>{view.solo ? 'Try another one.' : `${holder} can give you one more round, or keep the secret.`}</p>}
       {view.isKeeper && (
         <>
@@ -299,36 +329,75 @@ function Ending({ view }: { view: CodeView }) {
   );
 }
 
+/** The silhouette the code holder chose to give away. */
+function Clue({ view }: { view: CodeView }) {
+  const src = view.phase === 'lobby' ? null : (view.drawnClue ?? view.figure);
+  if (!src) return null;
+  return (
+    <Panel title="Clue">
+      <figure className="cc-teaser cc-clue">
+        <img src={src} alt={view.drawnClue ? 'A black silhouette drawn by the code holder' : 'A black silhouette of a standing figure'} draggable={false} />
+        <figcaption>{view.drawnClue ? 'Drawn by hand from the prize photo.' : 'Made from the Body letters of the code. A taller code makes a taller figure.'}</figcaption>
+      </figure>
+    </Panel>
+  );
+}
+
+const WINNER_STATE = { viewing: 'viewing it now', claimed: 'has seen it', waiting: "hasn't claimed it yet" };
+
+/** One photo prize. Winners claim it to see it clearly; its owner sees who is looking. */
+function PrizeCard({ prize: p, onOpen }: { prize: CodePrize; onOpen: (id: string) => void }) {
+  const open = () => {
+    if (!p.full) {
+      send({ t: 'claimPrize', id: p.id });
+      play('hit');
+    }
+    onOpen(p.id);
+  };
+  return (
+    <div>
+      <button className="cc-thumb" onClick={open}>
+        <img src={p.thumb} alt={p.mine ? 'Open your photo' : `The photo from ${p.from}, blurred`} draggable={false} onContextMenu={(e) => e.preventDefault()} />
+        {!p.mine && <span className="cc-claim-label">{p.full ? 'Look again' : 'Click to claim your prize'}</span>}
+      </button>
+      {p.mine ? (
+        <div className="small cc-seen">
+          <ul aria-label="Who is viewing your photo">
+            {p.winners?.map((w, i) => (
+              <li key={i} className={w.state}>
+                <b>{w.name}</b> {WINNER_STATE[w.state]}
+              </li>
+            ))}
+          </ul>
+          <button className="btn tiny" onClick={() => send({ t: 'pull', id: p.id })}>
+            Take it back
+          </button>
+        </div>
+      ) : (
+        <div className="small">From {p.from}</div>
+      )}
+    </div>
+  );
+}
+
 function Prizes({ view, onOpen }: { view: CodeView; onOpen: (id: string) => void }) {
   // while setting up, the code holder's preview sits next to the photo instead
   const teaser = view.phase === 'lobby' ? null : view.teaser;
-  if (!teaser && !view.prizes.length) return null;
+  const big = justWon(view);
+  const prizes = view.prizes.filter((p) => p !== big).reverse();
+  if (!teaser && !prizes.length) return null;
   return (
     <Panel title={teaser ? 'The prize' : 'Photos'} className="cc-prizes">
       {teaser && (
         <figure className="cc-teaser">
           <img src={teaser} alt="The prize photo, hidden" draggable={false} onContextMenu={(e) => e.preventDefault()} />
-          <figcaption>{view.settings.tease && !view.teaserFixed ? 'Crack the code to win it. It shows a little more as you find letters.' : 'Crack the code to win it.'}</figcaption>
+          <figcaption>{view.settings.tease ? 'Crack the code to win it. It shows a little more as you find letters.' : 'Crack the code to win it.'}</figcaption>
         </figure>
       )}
-      {teaser && view.prizes.length > 0 && <b>Photos</b>}
+      {teaser && prizes.length > 0 && <b>Photos</b>}
       <div className="cc-won">
-        {[...view.prizes].reverse().map((p) => (
-          <div key={p.id}>
-            <button className="cc-thumb" onClick={() => onOpen(p.id)}>
-              <img src={p.thumb} alt={`Open the photo from ${p.from}`} draggable={false} onContextMenu={(e) => e.preventDefault()} />
-            </button>
-            {p.mine ? (
-              <div className="small cc-seen">
-                {p.seenBy?.length ? `Opened by ${p.seenBy.join(', ')}` : 'Not opened yet'}
-                <button className="btn tiny" onClick={() => send({ t: 'pull', id: p.id })}>
-                  Take it back
-                </button>
-              </div>
-            ) : (
-              <div className="small">From {p.from}</div>
-            )}
-          </div>
+        {prizes.map((p) => (
+          <PrizeCard key={p.id} prize={p} onOpen={onOpen} />
         ))}
       </div>
     </Panel>
@@ -348,7 +417,7 @@ function People({ view }: { view: CodeView }) {
             <span className="grow">
               {m.name}
               {m.id === view.you ? ' (you)' : ''}
-              <small>{!m.connected ? 'away' : m.keeper ? 'holds the code' : view.phase === 'play' ? (m.done ? 'done voting' : 'choosing') : ''}</small>
+              <small>{!m.connected ? 'away' : m.keeper ? 'holds the code' : view.phase === 'play' ? (m.voted ? 'has voted' : 'choosing') : ''}</small>
             </span>
             {canRemove && m.id !== view.you && !m.owner && (
               <button

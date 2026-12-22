@@ -74,19 +74,14 @@ export function Setup({ view }: { view: CodeView }) {
         {s.charts.includes('body') && (
           <div className="cc-figure-row">
             <Figure letters={draft.slice(0, s.fourth ? 4 : 3)} />
-            <div>
-              <label className="check">
-                <input type="checkbox" checked={s.figure} onChange={(e) => set({ figure: e.target.checked })} />
-                Show this silhouette to the room as a clue
-              </label>
-              <p className="small muted">Drawn from your Body letters. They see the shape from the first round, but not the letters.</p>
-            </div>
+            <p className="small muted">The figure your Body letters make. Only you see it, unless you choose it as the clue in step 3.</p>
           </div>
         )}
         <p className="small muted">Nobody sees your code until they crack it or you show it.</p>
       </Panel>
       <PhotoStep view={view} />
-      <Panel title="3. How hard?">
+      <ClueStep view={view} body={draft.slice(0, s.fourth ? 4 : 3)} />
+      <Panel title="4. How hard?">
         <div className="cc-choice" role="radiogroup" aria-label="Clues">
           <button role="radio" aria-checked={s.clues === 'exact'} className={s.clues === 'exact' ? 'on' : ''} onClick={() => set({ clues: 'exact' })}>
             <b>Right letters only</b>
@@ -139,7 +134,6 @@ function PhotoStep({ view }: { view: CodeView }) {
   const [ok, setOk] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [drawing, setDrawing] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const upload = async (f: File | undefined) => {
     if (!f || !view.uploadUrl) return;
@@ -178,27 +172,11 @@ function PhotoStep({ view }: { view: CodeView }) {
                 </button>
               ))}
             </div>
-            {view.settings.cover === 'silhouette' && (
-              <>
-                <p className="small muted">
-                  {view.drawn ? 'The room sees the shape you drew.' : 'The automatic shape works best on a plain background. If it looks wrong, draw your own.'}
-                </p>
-                <div className="row wrap">
-                  <button className="btn small" onClick={() => setDrawing(true)}>
-                    {view.drawn ? 'Draw it again' : 'Draw my own silhouette'}
-                  </button>
-                  {view.drawn && (
-                    <button className="btn small ghost" onClick={() => send({ t: 'dropDrawing' })}>
-                      Use the automatic one
-                    </button>
-                  )}
-                </div>
-              </>
-            )}
-            {!(view.drawn && view.settings.cover === 'silhouette') && <label className="check">
+            {view.settings.cover === 'silhouette' && <p className="small muted">Works best on a plain background. An outline can show more than a blur does.</p>}
+            <label className="check">
               <input type="checkbox" checked={view.settings.tease} onChange={(e) => send({ t: 'setup', settings: { tease: e.target.checked } })} />
               Show a little more as they find letters
-            </label>}
+            </label>
             <button className="btn small" onClick={() => send({ t: 'removePhoto' })}>
               Remove photo
             </button>
@@ -226,8 +204,62 @@ function PhotoStep({ view }: { view: CodeView }) {
           <p className="small muted">Kept only while this room is open. Each winner's copy has their name across it, and you can take it back. A screenshot can't be blocked.</p>
         </>
       )}
-      {drawing && view.drawOn && view.uploadUrl && <DrawShape photo={view.drawOn} saveTo={`${view.uploadUrl}?drawing=1`} onClose={() => setDrawing(false)} />}
       {error && <p className="bad">{error}</p>}
+    </Panel>
+  );
+}
+
+/** One silhouette can go to the room as a clue: the figure from the Body letters, or one drawn over the photo. */
+function ClueStep({ view, body }: { view: CodeView; body: Draft }) {
+  const [drawing, setDrawing] = useState(false);
+  const { clue, charts } = view.settings;
+  const hasBody = charts.includes('body');
+  const choices = [
+    ['none', 'No clue', 'They only have the hints from each round.'],
+    ['figure', 'Made from your code', 'A figure built from your Body letters.'],
+    ['drawn', 'Drawn by you', 'You trace the shape over your photo.'],
+  ] as const;
+  return (
+    <Panel title="3. Give them a silhouette clue (optional)">
+      <div className="cc-choice three" role="radiogroup" aria-label="Silhouette clue">
+        {choices.map(([id, name, note]) => (
+          <button key={id} role="radio" aria-checked={clue === id} className={clue === id ? 'on' : ''} onClick={() => send({ t: 'setup', settings: { clue: id } })}>
+            <b>{name}</b>
+            <span>{note}</span>
+          </button>
+        ))}
+      </div>
+      {clue === 'figure' &&
+        (hasBody ? (
+          <div className="cc-figure-row">
+            <Figure letters={body} />
+            <p className="small muted">The room sees this shape from the first round, but not the letters.</p>
+          </div>
+        ) : (
+          <p className="bad">This one needs the Body chart. Turn Body on in step 1, or draw your own.</p>
+        ))}
+      {clue === 'drawn' &&
+        (view.drawOn ? (
+          <div className="cc-figure-row">
+            {view.drawnClue && <img className="cc-drawn" src={view.drawnClue} alt="The clue you drew" />}
+            <div>
+              <p className="small muted">{view.drawnClue ? 'The room sees this shape from the first round. The photo itself stays hidden.' : 'Nothing drawn yet, so the room gets no clue.'}</p>
+              <div className="row wrap">
+                <button className="btn small" onClick={() => setDrawing(true)}>
+                  {view.drawnClue ? 'Draw it again' : 'Draw it now'}
+                </button>
+                {view.drawnClue && (
+                  <button className="btn small ghost" onClick={() => send({ t: 'dropDrawing' })}>
+                    Erase it
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        ) : (
+          <p className="bad">Add a photo in step 2 first, so you have something to draw over.</p>
+        ))}
+      {drawing && view.drawOn && view.uploadUrl && <DrawShape photo={view.drawOn} saveTo={`${view.uploadUrl}?drawing=1`} onClose={() => setDrawing(false)} />}
     </Panel>
   );
 }

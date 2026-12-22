@@ -158,8 +158,8 @@ export interface CodeSettings {
   tease: boolean;
   /** How the prize photo looks while it is locked. */
   cover: 'blur' | 'silhouette';
-  /** Show the room a silhouette drawn from the Body code, as a clue. */
-  figure: boolean;
+  /** The silhouette the room gets as a clue: made from the Body letters, or drawn by hand over the photo. */
+  clue: 'none' | 'figure' | 'drawn';
 }
 export const MIN_ROUNDS = 1;
 export const MAX_ROUNDS = 25;
@@ -205,6 +205,8 @@ export interface CodeMember {
   owner: boolean;
   /** Finished voting this round. */
   done: boolean;
+  /** has a letter in every place, or said they're done */
+  voted: boolean;
 }
 /** The room's guess for one round: the letter with the most votes in each place. */
 export interface CodeGuess {
@@ -219,9 +221,14 @@ export interface CodePrize {
   from: string;
   mine: boolean;
   thumb: string;
-  full: string;
-  /** Only the photo's owner gets this: who has opened the full photo. */
-  seenBy?: string[];
+  /** null until you claim it */
+  full: string | null;
+  /** Only the photo's owner gets this. */
+  winners?: PrizeWinner[];
+}
+export interface PrizeWinner {
+  name: string;
+  state: 'viewing' | 'claimed' | 'waiting';
 }
 export interface CodeView {
   code: string;
@@ -236,6 +243,8 @@ export interface CodeView {
   members: CodeMember[];
   guesses: CodeGuess[];
   /** Milliseconds left in the round, or null while no timer is running. */
+  /** everyone has voted, so the round is about to close */
+  closing: boolean;
   endsIn: number | null;
   /** Who is voting for what, for each place in the code. */
   tally: Record<string, string[]>[];
@@ -246,15 +255,14 @@ export interface CodeView {
   hasPhoto: boolean;
   /** The hidden prize while the code is still locked. The code holder also sees it while setting up. */
   teaser: string | null;
-  /** True when the owner drew the silhouette, which stays the same all game. */
-  teaserFixed: boolean;
+  /** The silhouette the photo's owner drew as a clue. The code holder also sees it while setting up. */
+  drawnClue: string | null;
   /** The silhouette drawn from the Body code, if it is part of the game. */
   figure: string | null;
   /** The keeper's own preview of the photo, and where to upload it. */
   myPhoto?: string | null;
-  /** The code holder's photo at drawing size, and whether they have drawn a silhouette for it. */
+  /** The code holder's photo at drawing size. */
   drawOn: string | null;
-  drawn: boolean;
   uploadUrl?: string;
   /** The keeper sees the code; everyone does once it is cracked or the keeper shows it. */
   secret: string | null;
@@ -272,7 +280,8 @@ export type CodeMsg =
   | { t: 'vote'; letters: (string | null)[]; done: boolean }
   | { t: 'chat'; text: string }
   | { t: 'handover' | 'kick'; id: string }
-  | { t: 'pull'; id: string }
+  | { t: 'pull' | 'claimPrize'; id: string }
+  | { t: 'viewing'; id: string | null }
   | { t: 'reveal' | 'moreTime' | 'extra' | 'stop' | 'showCode' | 'showPhoto' | 'again' | 'claim' | 'removePhoto' | 'dropDrawing' | 'leave' };
 
 export interface PastedCode {

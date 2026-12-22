@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { CHARTS, LETTERS, colOf, describe, gridOf, rowOf, type Mark, type Slot } from '../../../shared/code.ts';
 import { SquarePicture } from './Figure.tsx';
+import { play } from './sound.ts';
 
 export type Draft = (string | null)[];
 export const pick = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
@@ -82,6 +83,7 @@ export function Picker({
   const grid = gridOf(slot);
 
   const put = (letter: string) => {
+    play('pick');
     const next = draft.map((l, i) => (i === active ? letter : l));
     onChange(next);
     // on to the next empty letter, or stay put when all are filled
@@ -108,7 +110,10 @@ export function Picker({
     if (e.key === 'Backspace' || e.key.startsWith('Arrow')) e.preventDefault();
   };
   useEffect(() => {
-    const k = (e: KeyboardEvent) => keys.current(e);
+    // keys belong to a pop-up while one is open
+    const k = (e: KeyboardEvent) => {
+      if (!document.querySelector('.modal')) keys.current(e);
+    };
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
   }, []);
