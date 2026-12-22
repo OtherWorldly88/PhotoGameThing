@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { EMOJIS, lettersOf, slotsOf, stillPossible, type Clues, type CodeChat, type CodePrize, type CodeView, type Mark } from '../../../shared/code.ts';
+import { EMOJIS, hostPlays, lettersOf, slotsOf, stillPossible, type Clues, type CodeChat, type CodePrize, type CodeView, type Mark } from '../../../shared/code.ts';
 import { Modal, Panel } from '../ui.tsx';
 import { Face } from './Face.tsx';
 import { HowTo, useHowTo } from './HowTo.tsx';
@@ -109,7 +109,7 @@ function nameLayer(text: string) {
 /** Everyone's vote so far this round, on the left. */
 function Votes({ view }: { view: CodeView }) {
   const slots = useMemo(() => slotsOf(view.settings), [view.settings]);
-  const voters = view.members.filter((m) => (view.settings.mystery || !m.keeper) && m.connected);
+  const voters = view.members.filter((m) => (hostPlays(view.settings) || !m.keeper) && m.connected);
   return (
     <aside className="cc-left">
       <Panel title="Votes this round">
@@ -153,7 +153,8 @@ function Play({ view, onOpen }: { view: CodeView; onOpen: (id: string) => void }
   const slots = useMemo(() => slotsOf(view.settings), [view.settings]);
   const keeper = view.members.find((m) => m.keeper);
   const mystery = view.settings.mystery;
-  const guessers = view.members.filter((m) => (mystery || !m.keeper) && m.connected);
+  const plays = hostPlays(view.settings);
+  const guessers = view.members.filter((m) => (plays || !m.keeper) && m.connected);
   const done = guessers.filter((m) => m.voted).length;
   const voted = view.tally.some((t) => Object.keys(t).length > 0);
   const over = view.phase === 'over';
@@ -177,7 +178,7 @@ function Play({ view, onOpen }: { view: CodeView; onOpen: (id: string) => void }
                   ? 'Everyone has voted. Last chance to change yours.'
                   : done
                   ? `${done} of ${guessers.length} have voted.`
-                  : view.isKeeper && !mystery
+                  : view.isKeeper && !plays
                     ? 'The room is voting.'
                     : mystery
                       ? 'Vote for a word. Most votes goes in.'
@@ -187,11 +188,11 @@ function Play({ view, onOpen }: { view: CodeView; onOpen: (id: string) => void }
       )}
       {!over && view.isKeeper && (
         <Panel className="cc-keeper">
-          {mystery ? (
+          {plays ? (
             <b>You're the host. The computer picked the word, so you guess too.</b>
           ) : (
             <div className="cc-mycode">
-              <span>Your code</span>
+              <span>{mystery ? 'Your word' : 'Your code'}</span>
               <CodeRow slots={slots} letters={view.secret ?? ''} />
             </div>
           )}
@@ -215,7 +216,7 @@ function Play({ view, onOpen }: { view: CodeView; onOpen: (id: string) => void }
         </Panel>
       )}
       {/* each round starts a fresh guess */}
-      {!over && (mystery || !view.isKeeper) && <Guess key={view.round} view={view} />}
+      {!over && (plays || !view.isKeeper) && <Guess key={view.round} view={view} />}
       {view.guesses.length > 0 && (
         <Panel className="cc-board" title={view.solo ? 'Your guesses' : "The room's guesses"}>
           <Legend clues={view.settings.mystery ? 'exact' : view.settings.clues} word={view.settings.mystery} />
@@ -353,7 +354,7 @@ function Ending({ view, onOpen }: { view: CodeView; onOpen: (id: string) => void
   }, []);
   return (
     <Panel className={`cc-ending ${view.won ? 'won' : ''}`}>
-      <h2>{view.won ? view.solo ? 'You cracked it!' : mystery ? 'The room got the word!' : 'The room cracked it!' : mystery ? 'The word stayed secret' : view.isKeeper ? 'Your code held!' : 'The code held'}</h2>
+      <h2>{view.won ? view.solo ? 'You cracked it!' : mystery ? 'The room got the word!' : 'The room cracked it!' : mystery ? (view.isKeeper && view.settings.ownWord ? 'Your word stayed secret!' : 'The word stayed secret') : view.isKeeper ? 'Your code held!' : 'The code held'}</h2>
       {view.secret && (
         <div className="cc-answer">
           <CodeRow slots={slots} letters={view.secret} marks={view.won ? slots.map(() => 'hit' as const) : null} />
@@ -533,7 +534,7 @@ function People({ view }: { view: CodeView }) {
             <span className="grow">
               {m.name}
               {m.id === view.you ? ' (you)' : ''}
-              <small>{!m.connected ? 'away' : m.keeper ? (view.settings.mystery ? 'host' : 'holds the code') : m.wantsHost ? 'wants to host next' : view.phase === 'play' ? (m.voted ? 'has voted' : 'choosing') : ''}</small>
+              <small>{!m.connected ? 'away' : m.keeper ? (hostPlays(view.settings) ? 'host' : view.settings.mystery ? 'knows the word' : 'holds the code') : m.wantsHost ? 'wants to host next' : view.phase === 'play' ? (m.voted ? 'has voted' : 'choosing') : ''}</small>
             </span>
             {canRemove && m.id !== view.you && (
               <button

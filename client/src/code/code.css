@@ -258,3 +258,4 @@
 @media (max-width: 900px) {
   .cc-main.has-left { grid-template-columns: minmax(0, 1fr); }
 }
+.cc-word { max-width: 200px; text-transform: uppercase; letter-spacing: 6px; font-weight: 700; font-size: 20px; }
