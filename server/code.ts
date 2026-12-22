@@ -124,6 +124,8 @@ export class CodeRoom {
   prizes: Prize[] = [];
   chat: CodeView['chat'] = [];
   banned = new Set<string>();
+  /** member ids the host removed, to tell them so; anyone else who loses their seat simply left */
+  kicked = new Set<string>();
   /** who had a letter right last round when the room's guess didn't */
   private outvoted = new Map<string, { slot: number; letter: string }[]>();
   /** word game: words the host allowed on top of the dictionary */
@@ -610,7 +612,10 @@ export class CodeRoom {
         if (!keeper) return 'Only the current host can remove people.';
         const who = this.member(m.id);
         if (!who || who === me) return null;
-        if (who.device) this.banned.add(who.device);
+        // Only someone who is here is kept out afterwards. Clearing away a stale entry of a person who dropped out, or who is
+        // also here under another name, must not lock that person's device out of the room.
+        if (who.device && who.connected && !this.members.some((x) => x !== who && x.device === who.device)) this.banned.add(who.device);
+        this.kicked.add(who.id);
         this.remove(who);
         this.say(`${who.name} was removed.`);
         return null;
@@ -770,7 +775,7 @@ export function crackTheCode(io: Server, { allow, clientIp, page }: Deps) {
       if (m) sock?.emit('state', room.view(m));
       else {
         seats.delete(sid);
-        sock?.emit('gone', 'You were removed from that room.');
+        sock?.emit('gone', room.kicked.has(seat.memberId) ? 'You were removed from that room.' : 'You left that room. You can join it again.');
       }
     }
   };
