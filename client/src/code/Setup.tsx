@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CHARTS, CHART_IDS, LETTERS, MAX_ROUNDS, MIN_ROUNDS, TIMERS, readChartCode, slotsOf, type CodeSettings, type CodeView } from '../../../shared/code.ts';
+import { CHART_IDS, CHARTS, describe, gridOf, LETTERS, MAX_ROUNDS, MIN_ROUNDS, readChartCode, slotsOf, TIMERS, type CodeSettings, type CodeView } from '../../../shared/code.ts';
 import { Panel } from '../ui.tsx';
 import { send } from './net.ts';
 import { cutOut, cutOutProblem, toPng } from './cutout.ts';
@@ -75,7 +75,16 @@ export function Setup({ view }: { view: CodeView }) {
         {s.charts.includes('body') && (
           <div className="cc-figure-row">
             <Figure letters={draft.slice(0, s.fourth ? 4 : 3)} />
-            <p className="small muted">The figure your Body letters make. Only you see it, unless you choose it as the clue in step 3.</p>
+            <ul className="cc-reads small" aria-label="What the figure shows">
+              {slots.slice(0, s.fourth ? 4 : 3).map((slot, i) => (
+                <li key={i}>
+                  <b>{draft[i] ?? '?'}</b> {draft[i] ? describe(slot, draft[i]!) : `${gridOf(slot).title}: not picked yet, drawn as average`}
+                </li>
+              ))}
+            </ul>
+            <p className="small muted">
+              The figure your Body letters make.{s.charts.length > 1 ? " Letters from other charts aren't drawn." : ''} Only you see it, unless you choose it as the clue in step 3.
+            </p>
           </div>
         )}
         <p className="small muted">Nobody sees your code until they crack it or you show it.</p>

@@ -199,3 +199,5 @@
 .cc-voters .cc-face { border-width: 1.5px; }
 .cc-voters .cc-face + .cc-face { margin-left: -8px; }
 .cc-voters b { font-size: 11px; padding: 0 3px; border-radius: 8px; background: var(--parch); color: var(--ink); }
+.cc-reads { list-style: none; margin: 8px 0; padding: 0; }
+.cc-reads b { display: inline-block; width: 1.3em; }
