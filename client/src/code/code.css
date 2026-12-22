@@ -188,3 +188,14 @@
 /* while drawing, the black shape is tinted so it shows up on dark photos too */
 .cc-easel:not(.solid) canvas { filter: invert(1) sepia(1) saturate(30) hue-rotate(270deg); }
 .cc-finding { display: grid; place-items: center; aspect-ratio: 4 / 3; padding: 8px; box-sizing: border-box; text-align: center; font-size: 14px; border: 2px dashed var(--ink); border-radius: 10px; }
+
+.cc-face { position: relative; display: inline-block; flex: none; box-sizing: border-box; overflow: hidden; border: 2px solid var(--ink); border-radius: 50%; background: var(--parch-2); vertical-align: middle; }
+.cc-face img { position: absolute; display: block; height: auto; max-width: none; }
+.cc-lines p { display: flex; align-items: flex-start; gap: 8px; }
+.cc-lines p > span:last-child { min-width: 0; overflow-wrap: anywhere; padding-top: 2px; }
+.cc-seen li { display: flex; align-items: center; gap: 6px; margin: 4px 0; }
+.cc-seen li::before { flex: none; margin-right: 0 !important; }
+.cc-voters { position: absolute; right: 2px; bottom: 2px; display: flex; align-items: center; pointer-events: none; }
+.cc-voters .cc-face { border-width: 1.5px; }
+.cc-voters .cc-face + .cc-face { margin-left: -8px; }
+.cc-voters b { font-size: 11px; padding: 0 3px; border-radius: 8px; background: var(--parch); color: var(--ink); }

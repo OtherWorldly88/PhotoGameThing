@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { slotsOf, stillPossible, type CodePrize, type CodeView, type Mark } from '../../../shared/code.ts';
-import { AvatarImg, Modal, Panel } from '../ui.tsx';
+import { Modal, Panel } from '../ui.tsx';
+import { Face } from './Face.tsx';
 import { HowTo, useHowTo } from './HowTo.tsx';
 import { leave, send, useSecondsLeft } from './net.ts';
 import { CodeRow, Picker, pick, type Draft } from './Picker.tsx';
@@ -87,6 +88,7 @@ function Waiting({ view }: { view: CodeView }) {
   const keeper = view.members.find((m) => m.keeper);
   return (
     <Panel className="cc-wait">
+      {keeper?.connected && <Face avatar={keeper.avatar} size={72} />}
       <h2>{keeper?.connected ? `${keeper.name} is choosing a code` : 'Nobody is holding the code'}</h2>
       <p>When the game starts, you all make one guess together each round. Everyone votes on each letter, and the letter with the most votes goes in. Talk it over before the timer runs out.</p>
       {!keeper?.connected && (
@@ -382,6 +384,7 @@ function PrizeCard({ prize: p, onOpen }: { prize: CodePrize; onOpen: (id: string
           <ul aria-label="Who is viewing your photo">
             {p.winners?.map((w, i) => (
               <li key={i} className={w.state}>
+                <Face avatar={w.avatar} size={28} />
                 <b>{w.name}</b> {WINNER_STATE[w.state]}
               </li>
             ))}
@@ -430,7 +433,7 @@ function People({ view }: { view: CodeView }) {
       <ul className="cc-people">
         {view.members.map((m) => (
           <li key={m.id} className={m.connected ? '' : 'away'}>
-            <AvatarImg avatar={m.avatar} size={34} />
+            <Face avatar={m.avatar} size={40} />
             <span className="grow">
               {m.name}
               {m.id === view.you ? ' (you)' : ''}
@@ -467,8 +470,11 @@ function Talk({ view }: { view: CodeView }) {
       <div className="cc-lines" ref={list} role="log">
         {view.chat.map((c) => (
           <p key={c.id} className={c.by ? '' : 'sys'}>
-            {c.by && <b>{c.name}: </b>}
-            {c.text}
+            {c.avatar && <Face avatar={c.avatar} size={28} />}
+            <span>
+              {c.by && <b>{c.name}: </b>}
+              {c.text}
+            </span>
           </p>
         ))}
       </div>
