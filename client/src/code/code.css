@@ -313,3 +313,45 @@
 /* phones can type with their own keyboard through a box nobody sees */
 .cc-type { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; position: relative; margin-bottom: 8px; }
 .cc-typebox { position: absolute; left: 0; top: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; font-size: 16px; caret-color: transparent; }
+/* phones: one part of the room at a time, picked from a bar at the bottom */
+.cc-tabs, .cc-short { display: none; }
+@media (max-width: 760px) {
+  .cc-tabs { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; background: var(--parch); border-top: 3px solid var(--ink); padding-bottom: env(safe-area-inset-bottom); }
+  .cc-tabs button { flex: 1; position: relative; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 7px 2px 8px; border: 0; background: none; color: var(--ink); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+  .cc-tabs button span { font-size: 19px; line-height: 1; }
+  .cc-tabs button.on { background: var(--amber); }
+  .cc-unread { position: absolute; top: 3px; left: calc(50% + 8px); min-width: 18px; padding: 0 4px; border-radius: 9px; background: #c0392b; color: #fff; font-style: normal; font-size: 11px; line-height: 18px; }
+  .cc-main, .cc-main.has-left { padding: 8px 8px 76px; gap: 8px; }
+  .cc-main.tab-game > .cc-side, .cc-main.tab-game > .cc-left,
+  .cc-main.tab-chat > .cc-stage, .cc-main.tab-chat > .cc-left, .cc-main.tab-chat > .cc-side > :not(.cc-talk),
+  .cc-main.tab-people > .cc-stage, .cc-main.tab-people > .cc-side,
+  .cc-main.tab-prize > .cc-stage, .cc-main.tab-prize > .cc-left, .cc-main.tab-prize > .cc-side > .cc-talk { display: none; }
+  .cc-main.tab-chat .cc-lines { height: calc(100dvh - 235px); min-height: 160px; }
+  .cc-left .cc-people { max-height: none; }
+  /* a short top bar */
+  .cc-bar { padding: 5px 6px; gap: 4px; flex-wrap: wrap; justify-content: space-between; border-bottom-width: 3px; }
+  .cc-bar .cc-long { display: none; }
+  .cc-bar .cc-short { display: inline; }
+  .cc-bar .btn.tiny, .cc-bar .pill { font-size: 11px; padding: 3px 6px; box-shadow: none; }
+  .cc-bar .brand, .cc-bar .grow { display: none; }
+  .cc-bar .btn, .cc-bar .pill { white-space: nowrap; flex: none; }
+  /* the game itself: the round stays in sight, past guesses sit above the picker */
+  .cc-stage { display: flex; flex-direction: column; gap: 8px; }
+  .cc-stage > * { margin: 0; }
+  .cc-stage .panel { padding: 10px; }
+  .cc-status { position: sticky; top: 0; z-index: 5; order: -3; align-items: center; gap: 4px 10px; padding: 5px 8px; margin: 0 -8px; background: var(--night, #201a35); font-size: 14px; }
+  .cc-status b { font-size: 18px; }
+  .cc-keeper, .cc-ending { order: -2; }
+  .cc-board { order: -1; }
+  .cc-board .panel-title, .cc-board .cc-legend { display: none; }
+  .cc-board { max-height: 150px; overflow-y: auto; }
+  .cc-board .cc-guess + .cc-guess { margin-top: 6px; }
+  .cc-board .cc-by { font-size: 12px; }
+  .cc-leading { padding: 6px 10px; }
+  .cc-leading small, .cc-leading p { display: none; }
+  .cc-picker + .row + p.small { display: none; }
+  .cc-pic { height: 50px; }
+  .cc-type { margin-bottom: 6px; }
+}
+@media (max-width: 760px) { html:has(.cc-tabs) { scroll-padding-bottom: 84px; scroll-padding-top: 70px; } }
+@media (max-width: 760px) { .cc-room { overflow-x: clip; } }

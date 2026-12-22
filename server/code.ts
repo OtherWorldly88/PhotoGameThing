@@ -40,6 +40,8 @@ import { codeSilhouette, drawnSilhouette, readShape, shapeSilhouette, silhouette
 
 /** A host who has been disconnected this long is replaced. */
 const HOST_AWAY_MS = 60_000;
+/** Someone away this long is taken off the list. They can come back in with the room link. */
+const AWAY_KICK_MS = Number(process.env.AWAY_KICK_MS) || 3 * 60_000;
 const MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
 const MAX_MEMBERS = 40;
 /** Won photos kept per room. The oldest goes first, so one room can't fill the server's memory. */
@@ -407,6 +409,15 @@ export class CodeRoom {
     if (this.drawnClue?.ownerId === m.id) this.drawnClue = null;
     if (this.ownerId === m.id) this.ownerId = (this.members.find((x) => x.connected) ?? this.members[0])?.id ?? '';
     this.checkRound();
+  }
+  /** Takes people who have been away too long off the list. Nobody is blocked, so they can join again. */
+  sweep() {
+    const gone = this.members.filter((m) => !m.connected && m.id !== this.keeperId && Date.now() - m.awaySince > AWAY_KICK_MS);
+    for (const m of gone) {
+      this.remove(m);
+      this.say(`${m.name} was away too long and left the room.`);
+    }
+    return gone.length > 0;
   }
   dispose() {
     this.clock(0);
@@ -805,6 +816,8 @@ export function crackTheCode(io: Server, { allow, clientIp, page }: Deps) {
       } else if (room.emptySince === null && !room.solo && hostAway(room)) {
         // a host who has been gone a minute hands over to someone who is here
         if (room.passHost()) send(room);
+      } else if (room.emptySince === null && !room.solo && room.sweep()) {
+        send(room);
       } else if (room.emptySince === null && room.phase === 'play' && room.members.some((m) => !m.connected)) {
         const before = room.phase + room.round;
         room.checkRound();
