@@ -88,6 +88,12 @@ export async function photoSilhouette(source: Buffer, level: number): Promise<Bu
   for (let i = 0; i < out.length; i++) out[i] = Math.max(0, Math.min(255, 128 - (value[i] - t) * 24));
   return framed(sharp(out, { raw: { width: w, height: h, channels: 1 } }));
 }
+/** The cover made from a proper outline of the person: slightly rounded off at level 0, the real edge by level 3. */
+export async function outlineSilhouette({ data, w, h }: Shape, level: number): Promise<Buffer> {
+  const sigma = [5, 3, 1.5, 0.5][Math.max(0, Math.min(3, level))];
+  const soft = await sharp(data, { raw: { width: w, height: h, channels: 1 } }).blur(sigma).toColourspace('b-w').raw().toBuffer();
+  return framed(sharp(Buffer.from(soft.map((v) => Math.max(0, Math.min(255, 128 - (v - 110) * 12)))), { raw: { width: w, height: h, channels: 1 } }));
+}
 /** Every silhouette goes out in the same 4:3 white frame. */
 const framed = (s: ReturnType<typeof sharp>) => s.resize(SIDE, (SIDE * 3) / 4, { fit: 'contain', background: '#fff' }).webp({ quality: 80 }).toBuffer();
 
@@ -96,6 +102,18 @@ const framed = (s: ReturnType<typeof sharp>) => s.resize(SIDE, (SIDE * 3) / 4, {
  * part of the photo can come through. Returns null if it isn't a picture or nothing is painted.
  */
 export async function drawnSilhouette(bytes: Buffer): Promise<Buffer | null> {
+  const shape = await readShape(bytes);
+  if (!shape) return null;
+  const { data, w, h } = shape;
+  return framed(sharp(Buffer.from(data.map((v) => 255 - v)), { raw: { width: w, height: h, channels: 1 } }));
+}
+export interface Shape {
+  data: Buffer;
+  w: number;
+  h: number;
+}
+/** The painted part of a picture, small. Null if it isn't a picture or nothing is painted. */
+export async function readShape(bytes: Buffer): Promise<Shape | null> {
   try {
     const { data, info } = await sharp(bytes, { limitInputPixels: 4_000_000 })
       .ensureAlpha()
@@ -104,8 +122,7 @@ export async function drawnSilhouette(bytes: Buffer): Promise<Buffer | null> {
       .raw()
       .toBuffer({ resolveWithObject: true });
     if (!data.some((v) => v > 127)) return null;
-    const out = Buffer.from(data.map((v) => 255 - v));
-    return await framed(sharp(out, { raw: { width: info.width, height: info.height, channels: 1 } }));
+    return { data, w: info.width, h: info.height };
   } catch {
     return null;
   }

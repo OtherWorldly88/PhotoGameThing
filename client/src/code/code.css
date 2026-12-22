@@ -185,3 +185,5 @@
 .cc-step-picture { display: grid; place-items: center; margin-top: 16px; }
 .cc-step-nav { flex-wrap: nowrap; }
 @media (max-width: 520px) { .cc-step { min-height: 320px; } }
+/* while drawing, the black shape is tinted so it shows up on dark photos too */
+.cc-easel:not(.solid) canvas { filter: invert(1) sepia(1) saturate(30) hue-rotate(270deg); }

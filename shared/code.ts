@@ -263,6 +263,8 @@ export interface CodeView {
   myPhoto?: string | null;
   /** The code holder's photo at drawing size. */
   drawOn: string | null;
+  /** the photo's black and white cover uses a proper outline of the person */
+  outlined: boolean;
   uploadUrl?: string;
   /** The keeper sees the code; everyone does once it is cracked or the keeper shows it. */
   secret: string | null;

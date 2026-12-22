@@ -23,7 +23,7 @@ import {
   type PrizeWinner,
 } from '../shared/code.ts';
 import { acceptUpload, dropUpload, teaserImage, uploadThumb, viewImage, type PhotoSource } from './photos.ts';
-import { codeSilhouette, drawnSilhouette, photoSilhouette, silhouetteSource } from './silhouette.ts';
+import { codeSilhouette, drawnSilhouette, outlineSilhouette, photoSilhouette, readShape, silhouetteSource, type Shape } from './silhouette.ts';
 
 const MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
 const MAX_MEMBERS = 40;
@@ -61,6 +61,8 @@ interface Photo {
   /** a small copy to make silhouettes from; practice photos have none */
   small?: Buffer;
   silhouettes?: Map<number, Promise<Buffer>>;
+  /** the person's outline, found in the owner's browser */
+  outline?: Shape;
 }
 interface Prize extends Photo {
   winners: Set<string>;
@@ -273,7 +275,7 @@ export class CodeRoom {
   /** The photo becomes a prize for everyone who was guessing. */
   private awardPhoto() {
     if (!this.photo) return;
-    this.prizes.push({ ...this.photo, small: undefined, silhouettes: undefined, winners: new Set(this.guessers().map((m) => m.id)), claimed: new Map(), viewing: new Set() });
+    this.prizes.push({ ...this.photo, small: undefined, silhouettes: undefined, outline: undefined, winners: new Set(this.guessers().map((m) => m.id)), claimed: new Map(), viewing: new Set() });
     this.photo = null;
     this.photoShown = true;
     if (this.prizes.length > MAX_PRIZES) this.dropPrize(this.prizes[0]);
@@ -510,9 +512,10 @@ export class CodeRoom {
       myVote: this.ballots.get(me.id)?.letters ?? null,
       chat: this.chat,
       hasPhoto: !!this.photo,
-      teaser: this.photo && (keeper || this.phase !== 'lobby') ? img('t', this.photo.id, `?l=${this.teaseLevel()}${this.settings.cover}`) : null,
+      teaser: this.photo && (keeper || this.phase !== 'lobby') ? img('t', this.photo.id, `?l=${this.teaseLevel()}${this.settings.cover}${this.photo.outline ? 'o' : ''}`) : null,
       drawnClue: this.drawnClue && (this.phase === 'lobby' ? keeper : this.settings.clue === 'drawn') ? img('c', this.drawnClue.id) : null,
       figure: this.figureId && this.phase !== 'lobby' ? img('f', this.figureId) : null,
+      outlined: keeper && !!this.photo?.outline,
       drawOn: keeper && this.phase === 'lobby' && this.photo?.small ? img('o', this.photo.id) : null,
       myPhoto: keeper ? (this.photo ? img('m', this.photo.id) : null) : undefined,
       uploadUrl: keeper ? `/upload/crack/${this.code}/${me.imgKey}` : undefined,
@@ -556,7 +559,7 @@ export class CodeRoom {
     if (this.settings.cover !== 'silhouette' || !photo.small) return teaserImage(photo.src, 0.5, level);
     photo.silhouettes ??= new Map();
     let made = photo.silhouettes.get(level);
-    if (!made) photo.silhouettes.set(level, (made = photoSilhouette(photo.small, level)));
+    if (!made) photo.silhouettes.set(level, (made = photo.outline ? outlineSilhouette(photo.outline, level) : photoSilhouette(photo.small, level)));
     return made;
   }
 
@@ -723,7 +726,28 @@ export function crackTheCode(io: Server, { allow, clientIp, page }: Deps) {
       };
       const room = rooms.get(up[1]);
       const me = room?.members.find((m) => m.imgKey === up[2]);
+      const outline = url.searchParams.get('outline');
       const ready = () => !!room && !!me && room.keeperId === me.id && room.phase === 'lobby';
+      if (outline !== null && room && me) {
+        // the outline can take a while to find, so it may still arrive once the guessing has begun
+        const mine = () => (room.photo?.id === outline && room.photo.ownerId === me.id ? room.photo : null);
+        if (!mine()) return reply(409, 'That photo is gone.');
+        if (!allow(`ccup|${me.id}`, 20, 60_000)) return reply(429, 'Too many at once. Wait a moment.');
+        const chunks: Buffer[] = [];
+        let size = 0;
+        for await (const c of req) {
+          size += (c as Buffer).length;
+          if (size > 2 * 1024 * 1024) return reply(413, 'That outline is too big.');
+          chunks.push(c as Buffer);
+        }
+        const shape = await readShape(Buffer.concat(chunks));
+        const photo = mine();
+        if (!shape || !photo) return reply(shape ? 409 : 415, 'That outline did not work.');
+        photo.outline = shape;
+        photo.silhouettes = undefined;
+        send(room);
+        return reply(200);
+      }
       if (!room || !me || !ready()) return reply(403, 'Only the person setting the code can add a photo, before the game starts.');
       const drawing = url.searchParams.get('drawing') === '1';
       if (drawing && !room.photo) return reply(409, 'Add a photo first.');

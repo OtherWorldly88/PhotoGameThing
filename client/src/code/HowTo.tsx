@@ -108,7 +108,7 @@ const HOST_STEPS: Step[] = [
   },
   {
     title: 'Give them a silhouette clue',
-    text: 'You can show the room a shape from the first round. Have it made from your Body letters, or draw it yourself over your photo.',
+    text: 'You can show the room a shape from the first round. Have it made from your Body letters, or trace it from your photo.',
     picture: <Figure letters={['H', 'C', 'M']} />,
   },
   {
