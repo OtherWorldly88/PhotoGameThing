@@ -25,6 +25,7 @@ export function Room({ view }: { view: CodeView }) {
     document.addEventListener('visibilitychange', tell);
     return () => document.removeEventListener('visibilitychange', tell);
   }, [looking]);
+  const showVotes = !view.solo && view.phase === 'play';
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(`${location.origin}/code.html?code=${view.code}`);
@@ -60,7 +61,8 @@ export function Room({ view }: { view: CodeView }) {
           Leave
         </button>
       </header>
-      <main className="cc-main">
+      <main className={`cc-main ${showVotes ? 'has-left' : ''}`}>
+        {showVotes && <Votes view={view} />}
         <div className="cc-stage">
           {view.phase === 'lobby' ? view.isKeeper ? <Setup view={view} /> : <Waiting view={view} /> : <Play view={view} onOpen={setOpen} />}
         </div>
@@ -102,6 +104,33 @@ function nameLayer(text: string) {
   const safe = text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="220" height="110"><text x="110" y="62" text-anchor="middle" transform="rotate(-24 110 55)" font-family="sans-serif" font-size="17" font-weight="bold" fill="#fff" stroke="#000" stroke-width="0.6" opacity="0.3">${safe}</text></svg>`;
   return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+}
+
+/** Everyone's vote so far this round, on the left. */
+function Votes({ view }: { view: CodeView }) {
+  const slots = useMemo(() => slotsOf(view.settings), [view.settings]);
+  const voters = view.members.filter((m) => (view.settings.mystery || !m.keeper) && m.connected);
+  return (
+    <aside className="cc-left">
+      <Panel title="Votes this round">
+        <ul className="cc-ballots">
+          {voters.map((m) => (
+            <li key={m.id}>
+              <span className="cc-who">
+                <Face avatar={m.avatar} size={30} />
+                <b>
+                  {m.name}
+                  {m.id === view.you ? ' (you)' : ''}
+                </b>
+                {m.done && <small>done</small>}
+              </span>
+              {m.vote ? <CodeRow slots={slots} letters={m.vote} /> : <small className="muted">still choosing</small>}
+            </li>
+          ))}
+        </ul>
+      </Panel>
+    </aside>
+  );
 }
 
 function Waiting({ view }: { view: CodeView }) {

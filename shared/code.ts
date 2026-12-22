@@ -256,6 +256,8 @@ export interface CodeMember {
   done: boolean;
   /** has a letter in every place, or said they're done */
   voted: boolean;
+  /** Their vote so far this round, for the votes panel. null while there is none. */
+  vote: (string | null)[] | null;
   /** After a game: has asked to host the next one. */
   wantsHost: boolean;
 }

@@ -188,6 +188,7 @@ export class CodeRoom {
     this.volunteers.clear();
     this.phase = 'play';
     this.openRound();
+    this.warmPrize();
     this.say(`${this.settings.mystery ? 'The word is picked' : 'The code is set'}. ${this.rounds} round${this.rounds === 1 ? '' : 's'} to crack it.`);
   }
 
@@ -309,7 +310,21 @@ export class CodeRoom {
     this.prizes.push({ ...this.photo, small: undefined, silhouette: undefined, outline: undefined, winners: new Set(this.guessers().map((m) => m.id)), claimed: new Map(), viewing: new Set(), blurred: this.settings.reward === 'blurred' });
     this.photo = null;
     this.photoShown = true;
+    this.warmPrize();
     if (this.prizes.length > MAX_PRIZES) this.dropPrize(this.prizes[0]);
+  }
+  /**
+   * Gets each guesser's own copy of the prize ready ahead of time, one after another, so it opens at once when they claim it.
+   * Nothing is sent to anyone here: a copy still only goes out to a winner who has claimed it.
+   */
+  private warmPrize() {
+    const src = (this.photo ?? this.prizes[this.prizes.length - 1])?.src;
+    if (!src || hasMotion(src)) return;
+    const blurred = this.settings.reward === 'blurred';
+    const names = this.guessers().map((m) => `${m.name} · ${this.code}`);
+    void (async () => {
+      for (const watermark of names) await (blurred ? blurredImage(src, watermark) : viewImage(src, { watermark })).catch(() => null);
+    })();
   }
   private dropPrize(p: Prize) {
     this.prizes = this.prizes.filter((x) => x !== p);
@@ -565,6 +580,7 @@ export class CodeRoom {
         owner: m.id === this.ownerId,
         done: !!this.ballots.get(m.id)?.done,
         voted: this.hasVoted(m.id),
+        vote: playing ? (this.ballots.get(m.id)?.letters ?? null) : null,
         wantsHost: this.phase === 'over' && this.volunteers.has(m.id),
       })),
       guesses: this.guesses,
