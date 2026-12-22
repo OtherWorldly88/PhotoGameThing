@@ -934,3 +934,15 @@ body.board-open .side { padding-bottom: 190px; }
 .welcome-modal .welcome-steps li { font-size: 15px; }
 
 .other-game { align-self: center; color: #ffe6a8; font-weight: 600; }
+/* the funhouse front door, shared by every game */
+.fh-me { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; color: #fbf1dc; font-size: 17px; }
+.fh-me .avatar { flex: none; }
+.fh-code { width: 130px; font-size: 22px; letter-spacing: .25em; text-align: center; text-transform: uppercase; font-weight: 700; }
+.fh-games { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.fh-game { display: flex; flex-direction: column; gap: 6px; text-align: left; padding: 0 0 14px; overflow: hidden; background: var(--parch); color: var(--ink); border: 3px solid var(--ink); border-radius: 16px; box-shadow: 4px 4px 0 var(--ink); cursor: pointer; font: inherit; }
+.fh-game:hover, .fh-game:focus-visible { transform: translateY(-2px); box-shadow: 6px 6px 0 var(--ink); }
+.fh-game b { font-size: 22px; padding: 4px 14px 0; }
+.fh-game > span:last-child { padding: 0 14px; font-size: 14.5px; color: var(--ink-soft); }
+.fh-art { height: 130px; background-size: cover; background-position: center; border-bottom: 3px solid var(--ink); }
+@media (max-width: 760px) { .fh-games { grid-template-columns: 1fr; } .fh-art { height: 90px; } .landing:has(.fh-card) { padding: 10px; } .landing-card.fh-card { padding: 16px; } .fh-card .title { font-size: 34px; } }
+.fh-me .btn.ghost { color: #fbf1dc; border-color: #cbbfe6; background: rgba(255,255,255,.08); box-shadow: none; }

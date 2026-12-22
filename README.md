@@ -1,5 +1,7 @@
 # Behind Closed Doors (prototype)
 
+**MeoW's Funhouse.** The front page (`/`) is one door for every game: the age box, then a name and look picked once and remembered on the device (`client/src/profile.ts`), then a choice of Behind Closed Doors or Crack the Code, or a code box. The server answers `/where/CODE` with the game a code belongs to, so a code or an invite link from either game leads straight to its room. The two games never hand out the same code.
+
 A late-night house party game for a phone or laptop each. The host's photos sit in six escalating tiers behind locked doors. Guests share key clues, vote on a door and turn their keys in its lock, while secret Greedies and a Collector try to keep photos for themselves.
 
 This is the first playable prototype. Prize photos are numbered placeholders only.

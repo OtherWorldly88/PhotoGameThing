@@ -3,6 +3,7 @@ import { AVATARS, type Avatar } from '../../../shared/types.ts';
 import { AvatarImg, Panel, art } from '../ui.tsx';
 import { dismiss, hasSeat, send, useCode } from './net.ts';
 import { Room } from './Room.tsx';
+import { isAdult, loadProfile, saveProfile, setAdult as rememberAdult } from '../profile.ts';
 
 export function CodeApp() {
   const { view, notice, gone } = useCode();
@@ -23,13 +24,32 @@ export function CodeApp() {
   );
 }
 
+/** Set once a room link has been followed on this page load, so leaving the room doesn't walk you straight back in. */
+let walkedIn = false;
+/** Whether this page was opened by someone who had already stepped inside the funhouse in this tab. */
+const cameInKnown = isAdult() && !!loadProfile().name.trim();
+
 function Front({ gone }: { gone: string | null }) {
   const linkCode = (new URLSearchParams(location.search).get('code') ?? '').toUpperCase().slice(0, 4);
-  const [adult, setAdult] = useState(false);
-  const [name, setName] = useState('');
+  // who you are comes from the funhouse's front door when you came in that way
+  const [saved] = useState(loadProfile);
+  const [adult, setAdult] = useState(isAdult);
+  const [name, setName] = useState(saved.name);
   const [code, setCode] = useState(linkCode);
-  const [avatar, setAvatar] = useState<Avatar>(() => AVATARS[Math.floor(Math.random() * AVATARS.length)]);
+  const [avatar, setAvatar] = useState<Avatar>(saved.avatar);
   const ready = adult && !!name.trim();
+  const [known] = useState(() => isAdult() && !!saved.name.trim());
+  const [change, setChange] = useState(false);
+  useEffect(() => {
+    rememberAdult(adult);
+    if (name.trim()) saveProfile({ name, avatar });
+  }, [adult, name, avatar]);
+  // someone who already stepped inside and followed a code goes straight into the room
+  useEffect(() => {
+    if (linkCode.length !== 4 || !cameInKnown || walkedIn || gone) return;
+    walkedIn = true;
+    send({ t: 'join', code: linkCode, name: saved.name, avatar: saved.avatar });
+  }, [linkCode, gone, saved]);
   // someone who followed a room link only needs to say who they are
   if (linkCode.length === 4)
     return (
@@ -73,9 +93,21 @@ function Front({ gone }: { gone: string | null }) {
         <h1 className="title">Crack the Code</h1>
         <p className="subtitle">One of you picks a secret code from the anatomy charts. Everyone else votes on each letter to guess it together, and wins the photo behind it.</p>
         {gone && <p className="cc-gone">{gone}</p>}
-        <Panel>
-          <Who adult={adult} setAdult={setAdult} name={name} setName={setName} avatar={avatar} setAvatar={setAvatar} />
-        </Panel>
+        {known && !change ? (
+          <div className="fh-me">
+            <AvatarImg avatar={avatar} size={64} />
+            <span>
+              Playing as <b>{name.trim()}</b>
+            </span>
+            <button className="btn tiny ghost" onClick={() => setChange(true)}>
+              Change name or look
+            </button>
+          </div>
+        ) : (
+          <Panel>
+            <Who adult={adult} setAdult={setAdult} name={name} setName={setName} avatar={avatar} setAvatar={setAvatar} />
+          </Panel>
+        )}
         <div className="landing-split">
           <Panel title="Join a room">
             <label className="field">
@@ -98,7 +130,7 @@ function Front({ gone }: { gone: string | null }) {
         </div>
         {!ready && <p className="subtitle small">Tick the box and type a name to begin.</p>}
         <a className="cc-other" href="/">
-          Go to Behind Closed Doors
+          Back to MeoW's Funhouse
         </a>
       </div>
     </div>

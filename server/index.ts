@@ -45,6 +45,18 @@ const http = createServer(async (req, res) => {
   try {
     const url = new URL(req.url ?? '/', 'http://x');
     if (await crackHttp(req, res, url)) return; // the second game, Crack the Code
+    // the front door asks which game a code belongs to, so one code box serves every game
+    const where = url.pathname.match(/^\/where\/([A-Za-z]{4})$/);
+    if (where) {
+      const c = where[1].toUpperCase();
+      const ip = clientIp(req.headers, req.socket.remoteAddress) ?? '?';
+      if (!allow(`where|${ip}`, 30, 60_000)) {
+        res.writeHead(429, { 'Content-Type': 'application/json' }).end('{"game":null}');
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify({ game: games.has(c) ? 'house' : crackHttp.has(c) ? 'code' : null }));
+      return;
+    }
     // the host adds a photo: POST /upload/<party>/<host key>?tier=N with the image bytes as the body
     const up = url.pathname.match(/^\/upload\/([A-Z]{4})\/(k[a-z0-9]+)$/);
     if (up && req.method === 'POST') {
@@ -148,7 +160,7 @@ function allow(key: string, max: number, ms: number) {
 }
 
 // Crack the Code runs beside the house party on the same server, in its own Socket.IO namespace
-const crackHttp = crackTheCode(io, { allow, clientIp, page: join(DIST, 'code.html') });
+const crackHttp = crackTheCode(io, { allow, clientIp, page: join(DIST, 'code.html'), taken: (c) => games.has(c) });
 
 /** Forget a party only once nobody at all has been connected to it for 45 minutes. A finished party stays open like any other. */
 setInterval(() => {
@@ -177,7 +189,7 @@ function newCode() {
   const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
   for (;;) {
     const c = Array.from({ length: 4 }, () => A[Math.floor(Math.random() * A.length)]).join('');
-    if (!games.has(c)) return c;
+    if (!games.has(c) && !crackHttp.has(c)) return c;
   }
 }
 
