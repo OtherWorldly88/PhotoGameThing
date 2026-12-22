@@ -235,3 +235,27 @@
 .cc-key-btn .cc-voters { right: -4px; bottom: -6px; }
 .cc-key-btn .cc-voters .cc-face { width: 18px !important; height: 18px !important; }
 .cc-talk form .cc-emoji { padding: 0 8px; min-height: 0; font-size: 18px; }
+.cc-full-wrap { position: relative; width: fit-content; max-width: 100%; margin: 0 auto; }
+.cc-full-wrap .cc-full { width: auto; max-width: 100%; }
+.cc-mark { position: absolute; inset: 0; pointer-events: none; border-radius: 10px; background-repeat: repeat; }
+.cc-about { flex: none; width: 34px; height: 34px; object-fit: cover; border-radius: 6px; border: 2px solid var(--ink); display: inline-grid; place-items: center; font-size: 18px; background: #fffaf0; }
+/* the votes panel sits on the left on wide screens, and under the game on narrow ones */
+.cc-main.has-left { grid-template-columns: 250px minmax(0, 1fr) 320px; max-width: 1400px; }
+.cc-left { min-width: 0; }
+.cc-ballots { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.cc-ballots li { display: grid; gap: 4px; }
+.cc-who { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.cc-who b { overflow-wrap: anywhere; }
+.cc-who small { margin-left: auto; color: var(--ink-soft); }
+.cc-ballots .cc-row { gap: 4px 8px; }
+.cc-ballots .cc-tiles { gap: 3px; }
+.cc-ballots .cc-tile { width: 30px; height: 30px; font-size: 15px; border-width: 2px; border-radius: 7px; }
+.cc-ballots .cc-group > small { font-size: 10.5px; }
+@media (max-width: 1240px) {
+  .cc-main.has-left { grid-template-columns: minmax(0, 1fr) 320px; max-width: 1120px; }
+  .cc-left { order: 3; grid-column: 1; }
+}
+@media (max-width: 900px) {
+  .cc-main.has-left { grid-template-columns: minmax(0, 1fr); }
+}
+.cc-word { max-width: 200px; text-transform: uppercase; letter-spacing: 6px; font-weight: 700; font-size: 20px; }

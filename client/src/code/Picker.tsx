@@ -83,6 +83,11 @@ export function Picker({
   known?: Record<string, Mark>;
 }) {
   const [at, setAt] = useState(() => Math.max(0, draft.findIndex((l) => !l)));
+  // after Clear, start again from the first box
+  const empty = draft.every((l) => !l);
+  useEffect(() => {
+    if (empty) setAt(0);
+  }, [empty]);
   const active = Math.min(at, slots.length - 1);
   const slot = slots[active];
   const word = slot.chart === 'word';

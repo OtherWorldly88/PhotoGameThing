@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { slotsOf, type CodeSettings, type CodeView } from '../../../shared/code.ts';
+import { hostPlays, slotsOf, type CodeSettings, type CodeView } from '../../../shared/code.ts';
 import { Modal } from '../ui.tsx';
 import { Figure } from './Figure.tsx';
 import { CodeRow } from './Picker.tsx';
@@ -26,7 +26,7 @@ function markSeen(role: Role) {
 /** Opens by itself the first time someone plays each role, and from the button in the top bar after that. */
 export function useHowTo(view: CodeView) {
   // in the word game the host plays along once it starts
-  const role: Role = view.isKeeper && !(view.settings.mystery && view.phase !== 'lobby') ? 'host' : 'player';
+  const role: Role = view.isKeeper && !(hostPlays(view.settings) && view.phase !== 'lobby') ? 'host' : 'player';
   const [open, setOpen] = useState(false);
   useEffect(() => {
     if (!hasSeen(role)) setOpen(true);
@@ -66,7 +66,9 @@ function playerSteps(view: CodeView): Step[] {
     {
       title: 'Crack the secret code',
       text: word
-        ? 'The computer picks a secret 5-letter word. Nobody knows it, not even the host. Work it out together before the rounds run out.'
+        ? s.ownWord
+          ? 'The host picks a secret 5-letter word. Work it out together before the rounds run out.'
+          : 'The computer picks a secret 5-letter word. Nobody knows it, not even the host. Work it out together before the rounds run out.'
         : `${solo ? 'The computer' : 'The host'} picks a secret code. Each letter stands for one square on a chart. ${solo ? 'Work it out' : 'Work it out together'} before the rounds run out.`,
       picture: <CodeRow slots={EXAMPLE} letters={[null, null, null]} />,
     },

@@ -19,6 +19,7 @@ export function Setup({ view }: { view: CodeView }) {
   const set = (settings: Partial<CodeSettings>) => send({ t: 'setup', settings });
   const others = view.members.filter((m) => !m.keeper && m.connected).length;
   const full = draft.every(Boolean);
+  const [word, setWord] = useState('');
   const [pasted, setPasted] = useState('');
   const [pasteNote, setPasteNote] = useState<{ ok: boolean; text: string } | null>(null);
   const paste = (text: string) => {
@@ -38,14 +39,18 @@ export function Setup({ view }: { view: CodeView }) {
   return (
     <>
       <Panel title="1. Choose the code">
-        <div className="cc-choice" role="radiogroup" aria-label="Whose code">
-          <button role="radio" aria-checked={!s.mystery} className={s.mystery ? '' : 'on'} onClick={() => set({ mystery: false })}>
+        <div className="cc-choice three" role="radiogroup" aria-label="Whose code">
+          <button role="radio" aria-checked={!s.mystery} className={s.mystery ? '' : 'on'} onClick={() => set({ mystery: false, ownWord: false })}>
             <b>My own code</b>
             <span>You pick it and the room guesses it. You watch and run the game.</span>
           </button>
-          <button role="radio" aria-checked={s.mystery} className={s.mystery ? 'on' : ''} onClick={() => set({ mystery: true })}>
-            <b>Guess the word</b>
+          <button role="radio" aria-checked={s.mystery && !s.ownWord} className={s.mystery && !s.ownWord ? 'on' : ''} onClick={() => set({ mystery: true, ownWord: false })}>
+            <b>Guess a random word</b>
             <span>The computer picks a secret 5-letter word. Nobody knows it, so you guess along with the room.</span>
+          </button>
+          <button role="radio" aria-checked={s.mystery && s.ownWord} className={s.mystery && s.ownWord ? 'on' : ''} onClick={() => set({ mystery: true, ownWord: true })}>
+            <b>Guess my word</b>
+            <span>You type a secret 5-letter word and the room guesses it. You watch and run the game.</span>
           </button>
         </div>
         {!s.mystery && (
@@ -77,7 +82,16 @@ export function Setup({ view }: { view: CodeView }) {
           </label>
         </div>
         )}
-        {s.mystery && <p>The word is picked when you press Start. It stays hidden from everyone, you included, until the room gets it or you show it.</p>}
+        {s.mystery && s.ownWord && (
+          <label className="field">
+            Your secret word
+            <input className="cc-word" value={word} onChange={(e) => setWord(e.target.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 5))} placeholder="5 letters" autoComplete="off" spellCheck={false} aria-describedby="cc-word-note" />
+            <span id="cc-word-note" className="small muted">
+              It has to be a real word. Nobody sees it until the room gets it or you show it.
+            </span>
+          </label>
+        )}
+        {s.mystery && !s.ownWord && <p>The word is picked when you press Start. It stays hidden from everyone, you included, until the room gets it or you show it.</p>}
         {!s.mystery && <Picker key={slots.length + s.charts.join()} slots={slots} draft={draft} onChange={setDraft} />}
         {!s.mystery && (
         <div className="row wrap">
@@ -108,7 +122,7 @@ export function Setup({ view }: { view: CodeView }) {
       </Panel>
       <PhotoStep view={view} />
       {!s.mystery && <ClueStep view={view} body={draft.slice(0, s.fourth ? 4 : 3)} />}
-      <Panel title="4. How hard?">
+      <Panel title={s.mystery ? "3. How hard?" : "4. How hard?"}>
         {s.mystery ? (
           <p>Green is a right letter, yellow is a letter in the word but in another place, and grey is not in the word.</p>
         ) : (
@@ -156,10 +170,10 @@ export function Setup({ view }: { view: CodeView }) {
         </label>
       </Panel>
       <div className="cc-go">
-        <button className="btn primary big" disabled={(!full && !s.mystery) || !others} onClick={() => send({ t: 'start', secret: s.mystery ? '' : draft.join('') })}>
+        <button className="btn primary big" disabled={(s.mystery ? s.ownWord && word.length !== 5 : !full) || !others} onClick={() => send({ t: 'start', secret: s.mystery ? (s.ownWord ? word : '') : draft.join('') })}>
           Start the game
         </button>
-        <span>{!full && !s.mystery ? `${draft.filter((l) => !l).length} letters still to pick.` : !others ? `Send the invite link. Room ${view.code} is waiting for players.` : `${others} ready to guess.`}</span>
+        <span>{s.mystery && s.ownWord && word.length !== 5 ? 'Type your 5-letter word.' : !full && !s.mystery ? `${draft.filter((l) => !l).length} letters still to pick.` : !others ? `Send the invite link. Room ${view.code} is waiting for players.` : `${others} ready to guess.`}</span>
       </div>
     </>
   );

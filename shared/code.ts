@@ -171,6 +171,8 @@ export interface CodeSettings {
   clue: 'none' | 'figure' | 'drawn';
   /** Guess the word: the computer picks a real word, so nobody knows it and the host guesses with the room. */
   mystery: boolean;
+  /** Word game only: the host typed the word, so they know it and don't guess. */
+  ownWord: boolean;
   /** What winners get: the real photo, or only a blurred version of it. */
   reward: 'clear' | 'blurred';
 }
@@ -192,6 +194,8 @@ export interface Slot {
   /** 0 to 3: which grid of the chart */
   n: number;
 }
+/** The host guesses along when the computer picked the word. */
+export const hostPlays = (s: Pick<CodeSettings, 'mystery' | 'ownWord'>) => s.mystery && !s.ownWord;
 export const lettersOf = (s: Pick<CodeSettings, 'mystery'>) => (s.mystery ? ALPHABET : LETTERS);
 export const slotsOf = (s: Pick<CodeSettings, 'charts' | 'fourth' | 'mystery'>): Slot[] =>
   s.mystery
@@ -256,6 +260,8 @@ export interface CodeMember {
   done: boolean;
   /** has a letter in every place, or said they're done */
   voted: boolean;
+  /** Their vote so far this round, for the votes panel. null while there is none. */
+  vote: (string | null)[] | null;
   /** After a game: has asked to host the next one. */
   wantsHost: boolean;
 }
@@ -282,8 +288,6 @@ export interface CodePrize {
   blurred: boolean;
   /** it moves when opened */
   animated: boolean;
-  /** The photo's own chat, for its owner and the winners who have claimed it. null until you may read it. */
-  comments: CodeChat[] | null;
   /** Only the photo's owner gets this. */
   winners?: PrizeWinner[];
 }
@@ -293,6 +297,8 @@ export interface CodeChat {
   avatar: Avatar | null;
   text: string;
   by: string | null;
+  /** a comment on this prize photo, made while it was open */
+  photo?: string;
 }
 export interface Voter {
   name: string;
