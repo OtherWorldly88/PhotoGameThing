@@ -24,6 +24,11 @@ export function CodeApp() {
   );
 }
 
+/** Set once a room link has been followed on this page load, so leaving the room doesn't walk you straight back in. */
+let walkedIn = false;
+/** Whether this page was opened by someone who had already stepped inside the funhouse in this tab. */
+const cameInKnown = isAdult() && !!loadProfile().name.trim();
+
 function Front({ gone }: { gone: string | null }) {
   const linkCode = (new URLSearchParams(location.search).get('code') ?? '').toUpperCase().slice(0, 4);
   // who you are comes from the funhouse's front door when you came in that way
@@ -40,12 +45,11 @@ function Front({ gone }: { gone: string | null }) {
     if (name.trim()) saveProfile({ name, avatar });
   }, [adult, name, avatar]);
   // someone who already stepped inside and followed a code goes straight into the room
-  const [tried, setTried] = useState(false);
   useEffect(() => {
-    if (linkCode.length !== 4 || !known || tried || gone) return;
-    setTried(true);
+    if (linkCode.length !== 4 || !cameInKnown || walkedIn || gone) return;
+    walkedIn = true;
     send({ t: 'join', code: linkCode, name: saved.name, avatar: saved.avatar });
-  }, [linkCode, known, tried, gone, saved]);
+  }, [linkCode, gone, saved]);
   // someone who followed a room link only needs to say who they are
   if (linkCode.length === 4)
     return (
