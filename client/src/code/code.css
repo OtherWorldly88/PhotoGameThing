@@ -165,12 +165,25 @@
 .cc-easel.solid canvas { opacity: 1; }
 
 /* picture squares */
-.cc-cell.pic { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding: 4px 2px 3px; }
-.cc-pic { height: 74px; max-width: 100%; }
-.cc-pic path { fill: currentColor; }
 .cc-corner { position: absolute; left: 6px; top: 3px; font-size: 16px; }
-.cc-cell.out .cc-pic { opacity: .35; }
-@media (max-width: 520px) { .cc-pic { height: 62px; } .cc-corner { left: 4px; top: 2px; font-size: 14px; } }
+/* colour pictures from the chart page; standing figures on the Body chart get taller squares */
+.cc-cell.art { --cell-bg: #f6f7f6; display: block; padding: 0; background: var(--cell-bg); aspect-ratio: 1; min-height: 0; }
+.cc-cell.art.tall { aspect-ratio: 3 / 4; }
+.cc-art { display: block; width: 100%; height: 100%; }
+.cc-cell.art .cc-corner { left: 3px; top: 2px; min-width: 20px; padding: 1px 4px; border-radius: 6px; background: #fff; color: var(--n); font-size: 14px; line-height: 1.2; text-decoration: none; }
+/* the chosen square keeps a light background, so the drawing's dark outline still shows */
+.cc-cell.art.on { --cell-bg: color-mix(in srgb, var(--n) 20%, #fff); color: var(--n); box-shadow: inset 0 0 0 2px var(--n); }
+.cc-cell.art.on .cc-corner { background: var(--n); color: #fff; }
+.cc-cell.art.out:not(.on) { --cell-bg: #ece0c8; background: var(--cell-bg); }
+.cc-cell.art.out:not(.on) .cc-art { opacity: .3; }
+.cc-cell.art.out:not(.on) .cc-corner { background: transparent; color: #8a7965; text-decoration: line-through; }
+.cc-head.with-profile { flex-direction: row; align-items: center; justify-content: space-between; gap: 4px; }
+.cc-head > span { display: flex; flex-direction: column; min-width: 0; }
+.cc-profile { flex: none; width: 30px; height: 47px; }
+.cc-grid.profiles { grid-template-columns: minmax(122px, 1.3fr) repeat(5, minmax(0, 1fr)); }
+/* no room for the side views beside the names on a phone */
+@media (max-width: 520px) { .cc-profile { display: none; } .cc-grid.profiles { grid-template-columns: 74px repeat(5, minmax(0, 1fr)); } .cc-cell.art .cc-corner { font-size: 12px; min-width: 16px; padding: 0 3px; } }
+@media (max-width: 520px) { .cc-corner { left: 4px; top: 2px; font-size: 14px; } }
 
 .cc-choice.three { grid-template-columns: repeat(3, 1fr); }
 .cc-drawn { width: 200px; border: 2px solid var(--ink); border-radius: 10px; }
@@ -349,7 +362,6 @@
   .cc-leading { padding: 6px 10px; }
   .cc-leading small, .cc-leading p { display: none; }
   .cc-picker + .row + p.small { display: none; }
-  .cc-pic { height: 50px; }
   .cc-type { margin-bottom: 6px; }
 }
 @media (max-width: 760px) { html:has(.cc-tabs) { scroll-padding-bottom: 84px; scroll-padding-top: 70px; } }

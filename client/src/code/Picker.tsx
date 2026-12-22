@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { ALPHABET, CHARTS, LETTERS, colOf, describe, gridOf, rowOf, type Mark, type Slot, type Voter } from '../../../shared/code.ts';
+import { ALPHABET, CHARTS, LETTERS, colOf, describe, gridOf, rowOf, type ChartId, type Mark, type Slot, type Voter } from '../../../shared/code.ts';
 import { Face } from './Face.tsx';
-import { SquarePicture } from './Figure.tsx';
+import { BreastProfile, SquareArtPicture } from './Figure.tsx';
 import { play, revealAt } from './sound.ts';
 
 export type Draft = (string | null)[];
@@ -233,15 +233,18 @@ function Keyboard({ on, put, out, known, votes }: { on: string | null; put: (l: 
 
 function Chart({ slot, on, put, possible, votes }: { slot: Slot; on: string | null; put: (l: string) => void; possible?: string[]; votes?: (l: string) => Voter[] }) {
   const grid = gridOf(slot);
+  const chart = slot.chart as ChartId;
+  // side views of the breast shapes sit beside their row names
+  const profiles = chart === 'breast' && slot.n === 0;
   return (
       <div className={`cc-chart n${slot.n}`}>
         <div className="cc-chart-head">
           <b>
-            {CHARTS[slot.chart as keyof typeof CHARTS].name}: {grid.title}
+            {CHARTS[chart].name}: {grid.title}
           </b>
           <span>{on ? `${on} is ${describe(slot, on).toLowerCase()}` : grid.note}</span>
         </div>
-        <div className="cc-grid">
+        <div className={`cc-grid ${profiles ? 'profiles' : ''}`}>
           <span />
           {grid.cols.map((c, i) => (
             <span key={i} className="cc-head col">
@@ -250,9 +253,12 @@ function Chart({ slot, on, put, possible, votes }: { slot: Slot; on: string | nu
             </span>
           ))}
           {grid.rows.map((r, y) => [
-            <span key={`r${y}`} className="cc-head">
-              <b>{r[0]}</b>
-              {r[1] && <small>{r[1]}</small>}
+            <span key={`r${y}`} className={`cc-head ${profiles ? 'with-profile' : ''}`}>
+              <span>
+                <b>{r[0]}</b>
+                {r[1] && <small>{r[1]}</small>}
+              </span>
+              {profiles && <BreastProfile row={y} />}
             </span>,
             ...[...LETTERS].slice(y * 5, y * 5 + 5).map((l) => {
               const out = possible && !possible.includes(l);
@@ -262,19 +268,13 @@ function Chart({ slot, on, put, possible, votes }: { slot: Slot; on: string | nu
                 <button
                   key={l}
                   type="button"
-                  className={`cc-cell ${slot.chart === 'body' ? 'pic' : ''} ${on === l ? 'on' : ''} ${out ? 'out' : ''}`}
+                  className={`cc-cell art ${chart === 'body' ? 'tall' : ''} ${on === l ? 'on' : ''} ${out ? 'out' : ''}`}
                   onClick={() => put(l)}
                   title={who.length ? `Votes: ${names}` : undefined}
                   aria-label={`${l}: ${grid.rows[rowOf(l)][0]}, ${grid.cols[colOf(l)][0]}${out ? ', ruled out' : ''}${who.length ? `, votes: ${names}` : ''}`}
                 >
-                  {slot.chart === 'body' ? (
-                    <>
-                      <span className="cc-corner">{l}</span>
-                      <SquarePicture grid={slot.n} letter={l} />
-                    </>
-                  ) : (
-                    l
-                  )}
+                  <span className="cc-corner">{l}</span>
+                  <SquareArtPicture chart={chart} grid={slot.n} letter={l} />
                   <Voters who={who} />
                 </button>
               );

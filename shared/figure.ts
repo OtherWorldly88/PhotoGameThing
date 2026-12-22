@@ -119,10 +119,3 @@ export function figure(letters: (string | null | undefined)[]) {
   if (both) paths.push(...side(152, H, { build, muscle, legs }, ...(at(3, 1, 1) as [number, number])));
   return { paths, box: both ? FIGURE_BOX.both : FIGURE_BOX.front };
 }
-
-/** The picture for one square of the Body chart: only that square's own feature changes, the rest is average. */
-export function bodySquare(grid: number, letter: string) {
-  if (grid === 3) return { paths: side(152, 96, { build: 2, muscle: 1, legs: 2 }, rowOf(letter), colOf(letter)), box: [130, 12, 44, 102] };
-  const { paths } = figure([null, null, null].map((_, i) => (i === grid ? letter : null)));
-  return { paths, box: [47, 12, 50, 102] };
-}
