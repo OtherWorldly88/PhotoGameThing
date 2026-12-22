@@ -269,3 +269,26 @@
 .cc-join { position: relative; z-index: 1; min-height: 100vh; display: grid; place-items: center; padding: 16px; }
 .cc-join .landing-card { max-width: 560px; }
 .cc-join .btn.big { width: 100%; justify-content: center; }
+/* a roomier side column, a taller chat with bigger text, and larger faces */
+.cc-main { grid-template-columns: minmax(0, 1fr) 380px; max-width: 1200px; }
+.cc-main.has-left { grid-template-columns: 270px minmax(0, 1fr) 380px; max-width: 1480px; }
+.cc-lines { height: 380px; font-size: 16.5px; }
+.cc-lines p + p { margin-top: 8px; }
+.cc-lines p > span:last-child { padding-top: 9px; }
+.cc-lines .sys > span:last-child { padding-top: 0; }
+.cc-about { width: 44px; height: 44px; }
+.cc-sticker { font-size: 46px; }
+.cc-people li { font-size: 17px; }
+.cc-photo-chat .cc-lines { height: min(50vh, 420px); }
+.cc-photo-cols { grid-template-columns: minmax(0, 1fr) 340px; }
+@media (max-width: 1240px) {
+  .cc-main.has-left { grid-template-columns: minmax(0, 1fr) 380px; max-width: 1200px; }
+}
+@media (max-width: 900px) {
+  .cc-main, .cc-main.has-left { grid-template-columns: minmax(0, 1fr); }
+  .cc-lines { height: 300px; }
+}
+@media (max-width: 760px) {
+  .cc-photo-cols { grid-template-columns: 1fr; }
+  .cc-photo-chat .cc-lines { height: 200px; }
+}

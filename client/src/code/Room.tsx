@@ -163,7 +163,7 @@ function Votes({ view }: { view: CodeView }) {
           {voters.map((m) => (
             <li key={m.id}>
               <span className="cc-who">
-                <Face avatar={m.avatar} size={30} />
+                <Face avatar={m.avatar} size={44} />
                 <b>
                   {m.name}
                   {m.id === view.you ? ' (you)' : ''}
@@ -578,7 +578,7 @@ function People({ view }: { view: CodeView }) {
       <ul className="cc-people">
         {view.members.map((m) => (
           <li key={m.id} className={m.connected ? '' : 'away'}>
-            <Face avatar={m.avatar} size={40} />
+            <Face avatar={m.avatar} size={60} />
             <span className="grow">
               {m.name}
               {m.id === view.you ? ' (you)' : ''}
@@ -622,7 +622,7 @@ function Lines({ lines, prizes, onSay, max, placeholder }: { lines: CodeChat[]; 
       <div className="cc-lines" ref={list} role="log">
         {lines.map((c) => (
           <p key={c.id} className={c.by ? '' : 'sys'}>
-            {c.avatar && <Face avatar={c.avatar} size={28} />}
+            {c.avatar && <Face avatar={c.avatar} size={44} />}
             {c.photo && <Commented prize={prizes.find((p) => p.id === c.photo)} />}
             <span>
               {c.by && <b>{c.name}: </b>}
