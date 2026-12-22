@@ -27,6 +27,9 @@ function curve(p: Point[]) {
   return d + 'Z';
 }
 
+/** Where the legs end, by leg length. */
+const CROTCH = [0.4, 0.435, 0.47, 0.505, 0.54];
+
 interface Body {
   build: number;
   shape: number;
@@ -34,27 +37,30 @@ interface Body {
   muscle: number;
   frame: number;
 }
-/** Proportions are shares of the figure's height, as in the chart. */
+/**
+ * Proportions are shares of the figure's height. The steps between letters are larger than on the chart's own drawings, so
+ * that each letter can be told apart in a small black shape.
+ */
 function front(cx: number, H: number, { build: B, shape, legs, muscle: M, frame: F }: Body): string[] {
-  const limb = [0.8, 0.92, 1.05, 1.22, 1.4][B];
-  const S = [[1, 1.08, 0.97], [0.93, 1, 1.14], [1.12, 1, 0.9], [1.05, 0.85, 1.08], [0.98, 1.3, 1.02]][shape];
-  const shoulder = 0.125 * [0.92, 0.97, 1.02, 1.08, 1.14][B] * S[0] * [0.97, 1, 1.03, 1.08, 1.13][M] * [0.93, 0.97, 1, 1.04, 1.08][F];
-  const waist = 0.085 * [0.8, 0.92, 1.08, 1.28, 1.5][B] * S[1];
-  const hip = 0.105 * [0.85, 0.95, 1.05, 1.2, 1.38][B] * S[2] * [0.96, 0.98, 1, 1.02, 1.05][F];
-  const crotch = [0.43, 0.45, 0.47, 0.49, 0.51][legs];
-  const neck = 0.03 * [0.92, 1, 1.07, 1.16, 1.26][M] * (0.85 + limb * 0.15);
+  const limb = [0.72, 0.88, 1.05, 1.28, 1.55][B] * [0.9, 0.95, 1, 1.06, 1.12][F];
+  const S = [[1, 1.08, 0.96], [0.87, 0.95, 1.26], [1.22, 1, 0.83], [1.1, 0.74, 1.18], [0.94, 1.45, 1.02]][shape];
+  const shoulder = 0.125 * [0.88, 0.95, 1.02, 1.1, 1.2][B] * S[0] * [0.94, 0.98, 1.04, 1.13, 1.24][M] * [0.9, 0.95, 1, 1.06, 1.12][F];
+  const waist = 0.085 * [0.74, 0.89, 1.08, 1.36, 1.68][B] * S[1];
+  const hip = 0.105 * [0.79, 0.92, 1.05, 1.24, 1.47][B] * S[2] * [0.94, 0.97, 1, 1.04, 1.08][F];
+  const crotch = CROTCH[legs];
+  const neck = 0.03 * [0.9, 0.98, 1.08, 1.22, 1.38][M] * (0.85 + limb * 0.15);
   const thin = 0.85 + limb * 0.15;
   const knee = 0.029 * (0.35 + limb * 0.65) * [0.97, 1, 1.03, 1.07, 1.12][M] * [0.94, 0.97, 1, 1.04, 1.08][F];
-  const calf = knee * 1.14 * [0.96, 1, 1.03, 1.07, 1.11][M];
-  const ankle = 0.0165 * [0.8, 0.9, 1, 1.12, 1.25][F] * thin;
+  const calf = knee * 1.14 * [0.93, 0.98, 1.05, 1.12, 1.2][M];
+  const ankle = 0.0165 * [0.7, 0.85, 1, 1.2, 1.42][F] * thin;
   const kneeX = Math.max(hip * 0.5, knee + 0.006);
   const ankleX = Math.max(hip * 0.46, ankle + 0.012);
   const yHip = crotch + 0.045;
   const yWaist = crotch + (0.82 - crotch) * 0.45;
   const yKnee = crotch * 0.57;
-  const upperArm = 0.024 * limb * [0.9, 1, 1.12, 1.3, 1.5][M];
+  const upperArm = 0.024 * limb * [0.86, 0.98, 1.18, 1.48, 1.82][M];
   const foreArm = upperArm * 0.86;
-  const wrist = 0.0125 * [0.8, 0.9, 1, 1.12, 1.25][F] * thin;
+  const wrist = 0.0125 * [0.7, 0.85, 1, 1.22, 1.45][F] * thin;
   // arms hang a little away from the widest part of the body
   const xWrist = Math.max(shoulder + 0.045, hip + 0.045, waist + 0.055) + wrist;
   const xElbow = Math.max(shoulder + 0.012, waist + 0.02 + upperArm, (shoulder + xWrist) / 2);
@@ -79,21 +85,26 @@ function front(cx: number, H: number, { build: B, shape, legs, muscle: M, frame:
   return [curve([at(1)([0, 1]), ...half.map(at(1)), at(1)([0, crotch]), ...[...half].reverse().map(at(-1))])];
 }
 
-function side(cx: number, H: number, build: number, belly: number, seat: number): string[] {
-  const t = [0.85, 0.95, 1.05, 1.2, 1.38][build];
-  const b = [0, 0.015, 0.035, 0.06, 0.09][belly];
-  const s = [0, 0.012, 0.025, 0.04, 0.055][seat];
+/** From the side: belly and seat, plus the build, muscle and leg length seen from the front. */
+function side(cx: number, H: number, { build, muscle, legs }: Pick<Body, 'build' | 'muscle' | 'legs'>, belly: number, seat: number): string[] {
+  const t = [0.78, 0.91, 1.05, 1.26, 1.5][build];
+  const b = [0, 0.018, 0.042, 0.075, 0.115][belly];
+  const s = [-0.008, 0.008, 0.026, 0.047, 0.072][seat];
+  const strong = [0.94, 0.98, 1.05, 1.15, 1.27][muscle];
+  // legs and body share the height differently for each leg length
+  const crotch = CROTCH[legs];
+  const lift = (y: number) => (y <= 0.47 ? (y * crotch) / 0.47 : y < 0.82 ? crotch + ((y - 0.47) * (0.82 - crotch)) / 0.35 : y);
   // facing right, all in one line from the top of the head down the front and back up behind
   const body: Point[] = [
     [0.008, 1], [0.035, 0.99], [0.05, 0.965], [0.05, 0.945], [0.061, 0.925], [0.052, 0.914], [0.05, 0.89], [0.04, 0.877], [0.022, 0.87], [0.026, 0.845],
-    [0.05 * t, 0.805], [0.068 * t, 0.755], [0.069 * t + b * 0.2, 0.71], [0.06 * t + b * 0.65, 0.655], [0.055 * t + b, 0.6], [0.053 * t + b * 0.9, 0.555],
-    [0.05 * t + b * 0.4, 0.512], [0.052 * t, 0.47], [0.054 * t, 0.41], [0.043 * t, 0.32], [0.038 * t, 0.275], [0.03 * t, 0.235], [0.026 * t, 0.16],
+    [0.05 * t * strong, 0.805], [0.07 * t * strong, 0.755], [0.069 * t * strong + b * 0.2, 0.71], [0.06 * t + b * 0.65, 0.655], [0.055 * t + b, 0.6], [0.053 * t + b * 0.9, 0.555],
+    [0.05 * t + b * 0.4, 0.512], [0.052 * t, 0.47], [0.054 * t, 0.41], [0.044 * t * strong, 0.32], [0.038 * t, 0.275], [0.03 * t, 0.235], [0.026 * t, 0.16],
     [0.02, 0.07], [0.034, 0.042], [0.078, 0.018], [0.09, 0.006], [0.082, 0], [-0.03, 0], [-0.038, 0.014], [-0.027, 0.055], [-0.034 * t, 0.11],
-    [-0.048 * t, 0.185], [-0.033 * t, 0.26], [-0.037 * t, 0.3], [-0.052 * t, 0.39], [-0.055 * t - s * 0.35, 0.435], [-0.063 * t - s * 0.85, 0.468],
-    [-0.064 * t - s, 0.505], [-0.055 * t - s * 0.62, 0.553], [-0.04 * t, 0.615], [-0.052 * t, 0.69], [-0.064 * t, 0.76], [-0.053 * t, 0.81], [-0.03, 0.845],
+    [-0.048 * t * strong, 0.185], [-0.033 * t, 0.26], [-0.037 * t, 0.3], [-0.052 * t, 0.39], [-0.055 * t - s * 0.35, 0.435], [-0.063 * t - s * 0.85, 0.468],
+    [-0.064 * t - s, 0.505], [-0.055 * t - s * 0.62, 0.553], [-0.04 * t, 0.615], [-0.052 * t * strong, 0.69], [-0.064 * t * strong, 0.76], [-0.053 * t * strong, 0.81], [-0.03, 0.845],
     [-0.03, 0.872], [-0.046, 0.9], [-0.053, 0.94], [-0.04, 0.98],
   ];
-  return [curve(body.map(([x, y]) => [cx + x * H, FLOOR - y * H]))];
+  return [curve(body.map(([x, y]) => [cx + x * H, FLOOR - lift(y) * H]))];
 }
 
 /** Outlines for a Body code of 3 or 4 letters. Letters not picked yet are drawn as average. */
@@ -103,15 +114,15 @@ export function figure(letters: (string | null | undefined)[]) {
   const [shape, legs] = at(1, 0, 2);
   const [muscle, frame] = at(2, 1, 2);
   const both = letters.length > 3;
-  const H = [148, 160, 170, 180, 192][tall] * 0.5;
+  const H = [136, 152, 168, 184, 200][tall] * 0.5;
   const paths = front(both ? 74 : 72, H, { build, shape, legs, muscle, frame });
-  if (both) paths.push(...side(152, H, build, ...(at(3, 1, 1) as [number, number])));
+  if (both) paths.push(...side(152, H, { build, muscle, legs }, ...(at(3, 1, 1) as [number, number])));
   return { paths, box: both ? FIGURE_BOX.both : FIGURE_BOX.front };
 }
 
 /** The picture for one square of the Body chart: only that square's own feature changes, the rest is average. */
 export function bodySquare(grid: number, letter: string) {
-  if (grid === 3) return { paths: side(152, 96, 2, rowOf(letter), colOf(letter)), box: [130, 12, 44, 102] };
+  if (grid === 3) return { paths: side(152, 96, { build: 2, muscle: 1, legs: 2 }, rowOf(letter), colOf(letter)), box: [130, 12, 44, 102] };
   const { paths } = figure([null, null, null].map((_, i) => (i === grid ? letter : null)));
   return { paths, box: [47, 12, 50, 102] };
 }
