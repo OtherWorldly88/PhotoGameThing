@@ -11,6 +11,8 @@ const defenceRank = (b: Board, target: Unit, r: Rules) => r.units[target.kind].r
 
 /** Hand to hand: walking into an enemy's tile, or striking one next to you. */
 export function fight(b: Board, u: Unit, target: Unit, r: Rules): Outcome {
+  // anyone who reaches the flag has it
+  if (target.kind === 'flag') return 'win';
   if (!r.units[u.kind].fights) return 'lose';
   const d = attackRank(u, target, r) - defenceRank(b, target, r);
   return d > 0 ? 'win' : d < 0 ? 'lose' : 'both';
@@ -30,7 +32,8 @@ export interface Strike {
 /** Enemies this unit can attack from where it stands. Attackers only ever get the ones they can see. */
 export function strikes(b: Board, u: Unit, r: Rules): Strike[] {
   if (!r.units[u.kind].fights || inCamp(u)) return [];
-  const known = (e: Unit) => e.side !== u.side && (e.side === 'attacker' || e.seen);
+  // the flag has to be reached: it can't be shot or struck down
+  const known = (e: Unit) => e.kind !== 'flag' && e.side !== u.side && (e.side === 'attacker' || e.seen);
   const range = rangeOf(b, u, r);
   if (range)
     return inSight(b, u.at, range, r.unitsBlockArrows)

@@ -4,8 +4,8 @@ import type { LogKind } from '../../../shared/strat/types.ts';
 import { play, type SoundName } from '../code/sound.ts';
 import type { Burst } from './Board.tsx';
 
-const SOUND: Partial<Record<LogKind, SoundName>> = { move: 'pick', capture: 'done', reclaim: 'near', fight: 'hit', shot: 'tick', trap: 'miss', blast: 'miss', turn: 'round' };
-const BIG: LogKind[] = ['fight', 'shot', 'trap', 'blast'];
+const SOUND: Partial<Record<LogKind, SoundName>> = { move: 'pick', capture: 'done', reclaim: 'near', fight: 'hit', shot: 'tick', trap: 'miss', blast: 'miss', spot: 'near', turn: 'round' };
+const BIG: LogKind[] = ['fight', 'shot', 'trap', 'blast', 'spot'];
 
 /** Watches the history for what has just happened: a mark on the tile, a line across the board for a fight, and a sound. */
 export function useNews(view: StratView) {

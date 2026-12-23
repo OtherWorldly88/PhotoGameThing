@@ -28,7 +28,7 @@ export interface Burst {
   kind: LogKind;
 }
 
-const BURSTS: Partial<Record<LogKind, string>> = { fight: '⚔️', shot: '🏹', trap: '💥', blast: '💥', capture: '🚩', reclaim: '🛡️' };
+const BURSTS: Partial<Record<LogKind, string>> = { fight: '⚔️', shot: '🏹', trap: '💥', blast: '💥', capture: '🚩', reclaim: '🛡️', spot: '👁️', over: '🏁' };
 
 export function Board({
   board,
@@ -40,6 +40,7 @@ export function Board({
   selected = null,
   heldBy = {},
   bursts = [],
+  reach = [],
   zoom,
   landing = 0,
   camping = false,
@@ -58,6 +59,8 @@ export function Board({
   /** unit id to the name of the teammate using it */
   heldBy?: Record<string, string>;
   bursts?: Burst[];
+  /** tiles an archer can shoot */
+  reach?: number[];
   zoom: boolean;
   /** rows to mark as the attackers' way in, while the defence sets up */
   landing?: number;
@@ -135,7 +138,7 @@ export function Board({
               tileName(at, size),
               t.owner === 'attacker' ? "attackers' land" : "defender's land",
               t.structure,
-              t.trap && 'bomb trap',
+              t.trap && (t.found ? 'bomb trap, found by a Scout' : 'bomb trap'),
               u && `${u.side === 'attacker' ? "attackers'" : "defender's"} ${rules.units[u.kind].name}${u.hurt ? ', wounded' : ''}`,
               hint?.label,
             ];
@@ -154,7 +157,7 @@ export function Board({
                 {t.structure === 'wall' && <WallArt />}
                 {t.structure === 'tower' && <TowerArt side={t.owner} />}
                 {t.trap && (
-                  <span className="st-trap">
+                  <span className={`st-trap ${t.found ? 'found' : ''}`}>
                     <TrapArt />
                   </span>
                 )}
@@ -173,6 +176,9 @@ export function Board({
             Attackers march in here. Leave it empty.
           </span>
         )}
+        {reach.map((at) => (
+          <span key={`r${at}`} className="st-reach" style={spot(at)} aria-hidden="true" />
+        ))}
         {units.filter((u) => !inCamp(u)).map(piece)}
         {marks.filter(([at]) => Number(at) >= 0).map(sign)}
         {menu && menu.at >= 0 && <Choices menu={menu} size={size} />}

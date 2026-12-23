@@ -15,6 +15,7 @@ for (let n = 1; n <= MAX_ATTACKERS; n++) {
   const r = rulesFor(n, teams ? n : 1, tune);
   const here = { attacker: ['bot'], defender: ['bot'] };
   let wins = 0;
+  let flags = 0;
   let rounds = 0;
   let land = 0;
   for (let i = 0; i < games; i++) {
@@ -29,8 +30,9 @@ for (let n = 1; n <= MAX_ATTACKERS; n++) {
       if (!a) endTurn(g, r, here);
     }
     if (g.winner === 'attacker') wins++;
+    if (!g.board.units.some((u) => u.kind === 'flag')) flags++;
     rounds += g.round;
     land += held(g.board, 'attacker') / g.board.tiles.length;
   }
-  console.log(`${n} attacker${n > 1 ? 's' : ' '}  ${r.board}x${r.board}  attackers win ${Math.round((wins / games) * 100)}%  rounds ${(rounds / games).toFixed(1)}  land held at the end ${Math.round((land / games) * 100)}%`);
+  console.log(`${n} attacker${n > 1 ? 's' : ' '}  ${r.board}x${r.board}  attackers win ${Math.round((wins / games) * 100)}% (${Math.round((flags / games) * 100)}% by the flag)  rounds ${(rounds / games).toFixed(1)}  land held at the end ${Math.round((land / games) * 100)}%`);
 }

@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { unitAt } from '../../../shared/strat/board.ts';
 import { ITEMS, KINDS, type Item } from '../../../shared/strat/config.ts';
-import { armyCost, canAttack, placed, recruited, spent } from '../../../shared/strat/prep.ts';
+import { armyCost, canAttack, hasFlag, hasGuard, placed, recruited, spent } from '../../../shared/strat/prep.ts';
 import type { StratView } from '../../../shared/strat/room.ts';
-import type { Kind } from '../../../shared/strat/types.ts';
+import type { Soldier } from '../../../shared/strat/types.ts';
 import { play } from '../code/sound.ts';
 import { Board } from './Board.tsx';
 import { act, defenders } from './net.ts';
@@ -11,6 +11,7 @@ import { Arrange } from './Photos.tsx';
 import { TowerArt, TrapArt, UnitArt, WallArt } from './Pieces.tsx';
 
 const ITEM_ART: Record<Item, () => React.ReactNode> = {
+  flag: () => <UnitArt kind="flag" side="defender" />,
   knight: () => <UnitArt kind="knight" side="defender" />,
   archer: () => <UnitArt kind="archer" side="defender" />,
   wall: () => <WallArt />,
@@ -37,7 +38,7 @@ function Ready({ view, disabled = false }: { view: StratView; disabled?: boolean
 }
 
 function Fortify({ view, zoom, whole }: { view: StratView; zoom: boolean; whole: boolean }) {
-  const [tool, setTool] = useState<Item | 'erase'>('knight');
+  const [tool, setTool] = useState<Item | 'erase'>(() => (hasFlag(view.board!) ? 'knight' : 'flag'));
   const [photos, setPhotos] = useState(false);
   const locked = view.members.find((m) => m.id === view.you)!.ready;
   const board = view.board!;
@@ -47,6 +48,7 @@ function Fortify({ view, zoom, whole }: { view: StratView; zoom: boolean; whole:
   const tap = (at: number) => {
     if (locked) return;
     play('pick');
+    if (tool === 'flag' && !hasFlag(board)) setTool('knight');
     const t = board.tiles[at];
     const same = tool === 'erase' || (tool === 'trap' ? t.trap : tool === 'wall' || tool === 'tower' ? t.structure === tool : unitAt(board, at)?.kind === tool);
     act(same ? { t: 'clear', at } : { t: 'place', item: tool as Item, at });
@@ -60,7 +62,7 @@ function Fortify({ view, zoom, whole }: { view: StratView; zoom: boolean; whole:
         Photos ({view.photos.length})
       </button>
       <span className="grow" />
-      <Ready view={view} disabled={!locked && have.knight + have.archer === 0} />
+      <Ready view={view} disabled={!locked && (!hasGuard(board) || !hasFlag(board))} />
     </div>
   );
   if (photos)
@@ -77,10 +79,10 @@ function Fortify({ view, zoom, whole }: { view: StratView; zoom: boolean; whole:
       <Board board={board} rules={rules} picture={view.picture} whole={whole} zoom={zoom} landing={rules.landingRows} onTile={tap} />
       <div className="st-bar">
         <span className="grow">
-          <b>{left} left to spend</b>
-          <small>Tap a tile to place, and tap it again to take it back. Units can stand on towers, and traps can hide under both.{view.defenderNames.length > 1 ? ' You share this budget with your team.' : ''}</small>
+          <b>{hasFlag(board) ? `${left} left to spend` : 'Plant your flag'}</b>
+          <small>{hasFlag(board) ? '' : 'You lose if an attacker reaches it, so hide it and guard it. '}Tap a tile to place, and tap it again to take it back. Units can stand on towers, and traps can hide under both.{view.defenderNames.length > 1 ? ' You share this budget with your team.' : ''}</small>
         </span>
-        <button className="btn small" disabled={locked || left <= 0} onClick={() => act({ t: 'suggest' })}>
+        <button className="btn small" disabled={locked || (left <= 0 && hasFlag(board))} onClick={() => act({ t: 'suggest' })}>
           Fill in the rest
         </button>
         <button className="btn small ghost" disabled={locked} onClick={() => act({ t: 'clearAll' })}>
@@ -92,7 +94,7 @@ function Fortify({ view, zoom, whole }: { view: StratView; zoom: boolean; whole:
 }
 
 function LineUp({ view, zoom }: { view: StratView; zoom: boolean }) {
-  const [tool, setTool] = useState<Kind | 'erase'>('knight');
+  const [tool, setTool] = useState<Soldier | 'erase'>('knight');
   const board = view.board!;
   const { rules } = view;
   const locked = view.members.find((m) => m.id === view.you)!.ready;
@@ -111,7 +113,7 @@ function LineUp({ view, zoom }: { view: StratView; zoom: boolean }) {
         <span className="grow" />
         <Ready view={view} disabled={!locked && !canAttack(board, rules)} />
       </div>
-      <Tools<Kind> items={KINDS} tool={tool} have={have} most={rules.armyLimits} price={rules.price} left={left} locked={locked} art={(k) => <UnitArt kind={k} side="attacker" />} onPick={setTool} />
+      <Tools<Soldier> items={KINDS} tool={tool} have={have} most={rules.armyLimits} price={rules.price} left={left} locked={locked} art={(k) => <UnitArt kind={k} side="attacker" />} onPick={setTool} />
       <Board board={board} rules={rules} picture={null} zoom={zoom} camping onTile={tap} />
       <div className="st-bar">
         <span className="grow">
@@ -132,9 +134,9 @@ function LineUp({ view, zoom }: { view: StratView; zoom: boolean }) {
   );
 }
 
-const NAMES: Record<Item | Kind, string> = { knight: 'Knight', archer: 'Archer', wall: 'Wall', tower: 'Tower', trap: 'Trap', scout: 'Scout', bomber: 'Bomber' };
+const NAMES: Record<Item | Soldier, string> = { flag: 'Flag', knight: 'Knight', archer: 'Archer', wall: 'Wall', tower: 'Tower', trap: 'Trap', scout: 'Scout', bomber: 'Bomber' };
 /** What a side can place, with the price of each and how many it has. */
-function Tools<T extends Item | Kind>({
+function Tools<T extends Item | Soldier>({
   items,
   tool,
   have,
@@ -162,7 +164,7 @@ function Tools<T extends Item | Kind>({
           {art(i)}
           <b>{NAMES[i]}</b>
           <small>
-            costs {price[i]} · {have[i]}/{most[i]}
+            {price[i] ? `costs ${price[i]}` : 'free'} · {have[i]}/{most[i]}
           </small>
         </button>
       ))}

@@ -1,7 +1,10 @@
 import type { Item } from './config.ts';
 
 export type Side = 'attacker' | 'defender';
-export type Kind = 'scout' | 'knight' | 'archer' | 'bomber';
+/** The units that move and fight. */
+export type Soldier = 'scout' | 'knight' | 'archer' | 'bomber';
+/** The defence's flag stands on the board like a unit, but never moves. */
+export type Kind = Soldier | 'flag';
 export type Structure = 'wall' | 'tower';
 
 export interface Tile {
@@ -9,6 +12,8 @@ export interface Tile {
   structure: Structure | null;
   /** a live bomb trap. Never sent to attackers. */
   trap: boolean;
+  /** a trap that a Scout has found, so the attackers know of it */
+  found?: boolean;
 }
 export interface Unit {
   id: string;
@@ -27,7 +32,7 @@ export interface Board {
   units: Unit[];
 }
 
-export type LogKind = 'info' | 'move' | 'capture' | 'reclaim' | 'fight' | 'shot' | 'trap' | 'blast' | 'turn' | 'over';
+export type LogKind = 'info' | 'move' | 'capture' | 'reclaim' | 'fight' | 'shot' | 'trap' | 'blast' | 'spot' | 'turn' | 'over';
 export interface LogEntry {
   text: string;
   kind: LogKind;

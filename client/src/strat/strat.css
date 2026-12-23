@@ -8,7 +8,6 @@
 .st-field { position: relative; display: flex; flex-direction: column; align-items: center; gap: 10px; }
 .st-room .cc-lines { height: 230px; font-size: 15px; }
 .st-main.lobby .cc-lines { height: 380px; }
-.st-secret { background: #f6d9cf; border-radius: 8px; padding: 2px 6px; }
 .st-room button:focus-visible { outline: 3px solid #2b6cd4; outline-offset: 2px; }
 
 /* the turn, the points and the land */
@@ -53,6 +52,8 @@
 @keyframes stReveal { from { opacity: 0; transform: scale(1.12); } }
 .st-tile > .st-art { position: absolute; inset: 0; }
 .st-trap { position: absolute; left: 4%; bottom: 2%; width: 44%; height: 44%; z-index: 1; }
+/* one a Scout has found is no secret any more */
+.st-trap.found { left: 10%; bottom: 8%; width: 80%; height: 80%; } .st-trap.found::before { content: ''; position: absolute; inset: -6%; border: 2px dashed #ff5a3c; border-radius: 50%; background: rgb(255 80 50 / .28); }
 .st-row, .st-col { position: absolute; z-index: 2; font-size: clamp(8px, 1.1vw, 12px); font-weight: 700; line-height: 1; color: #fff7e0; text-shadow: 0 0 3px #1c140c, 0 0 3px #1c140c; pointer-events: none; }
 .st-row { left: 3px; top: 3px; } .st-col { right: 3px; bottom: 3px; }
 .st-front { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
@@ -159,9 +160,31 @@
 .st-landing { position: absolute; z-index: 1; inset: 0 0 auto; pointer-events: none; display: grid; place-items: center; box-sizing: border-box; border-bottom: 3px dashed var(--gold); background: rgb(181 50 46 / .3); color: #fff; font-size: 13px; font-weight: 600; text-align: center; text-shadow: 0 0 4px #000, 0 0 4px #000; }
 .st-room .check { align-items: flex-start; } .st-room select { max-width: 100%; }
 .st-tune summary { cursor: pointer; font-weight: 600; } .st-tune-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
-.modal.st-howto h3, .modal.st-howto p, .modal.st-howto ul { margin: 0; } .modal.st-howto ul { padding-left: 20px; }
-.st-guide { display: grid; grid-template-columns: 46px minmax(0, 1fr) 46px minmax(0, 1fr); gap: 10px 12px; align-items: center; }
-.st-guide .st-art { width: 46px; height: 46px; }
+.modal.st-howto { width: min(960px, 100vw - 40px); max-width: none; box-sizing: border-box; }
+.modal.st-howto h2, .modal.st-howto p, .modal.st-howto ul { margin: 0; } .modal.st-howto ul { padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
+.st-steps { display: flex; flex-wrap: wrap; gap: 6px; padding-right: 34px; }
+.st-steps button { display: flex; align-items: center; gap: 4px; padding: 3px 7px; border: 2px solid var(--ink); border-radius: 9px; background: var(--parch-2); color: inherit; font: inherit; font-size: 13px; cursor: pointer; }
+.st-steps button.on { background: var(--gold); font-weight: 700; } .st-steps .st-art { width: 22px; height: 22px; }
+.st-lesson { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 20px; align-items: start; min-height: 400px; }
+.st-lesson > div { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.st-lesson figure { margin: 0; display: flex; flex-direction: column; gap: 10px; } .st-lesson figcaption { font-size: 14px; color: var(--ink-soft); }
+.st-lesson .st-scroll { width: calc(100% - 10px); min-width: 0; box-shadow: 0 0 0 3px var(--ink); }
+.st-lesson .st-row, .st-lesson .st-col { display: none; }
+.st-title { display: flex; align-items: center; gap: 12px; } .st-title .st-art { flex: none; width: 56px; height: 56px; } .st-title small { display: block; font-size: 15px; font-weight: 500; color: var(--ink-soft); }
+.st-yours { padding: 9px 12px; border-left: 6px solid var(--red); border-radius: 0 10px 10px 0; background: var(--parch-2); } .st-yours.defender { border-left-color: var(--blue); }
+.st-costs { width: 100%; border-collapse: collapse; } .st-costs td, .st-costs th { padding: 5px 8px; text-align: left; border-bottom: 2px solid var(--parch-2); } .st-costs td + td, .st-costs th + th { text-align: center; width: 5.5em; } .st-costs b { font-size: 18px; }
+.st-ranks { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; text-align: center; } .st-ranks .st-art { width: 54px; height: 54px; margin: 0 auto; } .st-ranks b { display: block; }
+.st-next { position: sticky; bottom: -20px; z-index: 12; flex: none; display: flex; align-items: center; gap: 10px; margin: 0 -20px -20px; padding: 10px 20px 16px; background: var(--parch); border-top: 2px solid var(--parch-2); white-space: nowrap; }
+
+/* the tiles an archer can shoot */
+.st-reach { position: absolute; pointer-events: none; }
+.st-reach::before { content: ''; position: absolute; inset: 3%; border: 2px dashed #ffb27a; border-radius: 50%; background: rgb(255 110 60 / .2); }
+/* the two chats */
+.st-chats { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.st-chats button { padding: 6px 8px; border: 3px solid var(--ink); border-radius: 10px; background: var(--parch-2); color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
+.st-chats button.on { background: var(--gold); } .st-chats button.on.attacker { background: var(--red); color: #fff; } .st-chats button.on.defender { background: var(--blue); color: #fff; }
+.st-chats b { display: inline-block; min-width: 1.3em; margin-left: 6px; border-radius: 9px; background: var(--red); color: #fff; font-size: 13px; }
+.st-team-lines { border-left: 5px solid var(--red); padding-left: 8px; } .st-team-lines.defender { border-left-color: var(--blue); }
 
 @media (max-width: 980px) {
   .st-main { grid-template-columns: minmax(0, 1fr); }
@@ -183,7 +206,9 @@
   .st-tools { gap: 4px; } .st-tools button { grid-template-columns: 30px minmax(0, 1fr); padding: 3px 5px; border-width: 2px; } .st-tools button > :first-child { width: 30px; height: 30px; }
   .st-tools button b { font-size: 13px; } .st-tools button small { font-size: 10.5px; }
   .st-teams { grid-template-columns: 1fr; }
-  .st-guide { grid-template-columns: 42px minmax(0, 1fr); }
+  .st-lesson { grid-template-columns: minmax(0, 1fr); min-height: 0; } .st-lesson .st-scroll { width: min(100% - 10px, 270px); align-self: center; }
+  .st-steps button { padding: 3px 7px; } .st-steps button:has(.st-art) span { display: none; }
+  .st-next .btn { padding-left: 11px; padding-right: 11px; }
   .st-headline { font-size: 14px; padding: 6px 10px; }
 }
 @media (prefers-reduced-motion: reduce) { .st-unit, .st-hint::before, .st-photo, .st-burst, .st-headline { animation-duration: .01s !important; animation-iteration-count: 1 !important; transition: none; } .st-call { animation: none; } .st-burst { animation: none; opacity: .9; } }

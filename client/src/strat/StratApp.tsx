@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { AVATARS, type Avatar } from '../../../shared/types.ts';
 import { AvatarImg, Panel, art } from '../ui.tsx';
 import { dismiss, hasSeat, send, useStrat } from './net.ts';
+import { rulesFor } from '../../../shared/strat/config.ts';
+import { HowTo } from './HowTo.tsx';
 import { Room } from './Room.tsx';
 import { isAdult, loadProfile, saveProfile, setAdult as rememberAdult } from '../profile.ts';
 
@@ -40,6 +42,7 @@ function Front({ gone }: { gone: string | null }) {
   const ready = adult && !!name.trim();
   const [known] = useState(() => isAdult() && !!saved.name.trim());
   const [change, setChange] = useState(false);
+  const [help, setHelp] = useState(false);
   useEffect(() => {
     rememberAdult(adult);
     if (name.trim()) saveProfile({ name, avatar });
@@ -134,6 +137,10 @@ function Front({ gone }: { gone: string | null }) {
           </Panel>
         </div>
         {!ready && <p className="subtitle small">Tick the box and type a name to begin.</p>}
+        <button className="btn" onClick={() => setHelp(true)}>
+          How to play
+        </button>
+        {help && <HowTo rules={rulesFor(1)} side="attacker" onClose={() => setHelp(false)} />}
         <a className="cc-other" href="/">
           Back to MeoW's Funhouse
         </a>

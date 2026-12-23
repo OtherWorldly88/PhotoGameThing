@@ -6,7 +6,7 @@ import { play, setMusic, setSound, useMusicOn, useSoundOn, useThinkingMusic } fr
 import { CopyButton, Modal, Panel } from '../ui.tsx';
 import { Battle } from './Battle.tsx';
 import { Board } from './Board.tsx';
-import { HowTo } from './HowTo.tsx';
+import { HowTo, useHowTo } from './HowTo.tsx';
 import { Lobby } from './Lobby.tsx';
 import { act, defendersOwn, leave, send, useSecondsLeft } from './net.ts';
 import { TurnCall } from './TurnCall.tsx';
@@ -16,7 +16,6 @@ import { Prize } from './Prize.tsx';
 import { Prepare } from './Prepare.tsx';
 
 type Tab = 'game' | 'team' | 'chat';
-const SEEN = 'strat-howto-seen';
 
 export function Room({ view }: { view: StratView }) {
   const soundOn = useSoundOn();
@@ -30,21 +29,7 @@ export function Room({ view }: { view: StratView }) {
   const [field, setField] = useState(false);
   const prize = view.phase === 'over' && view.winner === 'attacker' && !!view.picture;
   const [whole, setWhole] = useState(false);
-  const [help, setHelp] = useState(() => {
-    try {
-      return !localStorage.getItem(SEEN);
-    } catch {
-      return false;
-    }
-  });
-  const closeHelp = () => {
-    setHelp(false);
-    try {
-      localStorage.setItem(SEEN, '1');
-    } catch {
-      /* it shows again next time */
-    }
-  };
+  const help = useHowTo(view.side);
   const said = view.chat.filter((c) => c.by).at(-1)?.id ?? 0;
   const [seen, setSeen] = useState(said);
   useEffect(() => {
@@ -71,7 +56,7 @@ export function Room({ view }: { view: StratView }) {
           </>
         )}
         <span className="grow" />
-        <button className="btn tiny" onClick={() => setHelp(true)}>
+        <button className="btn tiny" onClick={help.show}>
           <span className="cc-long">How to play</span>
           <span className="cc-short">Help</span>
         </button>
@@ -152,7 +137,7 @@ export function Room({ view }: { view: StratView }) {
         </nav>
       )}
       <TurnCall view={view} />
-      {help && <HowTo view={view} onClose={closeHelp} />}
+      {help.open && <HowTo rules={view.rules} side={view.side} onClose={help.close} />}
     </div>
   );
 }
@@ -219,7 +204,7 @@ function Status({ view }: { view: StratView }) {
             <s style={{ left: `${(view.land.need / view.land.total) * 100}%` }} />
           </div>
           <small>
-            Attackers hold {view.land.held} of the {view.land.need} tiles they need
+            Attackers hold {view.land.held} of the {view.land.need} tiles they need, or can win by reaching the flag
           </small>
         </div>
       )}
@@ -356,41 +341,48 @@ function History({ view }: { view: StratView }) {
   );
 }
 
+/** Two chats side by side: one for the whole room, and one that only your side can read. */
 function Talk({ view }: { view: StratView }) {
   const [text, setText] = useState('');
   const [picking, setPicking] = useState(false);
   const [team, setTeam] = useState(false);
-  const canTeam = view.members.filter((m) => m.side === view.side).length > 1;
-  const toTeam = canTeam && team;
+  const mates = view.members.filter((m) => m.side === view.side && m.id !== view.you).map((m) => m.name);
+  const lines = view.chat.filter((c) => !!c.team === team);
   const list = useRef<HTMLDivElement>(null);
-  const last = view.chat.at(-1)?.id;
+  const last = lines.at(-1)?.id;
   useEffect(() => {
     list.current?.scrollTo({ top: list.current.scrollHeight });
-  }, [last]);
+  }, [last, team]);
+  // what has been said in the other chat since you last had it open
+  const latest = (t: boolean) => view.chat.filter((c) => c.by && !!c.team === t).at(-1)?.id ?? 0;
+  const [seen, setSeen] = useState({ team: latest(true), all: latest(false) });
+  const open = latest(team);
+  useEffect(() => setSeen((s) => (team ? { ...s, team: open } : { ...s, all: open })), [team, open]);
+  const unread = (t: boolean) => (t === team ? 0 : view.chat.filter((c) => c.by && c.by !== view.you && !!c.team === t && c.id > (t ? seen.team : seen.all)).length);
+  const tab = (t: boolean, name: string) => (
+    <button type="button" role="tab" aria-selected={team === t} className={`${team === t ? 'on' : ''} ${t ? view.side : ''}`} onClick={() => setTeam(t)}>
+      {name}
+      {unread(t) > 0 && <b aria-label={`${unread(t)} new`}>{unread(t)}</b>}
+    </button>
+  );
   return (
     <Panel title="Chat" className="cc-talk">
-      <div className="cc-lines" ref={list} role="log">
-        {view.chat.map((c) => (
-          <p key={c.id} className={`${c.by ? '' : 'sys'} ${c.team ? 'st-secret' : ''}`}>
+      <div className="st-chats" role="tablist" aria-label="Which chat">
+        {tab(false, 'Everyone')}
+        {tab(true, view.side === 'attacker' ? 'Attackers only' : 'Defenders only')}
+      </div>
+      <div className={`cc-lines ${team ? `st-team-lines ${view.side}` : ''}`} ref={list} role="log">
+        {team && !lines.length && <p className="sys">{mates.length ? `Only ${mates.join(', ')} and you can read this. Plan away.` : 'Nobody else is on your side yet. The other side can never read what is said here.'}</p>}
+        {lines.map((c) => (
+          <p key={c.id} className={c.by ? '' : 'sys'}>
             {c.avatar && <Face avatar={c.avatar} size={36} />}
             <span>
               {c.by && <b>{c.name}: </b>}
               {EMOJIS.includes(c.text) ? <span className="cc-sticker">{c.text}</span> : c.text}
-              {c.team && <small> (team only)</small>}
             </span>
           </p>
         ))}
       </div>
-      {canTeam && (
-        <div className="row" role="radiogroup" aria-label="Who can read it">
-          <button type="button" role="radio" aria-checked={!team} className={`btn tiny ${team ? 'ghost' : 'on'}`} onClick={() => setTeam(false)}>
-            To everyone
-          </button>
-          <button type="button" role="radio" aria-checked={team} className={`btn tiny ${team ? 'on' : 'ghost'}`} onClick={() => setTeam(true)}>
-            Team only
-          </button>
-        </div>
-      )}
       {picking && (
         <div className="cc-stickers" role="group" aria-label="Emojis">
           {EMOJIS.map((s) => (
@@ -404,7 +396,7 @@ function Talk({ view }: { view: StratView }) {
         onSubmit={(e) => {
           e.preventDefault();
           if (!text.trim()) return;
-          send({ t: 'chat', text, team: toTeam });
+          send({ t: 'chat', text, team });
           play('send');
           setText('');
         }}
@@ -412,7 +404,7 @@ function Talk({ view }: { view: StratView }) {
         <button type="button" className="btn small ghost cc-emoji" aria-pressed={picking} aria-label="Emojis" onClick={() => setPicking(!picking)}>
           😊
         </button>
-        <input value={text} onChange={(e) => setText(e.target.value)} maxLength={300} placeholder={toTeam ? 'Tell your team' : 'Say something'} aria-label={toTeam ? 'Message to your team' : 'Message to everyone'} />
+        <input value={text} onChange={(e) => setText(e.target.value)} maxLength={300} placeholder={team ? 'Tell your team' : 'Say something'} aria-label={team ? 'Message to your team' : 'Message to everyone'} />
         <button className="btn small">Send</button>
       </form>
     </Panel>

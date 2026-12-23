@@ -16,6 +16,7 @@ export function blowUp(b: Board, at: number) {
   const lost = { structure: t.structure, trap: t.trap, units: b.units.filter((u) => u.at === at) };
   t.structure = null;
   t.trap = false;
+  delete t.found;
   b.units = b.units.filter((u) => u.at !== at);
   return lost;
 }

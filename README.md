@@ -337,7 +337,7 @@ The third game: one defender, or a team of up to five, against one to five attac
 - `server/strat/` runs the rooms (`room.ts`, `index.ts`), makes the covered picture (`picture.ts`) and plays the computer's side (`bots.ts`).
 - `client/src/strat/` is the screens. All unit and structure art is in `Pieces.tsx`, and the countryside is `client/public/art/strat_land.webp`, drawn by `node tools/strat_land.ts`. Both are stand-ins for painted art.
 
-`npm test` checks the rules and plays over real connections. `npm run simulate:strat 100` plays the computer against itself at every board size, for balance; add for example `defenderAp=5 share=60` to try other numbers, or `teams` for equal teams.
+`npm test` checks the rules and plays over real connections. `npm run simulate:strat 100` plays the computer against itself at every board size, for balance; add for example `defenderAp=5 share=50` to try other numbers, or `teams` for equal teams.
 
 ### Photos
 
@@ -345,9 +345,13 @@ Each defender can add up to 6 photos, 15 on a board. While setting up, defenders
 
 Animated GIFs and WebPs keep moving (the first 60 frames, at up to 480 pixels). When the battle starts, `server/strat/film.ts` makes one looping film of the board from them, at most 500 pixels wide and 40 frames. Players get it as strips, one for each row of the board, with every tile they may not see painted over in every frame and their name across the rest. Until it is ready, a few seconds, the first frame shows. After an attackers' win the whole image moves too.
 
+### Tutorial
+
+`HowTo.tsx` is a ten-page tutorial with a small board for each unit and rule, using the room's own numbers. It opens the first time someone plays each side, and from "How to play" on the front page and in the room.
+
 ### Hidden information
 
-Attackers are never sent traps, unseen units, the defence's points, or how many photos there are and where they lie. Neither side is sent the other's team chat. A hidden move sends them no message at all. Covered tiles are painted out of the picture on the server before it is sent.
+Attackers are never sent traps, units or the flag until a Scout finds them or they show themselves, nor the defence's points, or how many photos there are and where they lie. Neither side is sent the other's team chat. A hidden move sends them no message at all. Covered tiles are painted out of the picture on the server before it is sent.
 
 ### Assumptions to confirm
 
@@ -356,7 +360,10 @@ Attackers are never sent traps, unseen units, the defence's points, or how many 
 - A trap destroys any attacker. Scouts and Bombers can't start a fight and are lost if they walk into a hidden enemy.
 - Bombers can take land like other units. A blast leaves the tile with its owner.
 - Attackers see walls and towers once the battle starts. A defender's unit shows itself when it fights and is hidden again when it moves. The defender sees every attacker.
-- Test win conditions: attackers win on holding 40% of the board, and see the whole picture. The defender wins after 15 rounds, or when no attacker is left who can take land.
+- Attackers win on holding 60% of the board or reaching the defence's flag, and see the whole picture. The defence wins after 15 rounds, or when no attacker is left.
+- The flag is free, must be planted on an empty tile below the top row, and never moves. Any attacker who steps onto it wins; seeing it is not enough, and it can't be shot. A defence that runs out of time gets one planted for it.
+- A Scout finds hidden units, traps and the flag in the eight tiles around it, whenever anyone moves. A found trap stays marked; a found unit is hidden again once it moves out of reach. The defence is told what has been found.
+- Taking a tile back costs the defence 2 points from afar, or 1 by moving a unit onto it.
 - Both sides set up at the same time, unseen by each other. Attackers start off the board, so the whole picture begins covered. They pick their army from a budget of their own and set it up in two camp rows above it, unseen by the defence until the battle, and each unit marches in at the top of its own column for the cost of a step. Shifting along the camp costs 1. The defence must leave that row empty while setting up (`landingRows`), but can move there afterwards.
 - The board is 12 to 20 tiles wide depending on the number of attackers. A host can pick 8 to 24, and the armies and points are scaled to match.
 - When the attackers win, the board is cleared and they can open the image, with their name on it. The defenders see who has it open and who has viewed it.
