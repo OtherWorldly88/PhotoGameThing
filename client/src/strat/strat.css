@@ -191,6 +191,7 @@
   .st-tools { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (max-width: 760px) {
+  .st-tabs .cc-long { display: none; } .st-tabs .cc-short { display: inline; }
   .st-main { padding: 6px 6px 78px; gap: 8px; }
   .st-stage { gap: 8px; }
   .st-main.tab-game > .st-side, .st-main.tab-team > .st-stage, .st-main.tab-chat > .st-stage,

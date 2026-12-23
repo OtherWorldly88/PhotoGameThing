@@ -87,7 +87,7 @@ export function Room({ view }: { view: StratView }) {
                 {prize && !field ? (
                   <Prize view={view} />
                 ) : view.phase === 'prep' ? (
-                  <Prepare view={view} zoom={zoom} whole={whole} />
+                  <Prepare view={view} zoom={zoom} />
                 ) : view.phase === 'battle' ? (
                   <Battle view={view} bursts={bursts} zoom={zoom} whole={whole} />
                 ) : (
