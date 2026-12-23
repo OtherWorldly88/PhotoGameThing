@@ -20,8 +20,8 @@ const ITEM_ART: Record<Item, () => React.ReactNode> = {
 };
 
 /** Before the battle: the defender spends the budget, the attackers pick their army and form it up. Neither sees the other's side. */
-export function Prepare({ view, zoom, whole }: { view: StratView; zoom: boolean; whole: boolean }) {
-  return view.side === 'defender' ? <Fortify view={view} zoom={zoom} whole={whole} /> : <LineUp view={view} zoom={zoom} />;
+export function Prepare({ view, zoom }: { view: StratView; zoom: boolean }) {
+  return view.side === 'defender' ? <Fortify view={view} zoom={zoom} /> : <LineUp view={view} zoom={zoom} />;
 }
 
 function Ready({ view, disabled = false }: { view: StratView; disabled?: boolean }) {
@@ -37,7 +37,8 @@ function Ready({ view, disabled = false }: { view: StratView; disabled?: boolean
   );
 }
 
-function Fortify({ view, zoom, whole }: { view: StratView; zoom: boolean; whole: boolean }) {
+function Fortify({ view, zoom }: { view: StratView; zoom: boolean }) {
+  const [images, setImages] = useState(false);
   const [tool, setTool] = useState<Item | 'erase'>(() => (hasFlag(view.board!) ? 'knight' : 'flag'));
   const [photos, setPhotos] = useState(false);
   const locked = view.members.find((m) => m.id === view.you)!.ready;
@@ -62,6 +63,12 @@ function Fortify({ view, zoom, whole }: { view: StratView; zoom: boolean; whole:
         Photos ({view.photos.length})
       </button>
       <span className="grow" />
+      {!photos && (
+        <button className={`btn small ${images ? 'on' : ''}`} aria-pressed={images} onClick={() => setImages(!images)}>
+          <span className="cc-long">{images ? 'Hide the images' : 'Show the images'}</span>
+          <span className="cc-short">Images</span>
+        </button>
+      )}
       <Ready view={view} disabled={!locked && (!hasGuard(board) || !hasFlag(board))} />
     </div>
   );
@@ -76,7 +83,7 @@ function Fortify({ view, zoom, whole }: { view: StratView; zoom: boolean; whole:
     <>
       {tabs}
       <Tools<Item> items={ITEMS} tool={tool} have={have} most={rules.limits} price={rules.price} left={left} locked={locked} art={(i) => ITEM_ART[i]()} onPick={setTool} />
-      <Board board={board} rules={rules} picture={view.picture} uncut={view.side === 'defender'} whole={whole} zoom={zoom} landing={rules.landingRows} onTile={tap} />
+      <Board board={board} rules={rules} picture={view.picture} uncut={view.side === 'defender'} whole={images} zoom={zoom} landing={rules.landingRows} onTile={tap} />
       <div className="st-bar">
         <span className="grow">
           <b>{hasFlag(board) ? `${left} left to spend` : 'Plant your flag'}</b>
