@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
-import { drawnSize, MAX_ZOOM, moved, PLAIN, pulled, shapedTo, STEP, type Box, type Piece } from '../../../shared/strat/layout.ts';
+import { useEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
+import { around, croppedRatio, drawnSize, LEAST_CROP, MAX_ZOOM, moved, PLAIN, pulled, shapedTo, STEP, wholeSize, type Box, type Piece } from '../../../shared/strat/layout.ts';
 import { PHOTOS_EACH, PICTURES, type StratPhoto, type StratView } from '../../../shared/strat/room.ts';
-import { art } from '../ui.tsx';
+import { art, Modal } from '../ui.tsx';
 import { send } from './net.ts';
 
 const UNDER = ['bg_house', 'bg_livingroom', 'bg_gallery'];
@@ -43,13 +43,13 @@ export function AddPhotos({ view }: { view: StratView }) {
           {busy || (mine ? 'Add more photos' : 'Add your photos')}
         </button>
         <span className="small">
-          {mine} of {PHOTOS_EACH} added
+          {mine} of {PHOTOS_EACH} added. GIFs keep moving.
         </span>
       </div>
       <input
         ref={input}
         type="file"
-        accept="image/*"
+        accept="image/*,.gif,.webp"
         multiple
         hidden
         onChange={(e) => {
@@ -123,30 +123,113 @@ const PLACES: { name: string; box: [number, number, number, number] }[] = [
 ];
 const part = (v: number) => Math.min(1, Math.max(0, v));
 
-/** One photo inside its frame, drawn just as the server will lay it under the board. `ratio` is the photo's own, before turning. */
+/** One photo inside its frame, drawn just as the server will lay it under the board. `ratio` is the photo's own, before any crop. */
 function Framed({ p, ratio }: { p: Piece & { thumb: string }; ratio: number }) {
-  const side = p.turn % 180 !== 0;
-  const turned = side ? 1 / ratio : ratio;
-  const drawn = p.fit === 'fill' ? drawnSize(turned, p, p.zoom) : null;
-  const shape = turned / (p.w / p.h);
-  const [w, h] = drawn ? [drawn.w, drawn.h] : [Math.min(1, shape), Math.min(1, 1 / shape)];
-  const pic = (w: number, h: number, left: number, top: number, back = false) => {
-    // the frame's own width over its height, as drawn
-    const across = (w * p.w) / (h * p.h);
-    return (
-      <span className={`st-pic ${back ? 'back' : ''}`} style={{ width: `${w * 100}%`, height: `${h * 100}%`, left: `${left * 100}%`, top: `${top * 100}%` }}>
-        <img src={p.thumb} alt="" draggable={false} style={{ width: `${side ? 100 / across : 100}%`, height: `${side ? 100 * across : 100}%`, transform: `translate(-50%, -50%) rotate(${p.turn}deg) scaleX(${p.flip ? -1 : 1})` }} />
-      </span>
-    );
+  const { crop } = p;
+  const r = croppedRatio(ratio, crop);
+  // `w` and `h` in tiles, around the middle of the frame and turned with the photo
+  const turned = (w: number, h: number, inside: ReactNode, back = false) => (
+    <span className={`st-pic ${back ? 'back' : ''}`} style={{ width: `${(w / p.w) * 100}%`, height: `${(h / p.h) * 100}%`, transform: `translate(-50%, -50%) rotate(${p.turn}deg)` }}>
+      {inside}
+    </span>
+  );
+  // `w` and `h` as shares of what it is inside
+  const photo = (w: number, h: number, cx: number, cy: number) => (
+    <span className="st-pic-in" style={{ width: `${w * 100}%`, height: `${h * 100}%`, left: `${-(w - 1) * cx * 100}%`, top: `${-(h - 1) * cy * 100}%`, transform: p.flip ? 'scaleX(-1)' : undefined }}>
+      <img src={p.thumb} alt="" draggable={false} style={{ width: `${100 / crop.w}%`, height: `${100 / crop.h}%`, left: `${(-crop.x / crop.w) * 100}%`, top: `${(-crop.y / crop.h) * 100}%` }} />
+    </span>
+  );
+  const box = around(p, p.turn);
+  const fill = (zoom: number, cx: number, cy: number) => {
+    const d = drawnSize(r, box, zoom);
+    return photo(d.w, d.h, cx, cy);
   };
-  if (drawn) return pic(w, h, -(w - 1) * p.cx, -(h - 1) * p.cy);
-  const cover = drawnSize(turned, p, 1);
+  if (p.fit === 'fill') return turned(box.w, box.h, fill(p.zoom, p.cx, p.cy));
+  const size = wholeSize(r, p, p.turn);
   return (
     <>
-      {pic(cover.w, cover.h, (1 - cover.w) / 2, (1 - cover.h) / 2, true)}
-      {pic(w, h, (1 - w) / 2, (1 - h) / 2)}
+      {turned(box.w, box.h, fill(1, 0.5, 0.5), true)}
+      {turned(size.w, size.h, photo(1, 1, 0, 0))}
     </>
   );
+}
+
+const SHAPES: { name: string; ratio: number | null }[] = [
+  { name: 'Any shape', ratio: null },
+  { name: 'Square', ratio: 1 },
+  { name: 'Wide, 3 by 2', ratio: 3 / 2 },
+  { name: 'Wide, 16 by 9', ratio: 16 / 9 },
+  { name: 'Tall, 2 by 3', ratio: 2 / 3 },
+  { name: 'Tall, 9 by 16', ratio: 9 / 16 },
+];
+/** Cuts a photo down: the part inside the box is kept. It works on the photo as it was uploaded, before any turning. */
+function Crop({ p, ratio, onDone, onClose }: { p: StratPhoto; ratio: number; onDone: (crop: Box) => void; onClose: () => void }) {
+  // the photo is 100 high here, and as wide as its shape makes it
+  const size = { w: ratio * 100, h: 100 };
+  const [box, setBox] = useState<Box>({ x: p.crop.x * size.w, y: p.crop.y * 100, w: p.crop.w * size.w, h: p.crop.h * 100 });
+  const [shape, setShape] = useState(0);
+  const area = useRef<HTMLDivElement>(null);
+  const from = useRef<{ box: Box; x: number; y: number; hx: number; hy: number } | null>(null);
+  const least = Math.max(size.w, size.h) * LEAST_CROP * 1.5;
+  const free = SHAPES[shape].ratio === null;
+  const start = (e: PointerEvent<HTMLElement>, hx: number, hy: number) => {
+    if (e.button || from.current) return;
+    e.stopPropagation();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    from.current = { box, x: e.clientX, y: e.clientY, hx, hy };
+  };
+  const move = (e: PointerEvent<HTMLElement>) => {
+    const f = from.current;
+    if (!f || !area.current) return;
+    const unit = area.current.clientHeight / 100;
+    const [dx, dy] = [(e.clientX - f.x) / unit, (e.clientY - f.y) / unit];
+    if (f.hx || f.hy) setBox(pulled(f.box, f.hx, f.hy, dx, dy, size, 0.01, { min: Math.min(least, f.box.w, f.box.h), free }));
+    else setBox({ ...f.box, x: Math.max(0, Math.min(size.w - f.box.w, f.box.x + dx)), y: Math.max(0, Math.min(100 - f.box.h, f.box.y + dy)) });
+  };
+  const end = () => (from.current = null);
+  const pick = (i: number) => {
+    setShape(i);
+    const r = SHAPES[i].ratio;
+    if (!r) return;
+    const w = Math.min(size.w, 100 * r) * 0.9;
+    setBox({ x: (size.w - w) / 2, y: (100 - w / r) / 2, w, h: w / r });
+  };
+  const hold = { onPointerMove: move, onPointerUp: end, onPointerCancel: end };
+  return (
+    <Modal onClose={onClose} wide className="st-crop">
+      <h2>Crop the photo</h2>
+      <div ref={area} className="st-crop-area" style={{ aspectRatio: ratio, width: `min(100%, ${ratio * 58}vh)` }}>
+        <img src={p.thumb} alt="" draggable={false} />
+        <div className="st-frame" style={{ left: `${(box.x / size.w) * 100}%`, top: `${box.y}%`, width: `${(box.w / size.w) * 100}%`, height: `${box.h}%` }} onPointerDown={(e) => start(e, 0, 0)} {...hold}>
+          {HANDLES.filter(([hx, hy]) => free || (hx && hy)).map(([hx, hy]) => (
+            <Handle key={`${hx}${hy}`} hx={hx} hy={hy} onPointerDown={(e) => start(e, hx, hy)} {...hold} />
+          ))}
+        </div>
+      </div>
+      <div className="row wrap">
+        <select aria-label="Shape of the crop" value={shape} onChange={(e) => pick(Number(e.target.value))}>
+          {SHAPES.map((s, i) => (
+            <option key={s.name} value={i}>
+              {s.name}
+            </option>
+          ))}
+        </select>
+        <button className="btn small ghost" onClick={() => (setShape(0), setBox({ x: 0, y: 0, ...size }))}>
+          Whole photo
+        </button>
+        <span className="grow" />
+        <button className="btn primary" onClick={() => onDone({ x: box.x / size.w, y: box.y / 100, w: box.w / size.w, h: box.h / 100 })}>
+          Use this part
+        </button>
+      </div>
+      <p className="small">Its frame on the board changes to the same shape.</p>
+    </Modal>
+  );
+}
+
+/** One yellow grip on the edge or corner of a frame. */
+function Handle({ hx, hy, ...on }: { hx: number; hy: number } & Pick<HTMLAttributes<HTMLElement>, 'onPointerDown' | 'onPointerMove' | 'onPointerUp' | 'onPointerCancel'>) {
+  return <i className={hx && hy ? 'corner' : hx ? 'side' : 'end'} style={{ left: `${(hx + 1) * 50}%`, top: `${(hy + 1) * 50}%`, cursor: hx && hy ? (hx === hy ? 'nwse-resize' : 'nesw-resize') : hx ? 'ew-resize' : 'ns-resize' }} {...on} />;
 }
 
 /** Lay the photos out on the board: drag to move, pull an edge or a corner to size, and slide or zoom a photo inside its frame. */
@@ -156,6 +239,7 @@ export function Arrange({ view, locked }: { view: StratView; locked: boolean }) 
   const [sel, setSel] = useState<string | null>(null);
   const [snap, setSnap] = useState(true);
   const [sliding, setSliding] = useState(false);
+  const [cropping, setCropping] = useState(false);
   const [drag, setDrag] = useState<Drag | null>(null);
   // a photo as it is being changed here, until the server's answer arrives
   const [draft, setDraft] = useState<StratPhoto | null>(null);
@@ -173,8 +257,8 @@ export function Arrange({ view, locked }: { view: StratView; locked: boolean }) 
 
   const save = (p: StratPhoto) => {
     setDraft(p);
-    const { x, y, w, h, fit, turn, flip, zoom, cx, cy } = p;
-    send({ t: 'placePhoto', id: p.id, box: { x, y, w, h }, look: { fit, turn, flip, zoom, cx, cy } });
+    const { x, y, w, h, fit, crop, turn, flip, zoom, cx, cy } = p;
+    send({ t: 'placePhoto', id: p.id, box: { x, y, w, h }, look: { fit, crop, turn, flip, zoom, cx, cy } });
   };
   const pick = (id: string | null) => {
     setSel(id);
@@ -195,13 +279,15 @@ export function Arrange({ view, locked }: { view: StratView; locked: boolean }) 
     const [dx, dy] = [(e.clientX - drag.x) / tile, (e.clientY - drag.y) / tile];
     const f = drag.from;
     if (drag.kind === 'slide') {
-      const ratio = ratios[f.id] ?? 1;
-      const d = drawnSize(f.turn % 180 ? 1 / ratio : ratio, f, f.zoom);
+      const box = around(f, f.turn);
+      const d = drawnSize(croppedRatio(ratios[f.id] ?? 1, f.crop), box, f.zoom);
+      // the photo slides along its own sides, which are turned
+      const [c, s] = [Math.cos((f.turn * Math.PI) / 180), Math.sin((f.turn * Math.PI) / 180)];
       const along = (c: number, moved: number, spare: number) => (spare > 0.001 ? part(c - moved / spare) : c);
-      return setDraft({ ...draft, cx: along(f.cx, dx, (d.w - 1) * f.w), cy: along(f.cy, dy, (d.h - 1) * f.h) });
+      return setDraft({ ...draft, cx: along(f.cx, dx * c + dy * s, (d.w - 1) * box.w), cy: along(f.cy, dy * c - dx * s, (d.h - 1) * box.h) });
     }
     const near = (v: number) => Math.round(v / step) * step;
-    const box = drag.kind === 'pull' ? pulled(f, drag.hx, drag.hy, dx, dy, n, step) : moved(f, near(f.x + dx) - f.x, near(f.y + dy) - f.y, n);
+    const box = drag.kind === 'pull' ? pulled(f, drag.hx, drag.hy, dx, dy, { w: n, h: n }, step) : moved(f, near(f.x + dx) - f.x, near(f.y + dy) - f.y, n);
     setDraft({ ...draft, ...box });
   };
   const up = () => {
@@ -217,11 +303,15 @@ export function Arrange({ view, locked }: { view: StratView; locked: boolean }) 
     if (!d || locked) return;
     e.preventDefault();
     const [dx, dy] = [d[0] * step, d[1] * step];
-    save({ ...p, ...(e.shiftKey ? pulled(p, dx ? 1 : 0, dy ? 1 : 0, dx, dy, n, step) : moved(p, dx, dy, n)) });
+    save({ ...p, ...(e.shiftKey ? pulled(p, dx ? 1 : 0, dy ? 1 : 0, dx, dy, { w: n, h: n }, step) : moved(p, dx, dy, n)) });
   };
   const pc = (v: number) => `${(v / n) * 100}%`;
   const at = (b: Box): CSSProperties => ({ left: pc(b.x), top: pc(b.y), width: pc(b.w), height: pc(b.h) });
-  const turnedRatio = (p: StratPhoto) => (p.turn % 180 ? 1 / (ratios[p.id] ?? 1) : (ratios[p.id] ?? 1));
+  /** a photo's shape as it now looks: cropped, and with room for the angle it is at */
+  const shapeOf = (p: StratPhoto) => {
+    const box = around({ w: croppedRatio(ratios[p.id] ?? 1, p.crop), h: 1 }, p.turn);
+    return box.w / box.h;
+  };
   const put = (i: number) => {
     const [x, y, w, h] = PLACES[i].box.map((v) => Math.round(v * n));
     save({ ...picked!, x, y, w, h });
@@ -259,15 +349,7 @@ export function Arrange({ view, locked }: { view: StratView; locked: boolean }) 
               </b>
               {!locked &&
                 HANDLES.filter(([hx, hy]) => (hx && hy) || (hx ? picked.h : picked.w) >= 3).map(([hx, hy]) => (
-                  <i
-                    key={`${hx}${hy}`}
-                    className={hx && hy ? 'corner' : hx ? 'side' : 'end'}
-                    style={{ left: `${(hx + 1) * 50}%`, top: `${(hy + 1) * 50}%`, cursor: hx && hy ? (hx === hy ? 'nwse-resize' : 'nesw-resize') : hx ? 'ew-resize' : 'ns-resize' }}
-                    onPointerDown={(e) => start(e, picked, { kind: 'pull', hx, hy })}
-                    onPointerMove={move}
-                    onPointerUp={up}
-                    onPointerCancel={stop}
-                  />
+                  <Handle key={`${hx}${hy}`} hx={hx} hy={hy} onPointerDown={(e) => start(e, picked, { kind: 'pull', hx, hy })} onPointerMove={move} onPointerUp={up} onPointerCancel={stop} />
                 ))}
             </div>
           )}
@@ -313,17 +395,36 @@ export function Arrange({ view, locked }: { view: StratView; locked: boolean }) 
                 onBlur={() => draft && save(draft)}
               />
             </label>
+            <button className="btn small" onClick={() => setCropping(true)}>
+              Crop
+            </button>
             <button className={`btn small ${slide ? 'on' : ''}`} aria-pressed={slide} disabled={picked.fit === 'whole'} onClick={() => setSliding(!sliding)}>
               {slide ? 'Done sliding' : 'Slide inside frame'}
             </button>
             <button className="btn small" onClick={() => save({ ...picked, fit: picked.fit === 'fill' ? 'whole' : 'fill' })}>
               {picked.fit === 'fill' ? 'Show all of it' : 'Fill the frame'}
             </button>
-            <button className="btn small" onClick={() => save({ ...picked, ...shapedTo(turnedRatio(picked), picked, n) })}>
+            <button className="btn small" onClick={() => save({ ...picked, ...shapedTo(shapeOf(picked), picked, n) })}>
               Frame to photo's shape
             </button>
-            <button className="btn small" onClick={() => save({ ...picked, turn: ((picked.turn + 90) % 360) as Piece['turn'] })}>
-              Turn
+            <label className="field inline">
+              Rotate
+              <input
+                type="range"
+                min={-180}
+                max={180}
+                step={1}
+                value={picked.turn > 180 ? picked.turn - 360 : picked.turn}
+                aria-valuetext={`${Math.round(picked.turn)} degrees`}
+                onChange={(e) => setDraft({ ...picked, turn: (Number(e.target.value) + 360) % 360 })}
+                onPointerUp={() => draft && save(draft)}
+                onKeyUp={() => draft && save(draft)}
+                onBlur={() => draft && save(draft)}
+              />
+              <span className="st-degrees">{Math.round(picked.turn > 180 ? picked.turn - 360 : picked.turn)}°</span>
+            </label>
+            <button className="btn small" onClick={() => save({ ...picked, turn: (picked.turn + 90) % 360 })}>
+              Turn 90°
             </button>
             <button className="btn small" onClick={() => save({ ...picked, flip: !picked.flip })}>
               Mirror
@@ -357,6 +458,19 @@ export function Arrange({ view, locked }: { view: StratView; locked: boolean }) 
           </fieldset>
         )}
       </div>
+      {cropping && picked && !locked && (
+        <Crop
+          key={picked.id}
+          p={picked}
+          ratio={ratios[picked.id] ?? 1}
+          onClose={() => setCropping(false)}
+          onDone={(crop) => {
+            const next = { ...picked, crop, zoom: 1, cx: 0.5, cy: 0.5 };
+            save({ ...next, ...shapedTo(shapeOf(next), picked, n) });
+            setCropping(false);
+          }}
+        />
+      )}
       {!locked && (
         <div className="st-bar">
           <AddPhotos view={view} />

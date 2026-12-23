@@ -112,7 +112,7 @@ export function Battle({ view, bursts, zoom, whole }: { view: StratView; bursts:
   } else if (!unit && target !== null && land.has(target)) menu = { at: target, title: tileName(target, board.size), items: [choose(`Reclaim (${rules.cost.reclaim})`, { t: 'reclaim', at: target }, true)], onClose: close };
   return (
     <>
-      <Board board={board} rules={rules} picture={view.picture} whole={whole} hints={hints} selected={target ?? unit?.at ?? null} heldBy={names} bursts={bursts} zoom={zoom} menu={menu} onTile={tap} />
+      <Board board={board} rules={rules} picture={view.picture} film={view.film} whole={whole} hints={hints} selected={target ?? unit?.at ?? null} heldBy={names} bursts={bursts} zoom={zoom} menu={menu} onTile={tap} />
       <Bar view={view} unit={unit} target={target} myTurn={myTurn} points={points} moves={moves} hits={hits} />
     </>
   );

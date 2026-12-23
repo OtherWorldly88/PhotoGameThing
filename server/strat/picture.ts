@@ -2,27 +2,48 @@
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import sharp from 'sharp';
-import { baseImage, watermarkSvg, type PhotoSource } from '../photos.ts';
-import { drawnSize, type Look, type Piece } from '../../shared/strat/layout.ts';
+import { baseImage, hasMotion, motionImage, watermarkSvg, type PhotoSource } from '../photos.ts';
+import { around, drawnSize, wholeSize, type Look, type Piece } from '../../shared/strat/layout.ts';
 
 const ART = fileURLToPath(new URL('../../client/public/art/', import.meta.url));
 const BUILT_IN = ['bg_house', 'bg_livingroom', 'bg_gallery'];
 const SIDE = 1000;
-const COVER = '#4d5b34';
+export const COVER = '#4d5b34';
 
 /** One photo as it looks in its frame of `w` by `h` pixels. */
-async function framed(photo: Buffer, w: number, h: number, look: Look): Promise<Buffer> {
-  const src = look.turn || look.flip ? await sharp(await sharp(photo).flop(look.flip).toBuffer()).rotate(look.turn).toBuffer() : photo;
+export async function framed(photo: Buffer, w: number, h: number, look: Look): Promise<Buffer> {
+  let src = photo;
+  const { crop } = look;
+  if (crop.w < 1 || crop.h < 1) {
+    const { width: iw, height: ih } = await sharp(photo).metadata();
+    const [cw, ch] = [Math.max(1, Math.round(iw * crop.w)), Math.max(1, Math.round(ih * crop.h))];
+    src = await sharp(photo).extract({ left: Math.min(iw - cw, Math.round(iw * crop.x)), top: Math.min(ih - ch, Math.round(ih * crop.y)), width: cw, height: ch }).webp({ quality: 95 }).toBuffer();
+  }
+  if (look.flip) src = await sharp(src).flop().webp({ quality: 95 }).toBuffer();
+  const { width: iw, height: ih } = await sharp(src).metadata();
+  const clear = { r: 0, g: 0, b: 0, alpha: 0 };
   if (look.fit === 'whole') {
-    const back = await sharp(src).resize(w, h, { fit: 'cover' }).blur(30).modulate({ brightness: 0.6 }).png({ compressionLevel: 0 }).toBuffer();
-    const front = await sharp(src).resize(w, h, { fit: 'inside' }).toBuffer();
+    const back = await sharp(await filled(src, iw, ih, w, h, { ...look, zoom: 1, cx: 0.5, cy: 0.5 })).blur(30).modulate({ brightness: 0.6 }).png({ compressionLevel: 0 }).toBuffer();
+    const size = wholeSize(iw / ih, { w, h }, look.turn);
+    const flat = await sharp(src).resize(Math.max(1, Math.floor(size.w)), Math.max(1, Math.floor(size.h)), { fit: 'fill' }).png({ compressionLevel: 0 }).toBuffer();
+    // rounding can leave the turned photo a pixel too big for its frame
+    const front = look.turn ? await sharp(await sharp(flat).rotate(look.turn, { background: clear }).png({ compressionLevel: 0 }).toBuffer()).resize(w, h, { fit: 'inside', withoutEnlargement: true }).toBuffer() : flat;
     return sharp(back).composite([{ input: front }]).webp({ quality: 90 }).toBuffer();
   }
+  return filled(src, iw, ih, w, h, look);
+}
+/** A photo that fills its frame. At an angle, it fills the larger box around the frame, is turned, and has the frame cut from its middle. */
+async function filled(src: Buffer, iw: number, ih: number, w: number, h: number, look: Look): Promise<Buffer> {
+  const box = around({ w, h }, look.turn);
+  const straight = look.turn % 90 === 0;
+  const [bw, bh] = [Math.round(box.w) + (straight ? 0 : 4), Math.round(box.h) + (straight ? 0 : 4)];
   // the part of the photo that shows, cut out before it is resized so a big zoom takes no more memory
-  const { width: iw, height: ih } = await sharp(src).metadata();
-  const drawn = drawnSize(iw / ih, { w, h }, look.zoom);
+  const drawn = drawnSize(iw / ih, { w: bw, h: bh }, look.zoom);
   const [cw, ch] = [Math.max(1, Math.min(iw, Math.round(iw / drawn.w))), Math.max(1, Math.min(ih, Math.round(ih / drawn.h)))];
-  return sharp(src).extract({ left: Math.round((iw - cw) * look.cx), top: Math.round((ih - ch) * look.cy), width: cw, height: ch }).resize(w, h, { fit: 'fill' }).webp({ quality: 90 }).toBuffer();
+  const flat = sharp(src).extract({ left: Math.round((iw - cw) * look.cx), top: Math.round((ih - ch) * look.cy), width: cw, height: ch }).resize(bw, bh, { fit: 'fill' });
+  if (!look.turn) return flat.webp({ quality: 90 }).toBuffer();
+  const { data, info } = await sharp(await flat.png({ compressionLevel: 0 }).toBuffer()).rotate(look.turn).png({ compressionLevel: 0 }).toBuffer({ resolveWithObject: true });
+  return sharp(data).extract({ left: Math.max(0, Math.round((info.width - w) / 2)), top: Math.max(0, Math.round((info.height - h) / 2)), width: Math.min(w, info.width), height: Math.min(h, info.height) }).resize(w, h, { fit: 'fill' }).webp({ quality: 90 }).toBuffer();
 }
 
 /** The whole picture as a square of whole-pixel tiles, so every photo lines up exactly with the tiles it was laid on. */
@@ -40,6 +61,7 @@ export async function squarePicture(under: number, pieces: (Piece & { src: Photo
 }
 /** A small copy of one photo, for arranging it. A teammate's copy has their name across it. */
 export async function photoThumb(src: PhotoSource, watermark: string | null): Promise<Buffer> {
+  if (hasMotion(src)) return motionImage(src, watermark);
   const { data, info } = await sharp(await baseImage(src)).resize(480, 480, { fit: 'inside' }).toBuffer({ resolveWithObject: true });
   return sharp(data).composite(watermark ? [{ input: watermarkSvg(watermark, info.width, info.height, 0.5) }] : []).webp({ quality: 78 }).toBuffer();
 }

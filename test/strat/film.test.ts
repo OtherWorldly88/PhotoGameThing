@@ -1,0 +1,120 @@
+// Moving photos: what each player is sent of an animation under the board.
+import assert from 'node:assert/strict';
+import { before, describe, it } from 'node:test';
+import sharp from 'sharp';
+import { PLAIN } from '../../shared/strat/layout.ts';
+import { filmRow, filmWhole, makeFilm, type Film } from '../../server/strat/film.ts';
+import { StratRoom } from '../../server/strat/room.ts';
+import { acceptUpload, hasMotion } from '../../server/photos.ts';
+
+/** A GIF that is a different plain colour in each frame. */
+export async function gif(colours: string[], delay: number, w = 120, h = 120) {
+  const shots = await Promise.all(colours.map((background) => sharp({ create: { width: w, height: h, channels: 3, background } }).raw().toBuffer()));
+  return sharp(Buffer.concat(shots), { raw: { width: w, height: h * colours.length, channels: 3, pageHeight: h } }).gif({ delay: colours.map(() => delay), loop: 0 }).toBuffer();
+}
+const near = (a: number[], b: number[], by = 40) => a.every((v, i) => Math.abs(v - b[i]) <= by);
+const COVER = [77, 91, 52];
+async function pixels(b: Buffer) {
+  const { data, info } = await sharp(b, { animated: true }).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  return { info, at: (x: number, y: number) => [...data.subarray((y * info.width + x) * 3, (y * info.width + x) * 3 + 3)] };
+}
+
+describe('a moving photo', () => {
+  let film: Film;
+  const src = { kind: 'upload', id: 'g1' } as const;
+  before(async () => {
+    await acceptUpload('g1', await gif(['#f00', '#0f0', '#00f'], 200), { plain: true, motion: true });
+    // over tiles A3 to D6 of a board of 10
+    film = (await makeFilm(0, [{ id: 'p', x: 0, y: 2, w: 4, h: 4, ...PLAIN, src }], 10, () => true))!;
+  });
+  it('plays in the tiles it lies under, and only there', () => {
+    assert.equal(film.frames, 3);
+    assert.equal(film.ms, 200);
+    assert.deepEqual(film.rows.map(Boolean), [false, false, true, true, true, true, false, false, false, false]);
+    assert.equal(film.moving.filter(Boolean).length, 16);
+  });
+  it('is painted over in every frame where a tile is covered', async () => {
+    const t = film.tile;
+    const open = Array.from({ length: 10 }, (_, x) => x === 1);
+    const { info, at } = await pixels((await filmRow(film, 3, open, null))!);
+    assert.deepEqual([info.width, info.height], [t * 10, t * 3]);
+    const colours = [[255, 0, 0], [0, 255, 0], [0, 0, 255]];
+    for (let f = 0; f < 3; f++)
+      for (let x = 0; x < 10; x++) {
+        for (const [dx, dy] of [[t / 2, t / 2], [4, 4], [t - 5, t - 5]]) {
+          const got = at(x * t + dx, f * t + dy);
+          assert.ok(near(got, x === 1 ? colours[f] : COVER), `frame ${f}, tile ${x}: ${got}`);
+        }
+      }
+  });
+  it("has the player's name in every frame of the strip and of the whole image", async () => {
+    const all = Array.from({ length: 10 }, () => true);
+    const [plain, named] = [await pixels((await filmRow(film, 3, all, null))!), await pixels((await filmRow(film, 3, all, 'Ann Ann Ann · ABCD'))!)];
+    const whole = await pixels(film.whole);
+    const wholeNamed = await pixels(await filmWhole(film, 'Ann · ABCD'));
+    assert.deepEqual([whole.info.pages, wholeNamed.info.pages], [3, 3]);
+    const marked = (a: typeof plain, b: typeof plain, from: number, h: number, w: number) => {
+      let n = 0;
+      for (let y = from; y < from + h; y += 2) for (let x = 0; x < w; x += 2) if (!near(a.at(x, y), b.at(x, y), 25)) n++;
+      return n;
+    };
+    const px = film.tile * 10;
+    for (let f = 0; f < 3; f++) {
+      assert.ok(marked(plain, named, f * film.tile, film.tile, film.tile * 4) > 20, `strip frame ${f}`);
+      assert.ok(marked(whole, wholeNamed, f * px, px, px) > 200, `whole frame ${f}`);
+    }
+  });
+  it('stops being made when it is no longer wanted, and a still photo never starts', async () => {
+    assert.equal(await makeFilm(0, [{ id: 'p', x: 0, y: 0, w: 4, h: 4, ...PLAIN, src }], 10, () => false), null);
+    await acceptUpload('s1', await sharp({ create: { width: 90, height: 90, channels: 3, background: '#123' } }).png().toBuffer(), { plain: true, motion: true });
+    assert.equal(hasMotion({ kind: 'upload', id: 's1' }), false);
+  });
+  it('lets two of different lengths each play a whole number of times', async () => {
+    await acceptUpload('g2', await gif(['#fff', '#000'], 100), { plain: true, motion: true });
+    const both = (await makeFilm(0, [{ id: 'a', x: 0, y: 0, w: 5, h: 5, ...PLAIN, src }, { id: 'b', x: 5, y: 0, w: 5, h: 5, ...PLAIN, turn: 30, src: { kind: 'upload', id: 'g2' } }], 10, () => true))!;
+    assert.equal(both.frames * both.ms, 600);
+    const { at } = await pixels((await filmRow(both, 2, Array.from({ length: 10 }, () => true), null))!);
+    const second = Array.from({ length: both.frames }, (_, f) => (at(both.tile * 7, f * both.tile + 9)[0] > 128 ? 'w' : 'b')).join('');
+    assert.equal(second, 'wbwbwb');
+  });
+});
+
+describe('a moving photo in a room', () => {
+  it('gives attackers only the rows and tiles they hold, and the whole of it once they have won', async () => {
+    const room = new StratRoom('ABCD', null);
+    const dee = room.add('Dee', null, 'd1');
+    const ann = room.add('Ann', null, 'd2');
+    assert.ok(typeof dee !== 'string' && typeof ann !== 'string');
+    await acceptUpload('g3', await gif(['#f00', '#0f0'], 100), { plain: true, motion: true });
+    room.addPhoto('g3', dee.id);
+    assert.equal(room.do(dee, { t: 'start' }), null);
+    assert.equal(room.view(dee).photos[0].moves, true);
+    room.tick();
+    assert.equal(room.view(dee).film, null, 'not before the battle: the photos can still be moved');
+    const g = room.game!;
+    g.phase = 'battle';
+    for (const end = Date.now() + 20_000; !room.view(dee).film && Date.now() < end; await new Promise((r) => setTimeout(r, 30))) room.tick();
+    const n = room.rules.board;
+    assert.equal(room.view(dee).film!.tiles.length, n * n);
+    assert.deepEqual([room.view(ann).film, room.view(ann).movie], [null, null], 'nothing uncovered, so no word that anything moves');
+    assert.equal(room.filmRow(ann.imgKey, 0), null);
+    assert.equal(room.movie(ann.imgKey), null);
+    assert.equal(room.filmRow('knobody', 0), null);
+
+    g.board.tiles[n + 2].owner = 'attacker';
+    const seen = room.view(ann).film!;
+    assert.deepEqual([seen.tiles, Object.keys(seen.rows)], [[n + 2], ['1']]);
+    assert.equal(room.filmRow(ann.imgKey, 0), null);
+    const { info, at } = await pixels((await room.filmRow(ann.imgKey, 1))!);
+    const t = info.width / n;
+    for (let x = 0; x < n; x++) assert.equal(near(at(Math.floor((x + 0.5) * t), Math.floor(t / 2)), COVER), x !== 2, `tile ${x}`);
+
+    g.phase = 'over';
+    g.winner = 'attacker';
+    assert.match(room.view(ann).movie!, /^\/img\/strat\/ABCD\/k[a-f0-9]+\/m\d+\.webp$/);
+    assert.equal((await sharp((await room.movie(ann.imgKey))!).metadata()).pages, 2);
+    // taken back: the animation goes with the photo
+    assert.equal(room.do(dee, { t: 'dropPhoto', id: room.view(dee).photos[0].id }), null);
+    assert.deepEqual([room.view(ann).film, room.view(ann).movie, room.movie(ann.imgKey)], [null, null, null]);
+  });
+});

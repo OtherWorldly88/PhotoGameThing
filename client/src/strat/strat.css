@@ -140,8 +140,8 @@
 .st-arrange { touch-action: none; }
 .st-piece { position: absolute; overflow: hidden; cursor: grab; touch-action: none; background: var(--ink); box-shadow: inset 0 0 0 2px #fff4d0; }
 .locked .st-piece, .locked .st-frame { cursor: default; }
-.st-pic { position: absolute; overflow: hidden; pointer-events: none; }
-.st-pic img { position: absolute; left: 50%; top: 50%; max-width: none; }
+.st-pic { position: absolute; left: 50%; top: 50%; pointer-events: none; }
+.st-pic-in { position: absolute; overflow: hidden; } .st-pic-in img { position: absolute; max-width: none; }
 .st-pic.back { filter: blur(12px) brightness(.6); }
 .st-frame { position: absolute; z-index: 7; box-sizing: border-box; border: 3px solid var(--gold); box-shadow: 0 0 0 1.5px var(--ink); cursor: grab; touch-action: none; }
 .st-frame:active { cursor: grabbing; } .st-frame.sliding { border-style: dashed; cursor: move; }
@@ -150,6 +150,10 @@
 .st-frame > i::after { content: ''; position: absolute; left: 50%; top: 50%; width: 15px; height: 15px; transform: translate(-50%, -50%); background: var(--gold); border: 2px solid var(--ink); border-radius: 50%; box-sizing: border-box; }
 .st-frame > .side::after { width: 10px; height: 24px; border-radius: 6px; } .st-frame > .end::after { width: 24px; height: 10px; border-radius: 6px; }
 .st-photo-tools { flex: 1 1 100%; min-width: 0; margin: 0; padding: 0; border: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.st-degrees { min-width: 3.2em; }
+.modal.st-crop { width: min(980px, 100vw - 40px); max-width: none; box-sizing: border-box; }
+.st-crop-area { position: relative; align-self: center; overflow: hidden; touch-action: none; background: var(--ink); } .st-crop-area > img { display: block; width: 100%; height: 100%; }
+.st-crop-area .st-frame { box-shadow: 0 0 0 1.5px var(--ink), 0 0 0 2000px rgb(20 12 8 / .62); }
 .st-photo-tools input[type=range] { width: 150px; accent-color: var(--gold); }
 .st-grid { position: absolute; inset: 0; z-index: 6; pointer-events: none; background: linear-gradient(to right, rgb(255 244 214 / .3) 1px, transparent 1px) 0 0 / calc(100% / var(--n)) 100%, linear-gradient(rgb(255 244 214 / .3) 1px, transparent 1px) 0 0 / 100% calc(100% / var(--n)); }
 .st-landing { position: absolute; z-index: 1; inset: 0 0 auto; pointer-events: none; display: grid; place-items: center; box-sizing: border-box; border-bottom: 3px dashed var(--gold); background: rgb(181 50 46 / .3); color: #fff; font-size: 13px; font-weight: 600; text-align: center; text-shadow: 0 0 4px #000, 0 0 4px #000; }

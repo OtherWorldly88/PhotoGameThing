@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 import type { StratView } from '../../../shared/strat/room.ts';
 import { Modal } from '../ui.tsx';
+import { useMovie } from './film.ts';
 import { send } from './net.ts';
 
 /** After the attackers win: the board is cleared, and the image can be opened. The defenders see who has it open. */
 export function Prize({ view }: { view: StratView }) {
   const [open, setOpen] = useState(false);
+  const image = useMovie(view.picture!, view.movie);
   const attacking = view.side === 'attacker';
   const told = view.members.find((m) => m.id === view.you)?.viewing === 'now';
   useEffect(() => {
@@ -25,7 +27,7 @@ export function Prize({ view }: { view: StratView }) {
   return (
     <>
       <button type="button" className="st-prize" onClick={() => setOpen(true)} aria-label="Open the image">
-        <img src={view.picture!} alt="The whole image" draggable={false} />
+        <img src={image} alt="The whole image" draggable={false} />
       </button>
       <div className="st-bar" role="status">
         <span className="grow">
@@ -38,7 +40,7 @@ export function Prize({ view }: { view: StratView }) {
       </div>
       {open && (
         <Modal onClose={() => setOpen(false)} wide className="st-viewer">
-          <img src={view.picture!} alt="The whole image" draggable={false} onContextMenu={(e) => e.preventDefault()} />
+          <img src={image} alt="The whole image" draggable={false} onContextMenu={(e) => e.preventDefault()} />
         </Modal>
       )}
     </>

@@ -1,8 +1,10 @@
 // The board. It only draws what it is given and says which tile was tapped; what a tap means is decided in Battle.tsx and Prepare.tsx.
-import type { CSSProperties, KeyboardEvent } from 'react';
+import { useRef, type CSSProperties, type KeyboardEvent } from 'react';
 import { CAMP_ROWS, campSpots, inCamp, tileName, unitAt, xOf, yOf } from '../../../shared/strat/board.ts';
 import type { Rules } from '../../../shared/strat/config.ts';
 import type { Board as Grid, LogKind, Unit } from '../../../shared/strat/types.ts';
+import type { StratFilm } from '../../../shared/strat/room.ts';
+import { useFilm, usePlay } from './film.ts';
 import { TowerArt, TrapArt, UnitArt, WallArt } from './Pieces.tsx';
 
 export type Mark = 'step' | 'take' | 'fight' | 'risk' | 'blast' | 'shoot' | 'reclaim' | 'place';
@@ -32,6 +34,7 @@ export function Board({
   board,
   rules,
   picture,
+  film = null,
   whole = false,
   hints = {},
   selected = null,
@@ -46,6 +49,8 @@ export function Board({
   board: Grid;
   rules: Rules;
   picture: string | null;
+  /** the tiles that move */
+  film?: StratFilm | null;
   /** lay the whole picture bare, for the defender's own look */
   whole?: boolean;
   hints?: Record<number, Hint>;
@@ -63,6 +68,9 @@ export function Board({
 }) {
   const { size, tiles, units } = board;
   const cell = 100 / size;
+  const ground = useRef<HTMLDivElement>(null);
+  const reels = useFilm(film, size);
+  usePlay(film, ground);
   // the camp is drawn as rows of its own above the board, for as long as anyone is in it
   const camp = camping || units.some(inCamp);
   const spot = (at: number): CSSProperties =>
@@ -117,11 +125,12 @@ export function Board({
         </div>
       )}
       <div className="st-board" role="group" aria-label={`Board, ${size} by ${size}`}>
-        <div className="st-tiles">
+        <div className="st-tiles" ref={ground}>
           {tiles.map((t, at) => {
             const u = unitAt(board, at);
             const hint = hints[at];
             const open = whole || t.owner === 'attacker';
+            const reel = open && film ? reels.get(yOf(at, size)) : undefined;
             const about = [
               tileName(at, size),
               t.owner === 'attacker' ? "attackers' land" : "defender's land",
@@ -141,6 +150,7 @@ export function Board({
                 onClick={() => onTile?.(at)}
               >
                 {open && picture && <span className="st-photo" style={{ backgroundImage: `url(${picture})`, backgroundSize: `${size * 100}%`, backgroundPosition: edge(at) }} />}
+                {reel?.tiles.has(at) && <span className="st-photo st-film" style={{ backgroundImage: `url(${reel.src})`, backgroundSize: `${size * 100}% ${film!.frames * 100}%`, backgroundPositionX: `${xOf(at, size) * (100 / (size - 1))}%` }} />}
                 {t.structure === 'wall' && <WallArt />}
                 {t.structure === 'tower' && <TowerArt side={t.owner} />}
                 {t.trap && (

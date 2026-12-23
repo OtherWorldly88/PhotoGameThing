@@ -12,8 +12,9 @@ import { PHOTOS_EACH, PHOTOS_MAX, PICTURES, TURN_TIMERS, type StratChat, type St
 import { tilesToWin } from '../../shared/strat/territory.ts';
 import type { Actor, GameState, Here, Side } from '../../shared/strat/types.ts';
 import { boardFor, logFor, turnView } from '../../shared/strat/view.ts';
-import { dropUpload, type PhotoSource } from '../photos.ts';
+import { dropUpload, hasMotion, type PhotoSource } from '../photos.ts';
 import { botMove } from './bots.ts';
+import { filmRow, filmWhole, makeFilm, type Film } from './film.ts';
 import { coveredPicture, photoThumb, squarePicture } from './picture.ts';
 
 /** A dropped connection keeps its place in the turn this long before the team carries on without it. */
@@ -47,6 +48,13 @@ interface Photo extends Piece {
   ownerId: string;
 }
 
+interface Rolling {
+  key: string;
+  made: Film | null;
+  /** whether the players have been told it is ready */
+  told: boolean;
+}
+
 export class StratRoom {
   readonly code: string;
   /** the side the computer plays, in a practice room */
@@ -74,6 +82,9 @@ export class StratRoom {
   private pictureNo = 0;
   private square: { key: string; image: Promise<Buffer> } | null = null;
   private copies = new Map<string, { key: string; image: Promise<Buffer> }>();
+  /** the moving board, made once the photos are fixed. Until it is ready everyone sees the still one. */
+  private film: Rolling | null = null;
+  private filmCopies = new Map<string, { key: string; image: Promise<Buffer | null> }>();
   private clockFor = '';
   private botAt = 0;
 
@@ -150,6 +161,7 @@ export class StratRoom {
   remove(m: Member) {
     this.members = this.members.filter((x) => x !== m);
     this.copies.delete(m.id);
+    for (const k of [...this.filmCopies.keys()]) if (k.startsWith(m.id)) this.filmCopies.delete(k);
     const g = this.game;
     if (g && g.phase !== 'over') {
       g.ready = g.ready.filter((id) => id !== m.id);
@@ -207,9 +219,12 @@ export class StratRoom {
   private newPicture() {
     this.pictureNo++;
     this.square = null;
+    this.film = null;
     this.copies.clear();
+    this.filmCopies.clear();
   }
   dispose() {
+    this.film = null;
     for (const p of this.photos) dropUpload(p.src.id);
     this.photos = [];
   }
@@ -289,6 +304,7 @@ export class StratRoom {
       }
     }
     this.syncClock();
+    if (this.rollFilm()) changed = true;
     return changed;
   }
   private botTurn(g: GameState, side: Side) {
@@ -467,6 +483,65 @@ export class StratRoom {
     if (me?.side !== 'defender' || !p) return null;
     return photoThumb(p.src, p.ownerId === me.id ? null : `${me.name} · ${this.code}`);
   }
+  /** Starts on the moving board when the battle begins. True once, when it is ready. */
+  private rollFilm(): boolean {
+    if (!this.game || this.game.phase === 'prep') return false;
+    if (!this.film) {
+      const film: Rolling = { key: `${this.pictureNo}`, made: null, told: false };
+      this.film = film;
+      if (this.photos.some((p) => hasMotion(p.src)))
+        makeFilm(this.settings.picture, this.photos.map((p) => ({ ...p })), this.laidFor, () => this.film === film).then(
+          (made) => (film.made = made),
+          (e) => console.error('moving board failed', e),
+        );
+      return false;
+    }
+    if (!this.film.made || this.film.told) return false;
+    return (this.film.told = true);
+  }
+  /** The moving tiles someone may see, or null if there are none. */
+  private movingFor(me: Member): { film: Film; key: string; open: boolean[] } | null {
+    const shown = this.shownTo(me);
+    const film = this.film?.made;
+    if (!film || !shown) return null;
+    const open = film.moving.map((moves, at) => moves && (shown === 'all' || shown[at]));
+    return open.some(Boolean) ? { film, key: this.film!.key, open } : null;
+  }
+  private nameOn(me: Member) {
+    return me.side === 'defender' && this.photos.every((p) => p.ownerId === me.id) ? null : `${me.name} · ${this.code}`;
+  }
+  private filmCopy(slot: string, key: string, make: () => Promise<Buffer | null>) {
+    let copy = this.filmCopies.get(slot);
+    if (copy?.key !== key) this.filmCopies.set(slot, (copy = { key, image: make() }));
+    return copy.image;
+  }
+  /** One row of the moving board, with everything this player may not see painted over. */
+  filmRow(imgKey: string, y: number): Promise<Buffer | null> | null {
+    const me = this.members.find((m) => m.imgKey === imgKey);
+    const now = me && this.movingFor(me);
+    const open = now?.open.slice(y * now.film.size, (y + 1) * now.film.size);
+    if (!me || !now || !open?.some(Boolean)) return null;
+    return this.filmCopy(`${me.id}|${y}`, `${now.key}|${open.map(Number).join('')}|${this.nameOn(me)}`, () => filmRow(now.film, y, open, this.nameOn(me)));
+  }
+  /** The whole image, moving: for the attackers who won it, and the defenders. */
+  movie(imgKey: string): Promise<Buffer | null> | null {
+    const me = this.members.find((m) => m.imgKey === imgKey);
+    const now = me && this.wonImage() ? this.movingFor(me) : null;
+    if (!me || !now || now.open.some((open, at) => now.film.moving[at] && !open)) return null;
+    return this.filmCopy(`${me.id}|all`, `${now.key}|${this.nameOn(me)}`, () => filmWhole(now.film, this.nameOn(me)));
+  }
+  private filmView(me: Member): Pick<StratView, 'film' | 'movie'> {
+    const now = this.movingFor(me);
+    if (!now) return { film: null, movie: null };
+    const { size, frames, ms } = now.film;
+    const base = `/img/strat/${this.code}/${me.imgKey}`;
+    const rows: Record<number, string> = {};
+    for (let y = 0; y < size; y++) {
+      const open = now.open.slice(y * size, (y + 1) * size);
+      if (open.some(Boolean)) rows[y] = `${base}/r${now.key}x${y}x${parseInt(open.map(Number).join(''), 2)}.webp`;
+    }
+    return { film: { frames, ms, rows, tiles: now.open.flatMap((open, at) => (open ? [at] : [])) }, movie: this.wonImage() ? `${base}/m${now.key}.webp` : null };
+  }
   picture(imgKey: string): Promise<Buffer> | null {
     const me = this.members.find((m) => m.imgKey === imgKey);
     const shown = me && this.shownTo(me);
@@ -520,8 +595,9 @@ export class StratRoom {
       held: Object.fromEntries(Object.entries(turn?.held ?? {}).map(([u, h]) => [u, h.by])),
       land: { held: g ? held(g.board, 'attacker') : 0, need: g ? tilesToWin(g.board, rules) : Math.ceil(rules.board ** 2 * rules.win.share), total: rules.board ** 2 },
       picture: this.shownTo(me) ? `/img/strat/${this.code}/${me.imgKey}/n${this.pictureNo}x${this.laidFor}x${defending ? 0 : (g?.landNo ?? 0)}.webp` : null,
+      ...this.filmView(me),
       photos: defending
-        ? this.photos.map(({ src: _src, ownerId, ...p }) => ({ ...p, from: this.member(ownerId)?.name ?? '', mine: ownerId === me.id, thumb: `/img/strat/${this.code}/${me.imgKey}/${p.id}.webp` }))
+        ? this.photos.map(({ src, ownerId, ...p }) => ({ ...p, from: this.member(ownerId)?.name ?? '', mine: ownerId === me.id, moves: hasMotion(src), thumb: `/img/strat/${this.code}/${me.imgKey}/${p.id}.webp` }))
         : [],
       uploadUrl: defending && (!g || g.phase === 'prep') ? `/upload/strat/${this.code}/${me.imgKey}` : undefined,
       endsIn: this.endsAt === null ? null : Math.max(0, this.endsAt - Date.now()),

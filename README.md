@@ -341,7 +341,9 @@ The third game: one defender, or a team of up to five, against one to five attac
 
 ### Photos
 
-Each defender can add up to 6 photos, 15 on a board. While setting up, defenders drag each photo's frame to any place, and size it by its corners (which keep its shape) or edges, snapping to whole tiles or, with that off, to quarter tiles. Inside its frame a photo can be zoomed, slid, turned, mirrored, or shown whole with soft bars. They may overlap, in an order the defenders choose. Gaps show a built-in picture. A defender who leaves takes their photos with them.
+Each defender can add up to 6 photos, 15 on a board. While setting up, defenders drag each photo's frame to any place, and size it by its corners (which keep its shape) or edges, snapping to whole tiles or, with that off, to quarter tiles. A photo can be cropped to any part or shape, and inside its frame it can be zoomed, slid, rotated to any angle, mirrored, or shown whole with soft bars. They may overlap, in an order the defenders choose. Gaps show a built-in picture. A defender who leaves takes their photos with them.
+
+Animated GIFs and WebPs keep moving (the first 60 frames, at up to 480 pixels). When the battle starts, `server/strat/film.ts` makes one looping film of the board from them, at most 500 pixels wide and 40 frames. Players get it as strips, one for each row of the board, with every tile they may not see painted over in every frame and their name across the rest. Until it is ready, a few seconds, the first frame shows. After an attackers' win the whole image moves too.
 
 ### Hidden information
 

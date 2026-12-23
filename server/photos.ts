@@ -25,6 +25,9 @@ const uploads = new Map<string, Buffer>();
 const motions = new Map<string, Buffer>();
 const MOTION_SIDE = 480;
 const MOTION_FRAMES = 60;
+/** An animation leaves alone whatever changes less than this allows, so a lower one leaves smears behind a slow fade. */
+export const MOTION_QUALITY = 84;
+const MOTION_PIXELS = 24_000_000;
 export const hasMotion = (src: PhotoSource) => src.kind === 'upload' && motions.has(src.id);
 /** Forget an uploaded photo (the host removed it, or the party is over). */
 export function dropUpload(id: string) {
@@ -78,11 +81,13 @@ async function makeUpload(id: string, bytes: Buffer, plain = false): Promise<Buf
  */
 async function makeMotion(id: string, bytes: Buffer) {
   try {
-    const { pages = 1 } = await sharp(bytes).metadata();
-    if (pages < 2) return;
-    const out = await sharp(bytes, { animated: true, pages: Math.min(pages, MOTION_FRAMES), limitInputPixels: 24_000_000 })
+    const { pages = 1, width = 1, height = 1 } = await sharp(bytes).metadata();
+    // a very large one keeps fewer frames, because all of them are in memory at once
+    const keep = Math.min(pages, MOTION_FRAMES, Math.floor(MOTION_PIXELS / (width * height)));
+    if (keep < 2) return;
+    const out = await sharp(bytes, { animated: true, pages: keep, limitInputPixels: MOTION_PIXELS })
       .resize(MOTION_SIDE, MOTION_SIDE, { fit: 'inside', withoutEnlargement: true })
-      .webp({ quality: 68, effort: 2 })
+      .webp({ quality: MOTION_QUALITY, effort: 2 })
       .toBuffer();
     if (uploads.has(id)) motions.set(id, out);
   } catch {
@@ -104,7 +109,7 @@ export function motionImage(src: PhotoSource, watermark: string | null = null): 
     // a tiled layer as tall as one frame lands on every frame alike
     return sharp(b, { animated: true })
       .composite([{ input: watermarkSvg(watermark, w, h, 0.5), tile: true }])
-      .webp({ quality: 68, effort: 2, loop: meta.loop ?? 0, delay: meta.delay })
+      .webp({ quality: MOTION_QUALITY, effort: 2, loop: meta.loop ?? 0, delay: meta.delay })
       .toBuffer();
   }, 40);
 }
