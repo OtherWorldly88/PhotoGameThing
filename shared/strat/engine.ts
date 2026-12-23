@@ -5,7 +5,7 @@ import { fight, strikes, type Outcome } from './combat.ts';
 import type { Rules } from './config.ts';
 import { NO_STEP, stepTo } from './movement.ts';
 import { dealPoints, pointsFor, spend, teamPoints, toShared } from './points.ts';
-import { arrange, clearDefence, clearTile, lineUp, place, suggestDefence } from './prep.ts';
+import { clearDefence, clearTile, muster, place, suggestDefence } from './prep.ts';
 import { blowUp } from './structures.ts';
 import { attackersHoldEnough, whyNotReclaim } from './territory.ts';
 import { springTrap } from './traps.ts';
@@ -13,7 +13,7 @@ import type { Action, Actor, GameState, Here, LogEntry, LogKind, Side, Unit } fr
 
 export function newGame(r: Rules): GameState {
   const board = newBoard(r);
-  lineUp(board, r);
+  muster(board, r);
   return {
     phase: 'prep',
     board,
@@ -283,10 +283,7 @@ function actPrep(g: GameState, me: Actor, a: Action, r: Rules, here: Here): stri
     return null;
   }
   if (g.ready.includes(me.id)) return 'You said you were ready. Take that back to change your setup.';
-  if (me.side === 'attacker') {
-    if (a.t !== 'arrange') return 'Wait for the battle to begin.';
-    return arrange(b, a.unit, a.to, r);
-  }
+  if (me.side === 'attacker') return 'Wait for the battle to begin.';
   switch (a.t) {
     case 'place':
       return place(b, a.item, a.at, r);

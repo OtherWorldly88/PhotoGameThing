@@ -173,9 +173,6 @@ export function Arrange({ view, locked }: { view: StratView; locked: boolean }) 
             );
           })}
           <span className="st-grid" aria-hidden="true" />
-          <span className="st-start" style={{ height: pc(view.rules.attackerRows) }} aria-hidden="true">
-            Attackers start here, so this part shows from the beginning
-          </span>
         </div>
       </div>
       <div className="st-bar">

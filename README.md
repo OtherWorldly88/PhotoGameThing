@@ -330,7 +330,7 @@ A code-guessing game for the same rooms, at `/code.html` (http://localhost:5173/
 
 ## Stratehoe (`/stratehoe.html`)
 
-The third game: one defender, or a team of up to five, against one to five attackers on a square board laid over pictures. Attackers act as one army, start at the top and work their way down, uncovering the pictures tile by tile; the defence hides units and traps and takes land back. There is a practice game against the computer on either side.
+The third game: one defender, or a team of up to five, against one to five attackers on a square board laid over pictures. Attackers act as one army, march in from above the top row and work their way down, uncovering the pictures tile by tile; the defence hides units and traps and takes land back. There is a practice game against the computer on either side.
 
 - `shared/strat/` holds the rules, with no knowledge of screens or sockets: `board`, `points`, `movement`, `combat`, `structures`, `traps`, `territory`, `prep`, `engine` (the referee), `layout` (where photos lie) and `view` (what each side may see).
 - `shared/strat/config.ts` holds **every balance number**. The ones not decided yet are marked PROVISIONAL. A host can also try different points, budget, land share and round limit in one room, under "Balance numbers".
@@ -354,8 +354,8 @@ Attackers are never sent traps, unseen units, the defence's points, or how many 
 - A trap destroys any attacker. Scouts and Bombers can't start a fight and are lost if they walk into a hidden enemy.
 - Bombers can take land like other units. A blast leaves the tile with its owner.
 - Attackers see walls and towers once the battle starts. A defender's unit shows itself when it fights and is hidden again when it moves. The defender sees every attacker.
-- Test win conditions: attackers win on holding half the board, and see the whole picture. The defender wins after 15 rounds, or when no attacker is left who can take land.
-- Both sides set up at the same time, unseen by each other. Attackers start on the top two rows, which they own, so that part of the picture shows from the beginning.
+- Test win conditions: attackers win on holding 45% of the board, and see the whole picture. The defender wins after 15 rounds, or when no attacker is left who can take land.
+- Both sides set up at the same time, unseen by each other. Attackers start off the board, so the whole picture begins covered. Any waiting unit can march in on any open tile of the top row, for the cost of a step. The defence must leave that row empty while setting up (`landingRows`), but can move there afterwards.
 - Team vs team: up to five on each side. Defenders share one army, one budget and their action points, just as attackers do. Each extra defender adds 2 points to the defence and 2 to the attack, and takes 4 off the defence's budget (`EXTRA_DEFENDER`).
 - Defenders on a team see each other's photos in full, with the viewer's name across them.
 - A player away for 20 seconds hands their points to the team. Anyone away for 5 minutes leaves the room, and the battle ends if that leaves a side empty. Rooms are kept in memory, so a server restart ends them.

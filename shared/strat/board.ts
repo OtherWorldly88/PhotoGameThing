@@ -27,13 +27,20 @@ export function neighbours(at: number, size: number): number[] {
 }
 export const isNext = (a: number, b: number, size: number) => neighbours(a, size).includes(b);
 
+/** Where attackers wait before they march in: off the board, above its top row. */
+export const CAMP = -1;
+export const inCamp = (u: Unit) => u.at === CAMP;
+/** The tiles a unit could step to from where it is. From the camp that is anywhere along the top row. */
+export const within = (b: Board, u: Unit) => (inCamp(u) ? Array.from({ length: b.size }, (_, x) => x) : neighbours(u.at, b.size));
+
 export const unitAt = (b: Board, at: number): Unit | undefined => b.units.find((u) => u.at === at);
 export const unitById = (b: Board, id: string): Unit | undefined => b.units.find((u) => u.id === id);
-export const isAttackerRow = (at: number, r: Pick<Rules, 'board' | 'attackerRows'>) => yOf(at, r.board) < r.attackerRows;
+/** Rows the defence must leave empty while setting up, so the way in can't be blocked before the battle starts. */
+export const isLanding = (at: number, r: Pick<Rules, 'board' | 'landingRows'>) => yOf(at, r.board) < r.landingRows;
 export const held = (b: Board, side: Side) => b.tiles.filter((t) => t.owner === side).length;
 
 export function newBoard(r: Rules): Board {
-  const tiles = Array.from({ length: r.board * r.board }, (_, at): Tile => ({ owner: isAttackerRow(at, r) ? 'attacker' : 'defender', structure: null, trap: false }));
+  const tiles = Array.from({ length: r.board * r.board }, (): Tile => ({ owner: 'defender', structure: null, trap: false }));
   return { size: r.board, tiles, units: [] };
 }
 

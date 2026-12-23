@@ -493,7 +493,7 @@ export class StratRoom {
       round: g?.round ?? 1,
       ap: { shared: turn?.ap.shared ?? 0 },
       held: Object.fromEntries(Object.entries(turn?.held ?? {}).map(([u, h]) => [u, h.by])),
-      land: { held: g ? held(g.board, 'attacker') : rules.board * rules.attackerRows, need: g ? tilesToWin(g.board, rules) : Math.ceil(rules.board ** 2 * rules.win.share), total: rules.board ** 2 },
+      land: { held: g ? held(g.board, 'attacker') : 0, need: g ? tilesToWin(g.board, rules) : Math.ceil(rules.board ** 2 * rules.win.share), total: rules.board ** 2 },
       picture: this.shownTo(me) ? `/img/strat/${this.code}/${me.imgKey}/n${this.pictureNo}x${this.laidFor}x${defending ? 0 : (g?.landNo ?? 0)}.webp` : null,
       photos: defending
         ? this.photos.map(({ id, x, y, w, h, fit, ownerId }) => ({ id, x, y, w, h, fit, from: this.member(ownerId)?.name ?? '', mine: ownerId === me.id, thumb: `/img/strat/${this.code}/${me.imgKey}/${id}.webp` }))

@@ -52,8 +52,8 @@ export interface Rules extends MatchRules {
   unitsBlockArrows: boolean;
   /** PROVISIONAL. A defender's unit that has been seen slips back out of sight when it next moves. */
   hideAgainOnMove: boolean;
-  /** Rows at the top of the board that the attackers start with. */
-  attackerRows: number;
+  /** PROVISIONAL. Rows at the top that must be left empty while setting up. The defence can move there once the battle starts. */
+  landingRows: number;
   win: {
     /** PROVISIONAL TEST CONDITION. The attackers win on holding this share of the board. */
     share: number;
@@ -69,7 +69,7 @@ export interface Rules extends MatchRules {
 // Tuned by letting computer players play each other (npm run simulate:strat) until the attackers won roughly half the games.
 // Real players will differ: this is a starting point for playtests, nothing more.
 export const MATCHES: Record<number, MatchRules> = {
-  1: { board: 8, army: { scout: 2, knight: 6, archer: 3, bomber: 3 }, budget: 45, limits: { knight: 7, archer: 4, wall: 5, tower: 2, trap: 3 }, attackerAp: 10, defenderAp: 3 },
+  1: { board: 8, army: { scout: 2, knight: 6, archer: 3, bomber: 3 }, budget: 42, limits: { knight: 7, archer: 4, wall: 5, tower: 2, trap: 3 }, attackerAp: 12, defenderAp: 3 },
   2: { board: 10, army: { scout: 3, knight: 8, archer: 4, bomber: 4 }, budget: 62, limits: { knight: 10, archer: 5, wall: 7, tower: 3, trap: 5 }, attackerAp: 20, defenderAp: 4 },
   3: { board: 12, army: { scout: 4, knight: 11, archer: 5, bomber: 4 }, budget: 80, limits: { knight: 13, archer: 6, wall: 8, tower: 4, trap: 7 }, attackerAp: 30, defenderAp: 5 },
   4: { board: 14, army: { scout: 4, knight: 14, archer: 6, bomber: 4 }, budget: 98, limits: { knight: 16, archer: 8, wall: 10, tower: 5, trap: 9 }, attackerAp: 40, defenderAp: 7 },
@@ -91,8 +91,8 @@ const COMMON: Omit<Rules, keyof MatchRules> = {
   arrowsWinTies: true,
   unitsBlockArrows: false,
   hideAgainOnMove: true,
-  attackerRows: 2,
-  win: { share: 0.5, rounds: 15, showPicture: true },
+  landingRows: 1,
+  win: { share: 0.45, rounds: 15, showPicture: true },
   holdSeconds: 30,
 };
 

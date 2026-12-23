@@ -16,7 +16,7 @@ export function HowTo({ view, onClose }: { view: StratView; onClose: () => void 
       <p className="cc-now">
         <b>You are {side === 'attacker' ? 'attacking' : 'defending'}.</b>{' '}
         {side === 'attacker'
-          ? `You start at the top and work down. Hold ${view.land.need} of the ${view.land.total} tiles before round ${rules.win.rounds} ends.`
+          ? `You start off the board, march in along the top row and work down. Hold ${view.land.need} of the ${view.land.total} tiles before round ${rules.win.rounds} ends.`
           : `Keep them under ${view.land.need} of the ${view.land.total} tiles until round ${rules.win.rounds} ends.`}
       </p>
       <h3>Action points</h3>
@@ -24,6 +24,7 @@ export function HowTo({ view, onClose }: { view: StratView; onClose: () => void 
         <li>
           Moving one tile costs <b>{cost.move}</b>, or <b>{cost.enterEnemyLand}</b> onto enemy land, which takes it if the unit survives.
         </li>
+        <li>Attackers wait in a camp above the board. Any of them can march in on any open tile of the top row, for the same cost as a step.</li>
         <li>
           Shooting or striking costs <b>{cost.ranged}</b>. Defenders can reclaim an empty tile next to their land for <b>{cost.reclaim}</b>, from anywhere.
         </li>

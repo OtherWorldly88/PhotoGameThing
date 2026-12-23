@@ -1,5 +1,5 @@
 // Who wins a fight. There is no luck: the higher rank wins and equal ranks both fall.
-import { inSight, isNext, unitAt } from './board.ts';
+import { inCamp, inSight, isNext, unitAt } from './board.ts';
 import type { Rules } from './config.ts';
 import { defenceBonus, rangeOf } from './structures.ts';
 import type { Board, Unit } from './types.ts';
@@ -29,7 +29,7 @@ export interface Strike {
 }
 /** Enemies this unit can attack from where it stands. Attackers only ever get the ones they can see. */
 export function strikes(b: Board, u: Unit, r: Rules): Strike[] {
-  if (!r.units[u.kind].fights) return [];
+  if (!r.units[u.kind].fights || inCamp(u)) return [];
   const known = (e: Unit) => e.side !== u.side && (e.side === 'attacker' || e.seen);
   const range = rangeOf(b, u, r);
   if (range)
@@ -38,5 +38,5 @@ export function strikes(b: Board, u: Unit, r: Rules): Strike[] {
       .filter((e) => e !== undefined)
       .filter(known)
       .map((target) => ({ target, ranged: true, cost: r.cost.ranged, outcome: shoot(b, u, target, r) }));
-  return b.units.filter((e) => known(e) && isNext(u.at, e.at, b.size)).map((target) => ({ target, ranged: false, cost: r.cost.melee, outcome: fight(b, u, target, r) }));
+  return b.units.filter((e) => known(e) && !inCamp(e) && isNext(u.at, e.at, b.size)).map((target) => ({ target, ranged: false, cost: r.cost.melee, outcome: fight(b, u, target, r) }));
 }

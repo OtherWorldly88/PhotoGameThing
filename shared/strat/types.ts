@@ -14,7 +14,7 @@ export interface Unit {
   id: string;
   side: Side;
   kind: Kind;
-  /** its tile, as row * size + column */
+  /** its tile, as row * size + column, or CAMP while an attacker waits above the board */
   at: number;
   /** a defender's unit the attackers can currently see */
   seen: boolean;
@@ -74,7 +74,6 @@ export type Action =
   | { t: 'clear'; at: number }
   | { t: 'clearAll' }
   | { t: 'suggest' }
-  | { t: 'arrange'; unit: string; to: number }
   | { t: 'ready'; on: boolean }
   // the battle
   | { t: 'hold'; unit: string }

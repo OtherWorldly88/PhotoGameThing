@@ -259,7 +259,7 @@ function Team({ view }: { view: StratView }) {
     if (!playing(m)) return m.side === 'defender' ? 'defending' : 'attacking';
     const unit = Object.entries(view.held).find(([, by]) => by === m.id)?.[0];
     const kind = unit && view.board?.units.find((u) => u.id === unit)?.kind;
-    return kind ? `moving a ${view.rules.units[kind].name}` : m.passed ? 'passed' : m.done ? 'ready to end the turn' : 'thinking';
+    return kind ? `moving ${kind === 'archer' ? 'an' : 'a'} ${view.rules.units[kind].name}` : m.passed ? 'passed' : m.done ? 'ready to end the turn' : 'thinking';
   };
   return (
     <Panel title="Players">

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { held, inSight, newBoard, tileName, unitAt } from '../../shared/strat/board.ts';
+import { CAMP, held, inSight, newBoard, tileName, unitAt } from '../../shared/strat/board.ts';
 import { fight, shoot, strikes } from '../../shared/strat/combat.ts';
 import { ITEMS, MATCHES, rulesFor, type Rules } from '../../shared/strat/config.ts';
 import { act, beginBattle, endTurn, newGame, releaseHolds, standDown } from '../../shared/strat/engine.ts';
@@ -23,6 +23,8 @@ function battle(here: Here = HERE, change: Partial<Rules> = {}) {
   if (!change.board) r.board = 8;
   const g = newGame(r);
   g.board.units = [];
+  // most of these start mid-battle, with the attackers already holding the top two rows
+  g.board.tiles.forEach((t, i) => void (i < 16 && (t.owner = 'attacker')));
   let n = 0;
   const add = (side: Side, kind: Kind, at: number, seen = side === 'attacker') => {
     const u: Unit = { id: `${side[0]}${n++}`, side, kind, at, seen };
@@ -45,22 +47,60 @@ describe('the board', () => {
   it('has the size asked for at every player count', () => {
     for (const [n, size] of [[1, 8], [2, 10], [3, 12], [4, 14], [5, 16]]) assert.equal(newBoard(rulesFor(n)).tiles.length, size * size);
   });
-  it('starts with the top rows attacker-owned and the rest the defender\'s', () => {
-    const b = newBoard(rulesFor(1));
-    assert.equal(held(b, 'attacker'), 16);
-    assert.equal(b.tiles[at(0, 5)].owner, 'defender');
-    assert.equal(b.tiles[at(0, 6)].owner, 'attacker');
+  it('starts with every tile covered and the whole army off the board', () => {
+    const g = newGame(rulesFor(1));
+    assert.equal(held(g.board, 'attacker'), 0);
+    assert.ok(g.board.units.length === 14 && g.board.units.every((u) => u.at === CAMP));
     assert.equal(tileName(at(0, 7), 8), 'A1');
   });
   it('gives the defender more fighting units than the attackers can have', () => {
     for (const m of Object.values(MATCHES)) assert.ok(m.limits.knight + m.limits.archer > m.army.knight + m.army.archer);
   });
-  it('fits every army in its starting rows', () => {
-    for (let n = 1; n <= 5; n++) {
-      const g = newGame(rulesFor(n));
-      assert.equal(new Set(g.board.units.map((u) => u.at)).size, g.board.units.length);
-      assert.ok(g.board.units.every((u) => g.board.tiles[u.at]?.owner === 'attacker'));
-    }
+});
+
+describe('marching in', () => {
+  const fresh = () => {
+    const b = battle();
+    b.g.board.tiles.forEach((t) => (t.owner = 'defender'));
+    return b;
+  };
+  it('works on any open tile of the top row, taking it for the cost of a step', () => {
+    const { g, r, add, here } = fresh();
+    const k = add('attacker', 'knight', CAMP);
+    assert.deepEqual(steps(g.board, k, r).map((s) => s.to), [0, 1, 2, 3, 4, 5, 6], 'all but the tile a teammate stands on');
+    assert.ok(act(g, A, { t: 'move', unit: k.id, to: at(3, 6) }, r, here), 'not straight into the second row');
+    ok(act(g, A, { t: 'move', unit: k.id, to: at(3, 7) }, r, here));
+    assert.equal(k.at, at(3, 7));
+    assert.equal(g.board.tiles[k.at].owner, 'attacker');
+    assert.equal(pointsFor(g, A), r.attackerAp - 2);
+    assert.ok(act(g, A, { t: 'move', unit: k.id, to: CAMP }, r, here), 'and there is no way back');
+  });
+  it('is stopped by a wall, fights whoever is there, and sets off traps', () => {
+    const { g, r, add, here } = fresh();
+    g.board.tiles[at(0, 7)].structure = 'wall';
+    g.board.tiles[at(1, 7)].trap = true;
+    const e = add('defender', 'archer', at(2, 7));
+    const [a, b] = [add('attacker', 'knight', CAMP), add('attacker', 'knight', CAMP)];
+    assert.match(act(g, A, { t: 'move', unit: a.id, to: at(0, 7) }, r, here)!, /wall/);
+    ok(act(g, A, { t: 'move', unit: a.id, to: at(1, 7) }, r, here));
+    ok(act(g, A, { t: 'move', unit: b.id, to: at(2, 7) }, r, here));
+    assert.ok(!g.board.units.includes(a) && !g.board.units.includes(e) && b.at === at(2, 7));
+  });
+  it('is the only thing a waiting unit can do, and nobody can reach it there', () => {
+    const { g, r, add, here } = fresh();
+    const e = add('defender', 'knight', at(0, 7), true);
+    const a = add('attacker', 'archer', CAMP);
+    assert.deepEqual(strikes(g.board, a, r), []);
+    assert.deepEqual(strikes(g.board, e, r), []);
+    assert.ok(act(g, A, { t: 'attack', unit: a.id, at: e.at }, r, here));
+  });
+  it('keeps the battle alive while someone who can take land is still waiting', () => {
+    const { g, r, add, here } = fresh();
+    g.board.units = g.board.units.filter((u) => u.side === 'defender');
+    g.board.tiles[at(1, 7)].trap = true;
+    const [a] = [add('attacker', 'knight', CAMP), add('attacker', 'knight', CAMP)];
+    ok(act(g, A, { t: 'move', unit: a.id, to: at(1, 7) }, r, here));
+    assert.equal(g.phase, 'battle');
   });
 });
 
@@ -315,7 +355,7 @@ describe('preparing', () => {
   it('keeps to the budget, the limits and the defender\'s side', () => {
     const r = rulesFor(1);
     const b = newBoard(r);
-    assert.ok(place(b, 'knight', at(0, 6), r));
+    assert.match(place(b, 'knight', at(0, 7), r)!, /top row/);
     for (let i = 0; i < r.limits.wall; i++) ok(place(b, 'wall', 63 - i, r));
     assert.match(place(b, 'wall', 20, r)!, /at most/);
     assert.ok(place(b, 'knight', 63, r), 'nothing goes on a wall');
@@ -550,9 +590,10 @@ it('stays lawful through hundreds of random moves', () => {
       const near = steps(g.board, u, r);
       const what = rnd(12);
       act(g, me, what < 8 && near.length ? { t: 'move', unit: u.id, to: near[rnd(near.length)].to } : what < 9 ? { t: 'reclaim', at: to } : what < 11 ? { t: 'attack', unit: u.id, at: strikes(g.board, u, r)[0]?.target.at ?? to } : { t: 'endTurn', on: true }, r, here);
-      assert.equal(new Set(g.board.units.map((x) => x.at)).size, g.board.units.length, 'one unit to a tile');
-      assert.ok(g.board.units.every((x) => g.board.tiles[x.at].structure !== 'wall'), 'nobody stands on a wall');
-      assert.ok(g.board.units.every((x) => x.kind === 'scout' || g.board.tiles[x.at].owner === x.side), 'units hold the land they stand on');
+      const out = g.board.units.filter((x) => x.at !== CAMP);
+      assert.equal(new Set(out.map((x) => x.at)).size, out.length, 'one unit to a tile');
+      assert.ok(out.every((x) => g.board.tiles[x.at].structure !== 'wall'), 'nobody stands on a wall');
+      assert.ok(out.every((x) => x.kind === 'scout' || g.board.tiles[x.at].owner === x.side), 'units hold the land they stand on');
       assert.ok(g.ap.shared >= 0 && Object.values(g.ap.by).every((v) => v >= 0), 'no negative points');
     }
   }

@@ -1,9 +1,10 @@
 // Walls and towers. A tower helps whoever holds its tile; a wall blocks everyone, whoever holds it.
+import { inCamp } from './board.ts';
 import type { Rules } from './config.ts';
 import type { Board, Unit } from './types.ts';
 
 export const blocksWay = (b: Board, at: number) => b.tiles[at].structure === 'wall';
-export const inOwnTower = (b: Board, u: Unit) => b.tiles[u.at].structure === 'tower' && b.tiles[u.at].owner === u.side;
+export const inOwnTower = (b: Board, u: Unit) => !inCamp(u) && b.tiles[u.at].structure === 'tower' && b.tiles[u.at].owner === u.side;
 export const defenceBonus = (b: Board, u: Unit, r: Rules) => (inOwnTower(b, u) ? r.tower.defence : 0);
 export const rangeOf = (b: Board, u: Unit, r: Rules) => {
   const own = r.units[u.kind].range;

@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { isAttackerRow, unitAt, unitById } from '../../../shared/strat/board.ts';
+import { unitAt } from '../../../shared/strat/board.ts';
 import { ITEMS, type Item } from '../../../shared/strat/config.ts';
 import { placed, spent } from '../../../shared/strat/prep.ts';
 import type { StratView } from '../../../shared/strat/room.ts';
 import { play } from '../code/sound.ts';
-import { Board, type Hint } from './Board.tsx';
+import { Camp } from './Battle.tsx';
+import { Board } from './Board.tsx';
 import { act, defenders } from './net.ts';
 import { Arrange } from './Photos.tsx';
 import { TowerArt, TrapArt, UnitArt, WallArt } from './Pieces.tsx';
@@ -18,7 +19,7 @@ const ITEM_ART: Record<Item, () => React.ReactNode> = {
 };
 const ITEM_NAME: Record<Item, string> = { knight: 'Knight', archer: 'Archer', wall: 'Wall', tower: 'Tower', trap: 'Trap' };
 
-/** Before the battle: the defender spends the budget, the attackers line up. Neither sees the other's side. */
+/** Before the battle: the defender spends the budget, the attackers wait. Neither sees the other's side. */
 export function Prepare({ view, zoom, whole }: { view: StratView; zoom: boolean; whole: boolean }) {
   return view.side === 'defender' ? <Fortify view={view} zoom={zoom} whole={whole} /> : <LineUp view={view} zoom={zoom} />;
 }
@@ -46,7 +47,7 @@ function Fortify({ view, zoom, whole }: { view: StratView; zoom: boolean; whole:
   const left = rules.budget - spent(board, rules);
   const fits = (i: Item) => have[i] < rules.limits[i] && rules.price[i] <= left;
   const tap = (at: number) => {
-    if (locked || isAttackerRow(at, rules)) return;
+    if (locked) return;
     play('pick');
     const t = board.tiles[at];
     const same = tool === 'erase' || (tool === 'trap' ? t.trap : tool === 'wall' || tool === 'tower' ? t.structure === tool : unitAt(board, at)?.kind === tool);
@@ -90,11 +91,11 @@ function Fortify({ view, zoom, whole }: { view: StratView; zoom: boolean; whole:
           <small>a tile</small>
         </button>
       </div>
-      <Board board={board} rules={rules} picture={view.picture} whole={whole} zoom={zoom} onTile={tap} />
+      <Board board={board} rules={rules} picture={view.picture} whole={whole} zoom={zoom} landing={rules.landingRows} onTile={tap} />
       <div className="st-bar">
         <span className="grow">
           <b>{left} left to spend</b>
-          <small>Tap a tile to place, and tap it again to take it back. Units can stand on towers, and traps can hide under both. The attackers start on the top rows.{view.defenderNames.length > 1 ? ' You share this budget with your team.' : ''}</small>
+          <small>Tap a tile to place, and tap it again to take it back. Units can stand on towers, and traps can hide under both.{view.defenderNames.length > 1 ? ' You share this budget with your team.' : ''}</small>
         </span>
         <button className="btn small" disabled={locked || left <= 0} onClick={() => act({ t: 'suggest' })}>
           Fill in the rest
@@ -108,28 +109,14 @@ function Fortify({ view, zoom, whole }: { view: StratView; zoom: boolean; whole:
 }
 
 function LineUp({ view, zoom }: { view: StratView; zoom: boolean }) {
-  const [sel, setSel] = useState<string | null>(null);
-  const board = view.board!;
-  const { rules } = view;
-  const ready = view.members.find((m) => m.id === view.you)!.ready;
-  const unit = sel && !ready ? unitById(board, sel) : undefined;
-  const hints: Record<number, Hint> = {};
-  if (unit) board.tiles.forEach((_, at) => isAttackerRow(at, rules) && at !== unit.at && (hints[at] = { mark: 'place', label: 'move here' }));
-  const tap = (at: number) => {
-    if (ready) return;
-    play('pick');
-    if (unit) {
-      if (hints[at]) act({ t: 'arrange', unit: unit.id, to: at });
-      setSel(null);
-    } else setSel(unitAt(board, at)?.id ?? null);
-  };
   return (
     <>
-      <Board board={board} rules={rules} picture={null} hints={hints} selected={unit?.at ?? null} zoom={zoom} onTile={tap} />
+      <Camp view={view} />
+      <Board board={view.board!} rules={view.rules} picture={null} zoom={zoom} />
       <div className="st-bar">
         <span className="grow">
-          <b>Line up your army</b>
-          <small>Tap a unit, then where it should stand. The whole team shares this army. The defences {defenders(view)} {view.defenderNames.length === 1 ? 'is' : 'are'} building stay hidden until you find them.</small>
+          <b>Your army waits above the board</b>
+          <small>Once the battle starts, any unit can march in anywhere along the top row. The whole team shares this army. The defences {defenders(view)} {view.defenderNames.length === 1 ? 'is' : 'are'} building stay hidden until you find them.</small>
         </span>
         <Ready view={view} />
       </div>

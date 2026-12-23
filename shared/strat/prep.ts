@@ -1,5 +1,5 @@
-// Before the battle: the defender spends a budget in secret while the attackers line up their army.
-import { isAttackerRow, onBoard, unitAt, unitById } from './board.ts';
+// Before the battle: the defender spends a budget in secret while the attackers wait off the board.
+import { CAMP, isLanding, onBoard, unitAt } from './board.ts';
 import { ITEMS, type Item, type Rules } from './config.ts';
 import type { Board, Kind, Unit } from './types.ts';
 
@@ -24,7 +24,7 @@ export const spent = (b: Board, r: Rules) => {
 /** Puts one thing on the board for the defender, or says why it can't go there. */
 export function place(b: Board, item: Item, at: number, r: Rules): string | null {
   if (!ITEMS.includes(item) || !onBoard(b, at)) return "That can't go there.";
-  if (isAttackerRow(at, r)) return 'The attackers start there.';
+  if (isLanding(at, r)) return 'Leave the top row empty. The attackers come in there.';
   const t = b.tiles[at];
   const n = placed(b);
   if (n[item] >= r.limits[item]) return `You can have ${r.limits[item]} of those at most.`;
@@ -66,7 +66,7 @@ function shuffled<T>(list: T[], rng: Rng) {
 
 /** Fills whatever budget is left with a sensible mix, leaving what is already placed alone. */
 export function suggestDefence(b: Board, r: Rules, rng: Rng = Math.random) {
-  const rows = r.board - r.attackerRows;
+  const rows = r.board - r.landingRows;
   // 0 is the far edge and 1 the front line, next to the attackers
   const free = (from: number, to: number) =>
     shuffled(
@@ -91,24 +91,9 @@ export function suggestDefence(b: Board, r: Rules, rng: Rng = Math.random) {
   put('wall', r.limits.wall, 0, 1);
 }
 
-/** Lines the attackers up: knights and archers in front, bombers and scouts between them, all of them movable. */
-export function lineUp(b: Board, r: Rules) {
-  const mid = (r.board - 1) / 2;
-  const slots = b.tiles
-    .map((_, at) => at)
-    .filter((at) => isAttackerRow(at, r))
-    .sort((a, c) => Math.floor(c / r.board) - Math.floor(a / r.board) || Math.abs((a % r.board) - mid) - Math.abs((c % r.board) - mid) || a - c);
-  const order: Kind[] = ['knight', 'scout', 'archer', 'bomber'];
-  let i = 0;
-  for (const kind of order) for (let n = 0; n < r.army[kind]; n++) b.units.push({ id: newId(), side: 'attacker', kind, at: slots[i++], seen: true } satisfies Unit);
-}
-/** Moves one attacker within the starting rows, trading places with whoever is there. */
-export function arrange(b: Board, id: string, to: number, r: Rules): string | null {
-  const u = unitById(b, id);
-  if (!u || u.side !== 'attacker') return 'That unit is gone.';
-  if (!onBoard(b, to) || !isAttackerRow(to, r)) return 'Your army starts on the top rows.';
-  const other = unitAt(b, to);
-  if (other) other.at = u.at;
-  u.at = to;
-  return null;
+/** Gathers the attackers' army in the camp above the board. */
+export function muster(b: Board, r: Rules) {
+  for (const kind of ['knight', 'archer', 'scout', 'bomber'] satisfies Kind[])
+    for (let n = 0; n < r.army[kind]; n++)
+    b.units.push({ id: newId(), side: 'attacker', kind, at: CAMP, seen: true } satisfies Unit);
 }

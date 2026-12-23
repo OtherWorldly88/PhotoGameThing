@@ -1,6 +1,6 @@
 // The board. It only draws what it is given and says which tile was tapped; what a tap means is decided in Battle.tsx and Prepare.tsx.
 import type { CSSProperties, KeyboardEvent } from 'react';
-import { neighbours, tileName, unitAt, xOf, yOf } from '../../../shared/strat/board.ts';
+import { inCamp, neighbours, tileName, unitAt, xOf, yOf } from '../../../shared/strat/board.ts';
 import type { Rules } from '../../../shared/strat/config.ts';
 import type { Board as Grid, LogKind } from '../../../shared/strat/types.ts';
 import { TowerArt, TrapArt, UnitArt, WallArt } from './Pieces.tsx';
@@ -30,6 +30,7 @@ export function Board({
   heldBy = {},
   bursts = [],
   zoom,
+  landing = 0,
   onTile,
 }: {
   board: Grid;
@@ -43,6 +44,8 @@ export function Board({
   heldBy?: Record<string, string>;
   bursts?: Burst[];
   zoom: boolean;
+  /** rows to mark as the attackers' way in, while the defence sets up */
+  landing?: number;
   onTile?: (at: number) => void;
 }) {
   const { size, tiles, units } = board;
@@ -107,7 +110,12 @@ export function Board({
           <path d={front.join('')} className="under" />
           <path d={front.join('')} />
         </svg>
-        {units.map((u) => (
+        {landing > 0 && (
+          <span className="st-landing" style={{ height: `${landing * cell}%` }} aria-hidden="true">
+            Attackers march in here. Leave it empty.
+          </span>
+        )}
+        {units.filter((u) => !inCamp(u)).map((u) => (
           <span
             key={u.id}
             className={`st-unit ${tiles[u.at].structure === 'tower' ? 'in-tower' : ''} ${heldBy[u.id] ? 'held' : ''} ${u.side === 'defender' && !u.seen ? 'unseen' : ''} ${selected === u.at ? 'on' : ''}`}

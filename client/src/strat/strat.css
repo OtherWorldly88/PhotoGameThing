@@ -36,10 +36,18 @@
 /* the board fills the space it has, and never grows taller than the window */
 .st-scroll { width: min(100%, calc(100vh - var(--room, 250px))); min-width: min(100%, 420px); max-width: 100%; border: 5px solid #4a3020; border-radius: 10px; box-shadow: 0 0 0 3px var(--ink), 6px 8px 0 3px rgb(10 6 20 / .45); background: #4a3020; }
 .st-tabs ~ .st-scroll { --room: 330px; }
+.st-camp ~ .st-scroll { --room: 322px; }
 .st-tools ~ .st-scroll { --room: 370px; }
 .st-scroll.zoomed { overflow: auto; max-height: calc(100vh - 160px); }
 .st-board { position: relative; aspect-ratio: 1; background: #7a9a48 url(/art/strat_land.webp) center / cover; overflow: hidden; user-select: none; -webkit-user-select: none; }
 .zoomed .st-board { width: max(130%, calc(var(--n) * 58px)); }
+/* the attackers' camp, off the board: one button for each kind of unit still waiting */
+.st-camp { width: 100%; box-sizing: border-box; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; padding: 6px 12px; background: #5b2a24; color: #fbf1dc; border: 3px solid var(--ink); border-radius: 12px; }
+.st-camp > span { font-weight: 600; font-size: 14.5px; margin-right: 4px; }
+.st-camp button { display: flex; align-items: center; gap: 5px; padding: 2px 9px 2px 4px; border: 2px solid var(--ink); border-radius: 10px; background: var(--parch); color: var(--ink); font: inherit; font-size: 15px; cursor: pointer; }
+.st-camp button .st-art { width: 34px; height: 34px; }
+.st-camp button.on { background: var(--gold); outline: 3px solid #fff4d0; }
+.st-camp button:disabled { cursor: default; } .st-camp button.none { opacity: .45; }
 .st-tiles { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(var(--n), 1fr); grid-template-rows: repeat(var(--n), 1fr); }
 .st-tile { position: relative; min-width: 0; min-height: 0; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; box-shadow: inset 0 0 0 1px rgb(28 36 14 / .28); touch-action: manipulation; }
 .st-tile.attacker { background: #a8825433; box-shadow: inset 0 0 0 1px rgb(255 244 214 / .35); }
@@ -119,7 +127,7 @@
 .st-piece.whole img:not(.back) { object-fit: contain; } .st-piece .back { filter: blur(12px) brightness(.6); }
 .st-grip { position: absolute; right: 0; bottom: 0; width: 30px; height: 30px; cursor: nwse-resize; touch-action: none; background: linear-gradient(135deg, transparent 50%, var(--gold) 50%); filter: drop-shadow(0 0 1px var(--ink)); }
 .st-grid { position: absolute; inset: 0; z-index: 6; pointer-events: none; background: linear-gradient(to right, rgb(255 244 214 / .3) 1px, transparent 1px) 0 0 / calc(100% / var(--n)) 100%, linear-gradient(rgb(255 244 214 / .3) 1px, transparent 1px) 0 0 / 100% calc(100% / var(--n)); }
-.st-start { position: absolute; z-index: 6; inset: 0 0 auto; pointer-events: none; display: grid; place-items: end center; padding: 4px; box-sizing: border-box; border-bottom: 3px dashed var(--gold); background: rgb(181 50 46 / .2); color: #fff; font-size: 13px; font-weight: 600; text-align: center; text-shadow: 0 0 4px #000, 0 0 4px #000; }
+.st-landing { position: absolute; z-index: 1; inset: 0 0 auto; pointer-events: none; display: grid; place-items: center; box-sizing: border-box; border-bottom: 3px dashed var(--gold); background: rgb(181 50 46 / .3); color: #fff; font-size: 13px; font-weight: 600; text-align: center; text-shadow: 0 0 4px #000, 0 0 4px #000; }
 .st-room .check { align-items: flex-start; } .st-room select { max-width: 100%; }
 .st-tune summary { cursor: pointer; font-weight: 600; } .st-tune-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
 .modal.st-howto h3, .modal.st-howto p, .modal.st-howto ul { margin: 0; } .modal.st-howto ul { padding-left: 20px; }
@@ -142,6 +150,7 @@
   .st-turn { flex: 1 1 auto; } .st-turn b { font-size: 17px; }
   .st-points b { font-size: 18px; } .st-points span { padding: 0 7px; }
   .st-land { flex: 1 1 100%; order: 5; } .st-meter { height: 9px; }
+  .st-camp { padding: 4px 6px; gap: 4px; } .st-camp > span { flex: 1 1 100%; font-size: 13px; } .st-camp button { flex: 1; justify-content: center; padding: 1px 4px; }
   .st-bar { padding: 6px 8px; min-height: 0; } .st-bar small { font-size: 12.5px; }
   .st-tools { gap: 4px; } .st-tools button { grid-template-columns: 30px minmax(0, 1fr); padding: 3px 5px; border-width: 2px; } .st-tools button > :first-child { width: 30px; height: 30px; }
   .st-tools button b { font-size: 13px; } .st-tools button small { font-size: 10.5px; }

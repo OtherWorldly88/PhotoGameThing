@@ -158,6 +158,12 @@ describe('playing online', () => {
       const { data, info } = await sharp(Buffer.from(await (await fetch(URL_ + p.view.picture)).arrayBuffer())).removeAlpha().raw().toBuffer({ resolveWithObject: true });
       return (x: number, y: number) => [...data.subarray((y * info.width + x) * 3, (y * info.width + x) * 3 + 3)];
     };
+    const hidden = await look(ann);
+    for (let i = 0; i < 1000; i += 9) assert.ok(hidden(i, (i * 7) % 1000)[0] < 130, 'nothing shows at the start');
+    const k = ann.view.board!.units.filter((u) => u.kind === 'knight');
+    ann.act({ t: 'move', unit: k[0].id, to: 2 });
+    ann.act({ t: 'move', unit: k[1].id, to: 5 });
+    await until(() => ann.view.land.held === 2, 'two tiles taken');
     const seen = await look(ann);
     let covered = 0;
     for (let y = 0; y < 8; y++)
@@ -170,7 +176,7 @@ describe('playing online', () => {
         }
         if (!mine) covered++;
       }
-    assert.equal(covered, 48);
+    assert.equal(covered, 62);
     const [r, g] = (await look(dee))(500, 100);
     assert.ok(r > 200 && g < 40, 'the defender sees it all');
     // someone who isn't in the room gets nothing
@@ -206,16 +212,20 @@ describe('playing online', () => {
     ann.send({ t: 'placePhoto', id: red.id, box: { x: 0, y: 0, w: 8, h: 8 } });
     await until(() => ann.err, 'attackers may not');
     dee.send({ t: 'placePhoto', id: red.id, box: { x: 0, y: 0, w: 8, h: 8 }, fit: 'fill' });
-    eve.send({ t: 'placePhoto', id: blue.id, box: { x: 2, y: 1, w: 3, h: 2 }, fit: 'fill' });
+    eve.send({ t: 'placePhoto', id: blue.id, box: { x: 2, y: 0, w: 3, h: 2 }, fit: 'fill' });
     await until(() => dee.view.photos.at(-1)!.w === 3, 'laid out');
     dee.act({ t: 'suggest' });
     for (const p of [dee, eve, ann]) p.act({ t: 'ready', on: true });
     await until(() => ann.view.phase === 'battle', 'battle');
+    const k = ann.view.board!.units.filter((u) => u.kind === 'knight');
+    ann.act({ t: 'move', unit: k[0].id, to: 1 });
+    ann.act({ t: 'move', unit: k[1].id, to: 2 });
+    await until(() => ann.view.land.held === 2, 'two tiles taken');
     const { data, info } = await sharp(Buffer.from(await (await fetch(URL_ + ann.view.picture)).arrayBuffer())).removeAlpha().raw().toBuffer({ resolveWithObject: true });
     const at = (x: number, y: number) => [...data.subarray((y * 125 + 20) * info.width * 3 + (x * 125 + 20) * 3).subarray(0, 3)];
-    assert.ok(at(1, 1)[0] > 150 && at(1, 1)[2] < 130, `red beside it ${at(1, 1)}`);
-    assert.ok(at(2, 1)[2] > 150 && at(2, 1)[0] < 130, `blue where Eve put hers ${at(2, 1)}`);
-    assert.ok(at(2, 2)[2] < 130, 'and covered below the front line');
+    assert.ok(at(1, 0)[0] > 150 && at(1, 0)[2] < 130, `red beside it ${at(1, 0)}`);
+    assert.ok(at(2, 0)[2] > 150 && at(2, 0)[0] < 130, `blue where Eve put hers ${at(2, 0)}`);
+    assert.ok(at(2, 1)[2] < 130, 'and covered below the front line');
     assert.ok(!ann.raw.join('').includes(red.id), 'attackers never learn the layout');
     // one defender leaving does not end the battle, and they can't come back to attack
     eve.send({ t: 'leave' });

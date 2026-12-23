@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
-import { tileName, unitAt, unitById } from '../../../shared/strat/board.ts';
+import { inCamp, tileName, unitAt, unitById } from '../../../shared/strat/board.ts';
 import { strikes, type Outcome } from '../../../shared/strat/combat.ts';
 import { steps } from '../../../shared/strat/movement.ts';
 import type { StratView } from '../../../shared/strat/room.ts';
-import { rangeOf } from '../../../shared/strat/structures.ts';
+import { inOwnTower, rangeOf } from '../../../shared/strat/structures.ts';
 import { reclaimable } from '../../../shared/strat/territory.ts';
-import type { Unit } from '../../../shared/strat/types.ts';
+import type { Kind, Unit } from '../../../shared/strat/types.ts';
 import { play } from '../code/sound.ts';
 import { Board, type Burst, type Hint } from './Board.tsx';
 import { act, defenders } from './net.ts';
@@ -49,6 +49,12 @@ export function Battle({ view, bursts, zoom, whole }: { view: StratView; bursts:
     setSel(null);
     setTarget(null);
   };
+  const pick = (u: Unit) => {
+    play('pick');
+    setSel(u.id);
+    setTarget(null);
+    act({ t: 'hold', unit: u.id });
+  };
   const tap = (at: number) => {
     const here = unitAt(board, at);
     if (myTurn && here?.side === view.side) {
@@ -57,11 +63,7 @@ export function Battle({ view, bursts, zoom, whole }: { view: StratView; bursts:
         setTarget(at);
         return;
       }
-      play('pick');
-      setSel(here.id);
-      setTarget(null);
-      act({ t: 'hold', unit: here.id });
-      return;
+      return pick(here);
     }
     const step = moves.find((s) => s.to === at);
     // an enemy in plain sight gives a choice, so ask; an open tile is just a move
@@ -86,9 +88,34 @@ export function Battle({ view, bursts, zoom, whole }: { view: StratView; bursts:
   const names = Object.fromEntries(Object.entries(view.held).map(([u, by]) => [u, by === view.you ? 'You' : (view.members.find((m) => m.id === by)?.name ?? '')]));
   return (
     <>
-      <Board board={board} rules={rules} picture={view.picture} whole={whole} hints={hints} selected={target ?? unit?.at ?? null} heldBy={names} bursts={bursts} zoom={zoom} onTile={tap} />
+      <Camp view={view} picked={unit && inCamp(unit) ? unit : undefined} onPick={myTurn && view.side === 'attacker' ? pick : undefined} onDrop={drop} />
+      <Board board={board} rules={rules} picture={view.picture} whole={whole} hints={hints} selected={target ?? (unit && !inCamp(unit) ? unit.at : null)} heldBy={names} bursts={bursts} zoom={zoom} onTile={tap} />
       <Bar view={view} unit={unit} target={target} myTurn={myTurn} points={points} moves={moves} hits={hits} canReclaim={target !== null && land.has(target)} onDone={() => setTarget(null)} onDrop={drop} />
     </>
+  );
+}
+
+const KINDS: Kind[] = ['knight', 'archer', 'scout', 'bomber'];
+/** The attackers still waiting above the board, by kind. Picking a kind takes the first one no teammate is using. */
+export function Camp({ view, picked, onPick, onDrop }: { view: StratView; picked?: Unit; onPick?: (u: Unit) => void; onDrop?: () => void }) {
+  const waiting = view.board!.units.filter((u) => u.side === 'attacker' && inCamp(u));
+  if (!waiting.length) return null;
+  return (
+    <div className="st-camp" role="group" aria-label="The attackers' camp">
+      <span>{view.side === 'attacker' ? 'Waiting to march in' : 'Attackers still to come'}</span>
+      {KINDS.map((kind) => {
+        const all = waiting.filter((u) => u.kind === kind);
+        const free = all.find((u) => view.held[u.id] === undefined || view.held[u.id] === view.you);
+        const { name } = view.rules.units[kind];
+        const on = picked?.kind === kind;
+        return (
+          <button key={kind} type="button" className={`${on ? 'on' : ''} ${all.length ? '' : 'none'}`} aria-pressed={on} aria-label={`${name}, ${all.length} waiting`} title={name} disabled={!onPick || !free} onClick={() => (on ? onDrop?.() : onPick!(free!))}>
+            <UnitArt kind={kind} side="attacker" />
+            <b>{all.length}</b>
+          </button>
+        );
+      })}
+    </div>
   );
 }
 
@@ -148,7 +175,7 @@ function Bar({
   if (unit) {
     const k = rules.units[unit.kind];
     const range = rangeOf(board, unit, rules);
-    const tower = board.tiles[unit.at].structure === 'tower' && board.tiles[unit.at].owner === unit.side;
+    const tower = inOwnTower(board, unit);
     const about = {
       scout: "Crosses enemy land for 1 point a tile. Can't take land or fight.",
       knight: 'Takes land and fights whoever is next to it.',
@@ -160,10 +187,10 @@ function Bar({
         <UnitArt kind={unit.kind} side={unit.side} />
         <span className="grow">
           <b>
-            {k.name} at {tileName(unit.at, board.size)}
+            {inCamp(unit) ? `${k.name}, ready to march in` : `${k.name} at ${tileName(unit.at, board.size)}`}
           </b>
           <small>
-            Rank {k.rank}
+            {inCamp(unit) && moves.length ? 'Tap a tile on the top row. ' : ''}Rank {k.rank}
             {tower ? ` (+${rules.tower.defence} when attacked, in a tower)` : ''}. {about}
             {!moves.length && !hits.length ? (points ? ' It has nowhere to go right now.' : ' No points left.') : ''}
           </small>
@@ -209,7 +236,7 @@ function Bar({
             ? 'You can still tap any tile to see what is there.'
             : view.side === 'defender'
               ? `Or tap a marked tile to reclaim it. Moving costs ${rules.cost.move}, and stepping onto attackers' land ${rules.cost.enterEnemyLand}.`
-              : `A step costs ${rules.cost.move}, or ${rules.cost.enterEnemyLand} onto enemy land, which takes it if the unit survives.`}
+              : `Pick from the camp to bring someone in on the top row. A step costs ${rules.cost.move}, or ${rules.cost.enterEnemyLand} onto enemy land, which takes it if the unit survives.`}
         </small>
       </span>
     </div>
