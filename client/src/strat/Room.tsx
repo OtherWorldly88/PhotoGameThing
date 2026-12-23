@@ -1,0 +1,386 @@
+import { useEffect, useRef, useState } from 'react';
+import { EMOJIS } from '../../../shared/code.ts';
+import type { StratMember, StratView } from '../../../shared/strat/room.ts';
+import { Face } from '../code/Face.tsx';
+import { play, setMusic, setSound, useMusicOn, useSoundOn, useThinkingMusic } from '../code/sound.ts';
+import { CopyButton, Panel } from '../ui.tsx';
+import { Battle } from './Battle.tsx';
+import { Board } from './Board.tsx';
+import { HowTo } from './HowTo.tsx';
+import { Lobby } from './Lobby.tsx';
+import { act, leave, send, useSecondsLeft } from './net.ts';
+import { useNews } from './news.ts';
+import { Prepare } from './Prepare.tsx';
+
+type Tab = 'game' | 'team' | 'chat';
+const SEEN = 'strat-howto-seen';
+
+export function Room({ view }: { view: StratView }) {
+  const soundOn = useSoundOn();
+  const musicOn = useMusicOn();
+  useThinkingMusic(view.phase === 'battle', 'boss');
+  const { bursts, headline } = useNews(view);
+  const [tab, setTab] = useState<Tab>('game');
+  const [zoom, setZoom] = useState(false);
+  const [whole, setWhole] = useState(false);
+  const [help, setHelp] = useState(() => {
+    try {
+      return !localStorage.getItem(SEEN);
+    } catch {
+      return false;
+    }
+  });
+  const closeHelp = () => {
+    setHelp(false);
+    try {
+      localStorage.setItem(SEEN, '1');
+    } catch {
+      /* it shows again next time */
+    }
+  };
+  const said = view.chat.filter((c) => c.by).at(-1)?.id ?? 0;
+  const [seen, setSeen] = useState(said);
+  useEffect(() => {
+    if (tab === 'chat') setSeen(said);
+  }, [tab, said]);
+  const unread = view.chat.filter((c) => c.by && c.by !== view.you && c.id > seen).length;
+  const lobby = view.phase === 'lobby';
+  useEffect(() => setTab('game'), [view.phase]);
+  const tabs: { id: Tab; icon: string; name: string }[] = [
+    { id: 'game', icon: '⚔️', name: lobby ? 'Room' : 'Board' },
+    ...(lobby ? [] : [{ id: 'team' as const, icon: '🛡️', name: view.solo ? 'History' : 'Team' }]),
+    ...(view.solo ? [] : [{ id: 'chat' as const, icon: '💬', name: 'Chat' }]),
+  ];
+  return (
+    <div className="cc-room st-room">
+      <header className="cc-bar">
+        <span className="brand">Stratehoe</span>
+        {view.solo ? (
+          <span className="pill">Practice</span>
+        ) : (
+          <>
+            <span className="pill amber">Room {view.code}</span>
+            <CopyButton className="btn tiny" label="Copy link" text={`${location.origin}/stratehoe.html?code=${view.code}`} />
+          </>
+        )}
+        <span className="grow" />
+        <button className="btn tiny" onClick={() => setHelp(true)}>
+          <span className="cc-long">How to play</span>
+          <span className="cc-short">Help</span>
+        </button>
+        <button className="btn tiny ghost" aria-pressed={soundOn} onClick={() => setSound(!soundOn)}>
+          {soundOn ? 'Sound on' : 'Sound off'}
+        </button>
+        <button className="btn tiny ghost" aria-pressed={musicOn} onClick={() => setMusic(!musicOn)}>
+          {musicOn ? 'Music on' : 'Music off'}
+        </button>
+        <button className="btn tiny ghost" onClick={leave}>
+          Leave
+        </button>
+      </header>
+      <main className={`st-main tab-${tab} ${lobby ? 'lobby' : ''}`}>
+        <div className="st-stage">
+          {lobby ? (
+            <Lobby view={view} />
+          ) : (
+            <>
+              {view.phase === 'over' ? <Ending view={view} /> : <Status view={view} />}
+              <div className="st-field">
+                {headline && (
+                  <div key={headline.id} className="st-headline" role="status">
+                    {headline.text}
+                  </div>
+                )}
+                {view.phase === 'prep' ? (
+                  <Prepare view={view} zoom={zoom} whole={whole} />
+                ) : view.phase === 'battle' ? (
+                  <Battle view={view} bursts={bursts} zoom={zoom} whole={whole} />
+                ) : (
+                  <Board board={view.board!} rules={view.rules} picture={view.picture} whole={whole || (view.winner === 'attacker' && view.rules.win.showPicture)} zoom={zoom} />
+                )}
+              </div>
+              <div className="st-looks">
+                <button className="btn tiny ghost" aria-pressed={zoom} onClick={() => setZoom(!zoom)}>
+                  {zoom ? 'Fit the board' : 'Bigger tiles'}
+                </button>
+                {view.side === 'defender' && (
+                  <button className="btn tiny ghost" aria-pressed={whole} onClick={() => setWhole(!whole)}>
+                    {whole ? 'Cover the picture' : 'Look at the whole picture'}
+                  </button>
+                )}
+                {view.ownPhoto && (
+                  <button className="btn tiny ghost" onClick={() => send({ t: 'dropPhoto' })} title="One of the game's own pictures takes its place">
+                    Take my photo back
+                  </button>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+        <aside className="st-side">
+          {!lobby && (
+            <div className="st-team">
+              {!view.solo && <Team view={view} />}
+              {view.phase !== 'prep' && <History view={view} />}
+            </div>
+          )}
+          {!view.solo && <Talk view={view} />}
+          {lobby && view.host && <Remove view={view} />}
+        </aside>
+      </main>
+      {tabs.length > 1 && (
+        <nav className="cc-tabs" aria-label="Parts of the room">
+          {tabs.map((t) => (
+            <button key={t.id} type="button" aria-pressed={tab === t.id} className={tab === t.id ? 'on' : ''} onClick={() => setTab(t.id)}>
+              <span aria-hidden="true">{t.icon}</span>
+              {t.name}
+              {t.id === 'chat' && unread > 0 && tab !== 'chat' && <i className="cc-unread">{unread > 9 ? '9+' : unread}</i>}
+            </button>
+          ))}
+        </nav>
+      )}
+      {help && <HowTo view={view} onClose={closeHelp} />}
+    </div>
+  );
+}
+
+/** Whose turn it is, the clock, the points, how much land is held, and the buttons that end a turn. */
+function Status({ view }: { view: StratView }) {
+  const left = useSecondsLeft();
+  const me = view.members.find((m) => m.id === view.you)!;
+  const myTurn = view.phase === 'battle' && view.turn === view.side;
+  const attacking = view.side === 'attacker';
+  const waiting = view.members.filter((m) => m.side === 'attacker' && m.connected && m.id !== view.you && !m.done && !m.passed);
+  const alone = view.members.filter((m) => m.side === 'attacker' && m.connected).length <= 1;
+  return (
+    <section className={`st-status ${view.phase === 'battle' ? view.turn : ''}`}>
+      <div className="st-turn">
+        <b>{view.phase === 'prep' ? 'Setting up' : myTurn ? 'Your turn' : view.turn === 'defender' ? `${view.defenderName}'s turn` : "The attackers' turn"}</b>
+        {view.phase === 'battle' && (
+          <small>
+            Round {view.round} of {view.rules.win.rounds}
+          </small>
+        )}
+      </div>
+      {left !== null && (
+        <span className={`cc-clock ${left <= 15 ? 'low' : ''}`}>
+          {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}
+        </span>
+      )}
+      {view.phase === 'battle' && (attacking || myTurn) && view.turn === view.side && (
+        <div className="st-points">
+          <span title="Action points only you can spend">
+            <b>{attacking ? me.ap : view.ap.defender}</b>
+            <small>{attacking && !alone ? 'your points' : 'points'}</small>
+          </span>
+          {attacking && (!alone || view.ap.shared > 0) && (
+            <span title="Action points anyone on the team can spend">
+              <b>{view.ap.shared}</b>
+              <small>shared</small>
+            </span>
+          )}
+        </div>
+      )}
+      {view.phase === 'battle' && (
+        <div className="st-land" title="Land the attackers hold">
+          <div className="st-meter" role="meter" aria-label="Land the attackers hold" aria-valuemin={0} aria-valuemax={view.land.total} aria-valuenow={view.land.held}>
+            <i style={{ width: `${(view.land.held / view.land.total) * 100}%` }} />
+            <s style={{ left: `${(view.land.need / view.land.total) * 100}%` }} />
+          </div>
+          <small>
+            Attackers hold {view.land.held} of the {view.land.need} tiles they need
+          </small>
+        </div>
+      )}
+      {myTurn && (
+        <div className="st-ends">
+          {attacking && !alone && !me.passed && (
+            <button className="btn small" onClick={() => act({ t: 'pass' })} title="Hand your unused points to the team">
+              Pass
+            </button>
+          )}
+          <button className={`btn small ${me.done ? 'on' : 'primary'}`} onClick={() => act({ t: 'endTurn', on: !me.done })}>
+            {me.done ? 'Not done yet' : 'End turn'}
+          </button>
+          {attacking && (me.done || me.passed) && waiting.length > 0 && <small>Waiting for {waiting.map((m) => m.name).join(', ')}</small>}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function Ending({ view }: { view: StratView }) {
+  const won = view.winner === view.side;
+  return (
+    <section className={`st-status st-ending ${won ? 'won' : ''}`} role="status">
+      <div className="st-turn">
+        <b>{!view.winner ? 'The battle is over' : won ? 'Victory!' : 'Defeat'}</b>
+        <small>
+          {view.why} The attackers ended with {view.land.held} of {view.land.total} tiles.
+          {view.winner === 'attacker' && view.rules.win.showPicture ? ' The whole picture is theirs.' : ''}
+        </small>
+      </div>
+      <span className="grow" />
+      {view.host || view.solo ? (
+        <button className="btn primary" onClick={() => send({ t: 'again' })}>
+          Play again
+        </button>
+      ) : (
+        <small>The host can start another.</small>
+      )}
+    </section>
+  );
+}
+
+function Team({ view }: { view: StratView }) {
+  const me = view.members.find((m) => m.id === view.you)!;
+  const attackersTurn = view.phase === 'battle' && view.turn === 'attacker';
+  const canGive = attackersTurn && view.side === 'attacker' && me.ap > 0;
+  const doing = (m: StratMember) => {
+    if (!m.connected) return 'away';
+    if (view.phase === 'prep') return m.ready ? 'ready' : 'setting up';
+    if (view.phase === 'over' || m.side === 'defender') return m.side === 'defender' ? 'defending' : 'attacking';
+    const unit = Object.entries(view.held).find(([, by]) => by === m.id)?.[0];
+    const kind = unit && view.board?.units.find((u) => u.id === unit)?.kind;
+    return kind ? `moving a ${view.rules.units[kind].name}` : attackersTurn ? (m.passed ? 'passed' : m.done ? 'ready to end the turn' : 'thinking') : 'attacking';
+  };
+  return (
+    <Panel title="Players">
+      <ul className="st-sides">
+        {view.members.map((m) => (
+          <li key={m.id} className={`${m.side} ${m.connected ? '' : 'away'}`}>
+            <Face avatar={m.avatar} size={40} />
+            <span className="grow">
+              <b>
+                {m.name}
+                {m.id === view.you ? ' (you)' : ''}
+              </b>
+              <small>{doing(m)}</small>
+            </span>
+            {attackersTurn && m.side === 'attacker' && <span className="pill">{m.ap} pts</span>}
+            {canGive && m.side === 'attacker' && m.id !== view.you && m.connected && (
+              <button className="btn tiny" onClick={() => act({ t: 'give', to: m.id, n: 1 })} aria-label={`Give ${m.name} one of your points`}>
+                Give 1
+              </button>
+            )}
+            {view.host && m.id !== view.you && <RemoveButton id={m.id} />}
+          </li>
+        ))}
+      </ul>
+    </Panel>
+  );
+}
+function RemoveButton({ id }: { id: string }) {
+  const [asking, setAsking] = useState(false);
+  return (
+    <button
+      className={`btn tiny ${asking ? 'danger' : 'ghost'}`}
+      onClick={() => {
+        if (asking) send({ t: 'kick', id });
+        setAsking(!asking);
+      }}
+      onBlur={() => setAsking(false)}
+    >
+      {asking ? 'Tap again' : 'Remove'}
+    </button>
+  );
+}
+function Remove({ view }: { view: StratView }) {
+  const others = view.members.filter((m) => m.id !== view.you);
+  if (!others.length) return null;
+  return (
+    <Panel title="Remove someone">
+      <ul className="st-sides">
+        {others.map((m) => (
+          <li key={m.id}>
+            <Face avatar={m.avatar} size={32} />
+            <span className="grow">{m.name}</span>
+            <RemoveButton id={m.id} />
+          </li>
+        ))}
+      </ul>
+    </Panel>
+  );
+}
+
+function History({ view }: { view: StratView }) {
+  const list = useRef<HTMLOListElement>(null);
+  const last = view.log.at(-1)?.id;
+  useEffect(() => {
+    list.current?.scrollTo({ top: list.current.scrollHeight });
+  }, [last]);
+  return (
+    <Panel title="What has happened">
+      <ol className="st-log" ref={list}>
+        {view.log.map((e) => (
+          <li key={e.id} className={`l-${e.kind}`}>
+            {e.text}
+          </li>
+        ))}
+      </ol>
+    </Panel>
+  );
+}
+
+function Talk({ view }: { view: StratView }) {
+  const [text, setText] = useState('');
+  const [picking, setPicking] = useState(false);
+  const [team, setTeam] = useState(false);
+  const canTeam = view.side === 'attacker';
+  const toTeam = canTeam && team;
+  const list = useRef<HTMLDivElement>(null);
+  const last = view.chat.at(-1)?.id;
+  useEffect(() => {
+    list.current?.scrollTo({ top: list.current.scrollHeight });
+  }, [last]);
+  return (
+    <Panel title="Chat" className="cc-talk">
+      <div className="cc-lines" ref={list} role="log">
+        {view.chat.map((c) => (
+          <p key={c.id} className={`${c.by ? '' : 'sys'} ${c.team ? 'st-secret' : ''}`}>
+            {c.avatar && <Face avatar={c.avatar} size={36} />}
+            <span>
+              {c.by && <b>{c.name}: </b>}
+              {EMOJIS.includes(c.text) ? <span className="cc-sticker">{c.text}</span> : c.text}
+              {c.team && <small> (team only)</small>}
+            </span>
+          </p>
+        ))}
+      </div>
+      {canTeam && (
+        <div className="row" role="radiogroup" aria-label="Who can read it">
+          <button type="button" role="radio" aria-checked={!team} className={`btn tiny ${team ? 'ghost' : 'on'}`} onClick={() => setTeam(false)}>
+            To everyone
+          </button>
+          <button type="button" role="radio" aria-checked={team} className={`btn tiny ${team ? 'on' : 'ghost'}`} onClick={() => setTeam(true)}>
+            Team only
+          </button>
+        </div>
+      )}
+      {picking && (
+        <div className="cc-stickers" role="group" aria-label="Emojis">
+          {EMOJIS.map((s) => (
+            <button key={s} type="button" onClick={() => setText((t) => (t + s).slice(0, 300))} aria-label={`Add ${s}`}>
+              {s}
+            </button>
+          ))}
+        </div>
+      )}
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!text.trim()) return;
+          send({ t: 'chat', text, team: toTeam });
+          play('send');
+          setText('');
+        }}
+      >
+        <button type="button" className="btn small ghost cc-emoji" aria-pressed={picking} aria-label="Emojis" onClick={() => setPicking(!picking)}>
+          😊
+        </button>
+        <input value={text} onChange={(e) => setText(e.target.value)} maxLength={300} placeholder={toTeam ? 'Tell your team' : 'Say something'} aria-label={toTeam ? 'Message to your team' : 'Message to everyone'} />
+        <button className="btn small">Send</button>
+      </form>
+    </Panel>
+  );
+}

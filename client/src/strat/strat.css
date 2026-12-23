@@ -1,0 +1,133 @@
+/* Stratehoe. Attackers are red and defenders blue throughout; the room's frame and buttons come from the shared styles. */
+.st-room { --red: #b5322e; --blue: #2f5fa8; --gold: #f3c044; }
+.st-art { display: block; width: 100%; height: 100%; overflow: visible; }
+
+.st-main { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; max-width: 1360px; margin: 0 auto; padding: 14px 18px; align-items: start; }
+.st-main.lobby { max-width: 1160px; }
+.st-stage, .st-side, .st-team { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.st-field { position: relative; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.st-room .cc-lines { height: 230px; font-size: 15px; }
+.st-main.lobby .cc-lines { height: 380px; }
+.st-secret { background: #f6d9cf; border-radius: 8px; padding: 2px 6px; }
+.st-room button:focus-visible { outline: 3px solid #2b6cd4; outline-offset: 2px; }
+
+/* the turn, the points and the land */
+.st-status { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 18px; padding: 8px 14px; background: var(--parch); color: var(--ink); border: 3px solid var(--ink); border-left-width: 12px; border-radius: 14px; }
+.st-status.attacker { border-left-color: var(--red); }
+.st-status.defender { border-left-color: var(--blue); }
+.st-status small { color: var(--ink-soft); font-size: 13px; }
+.st-turn { display: flex; flex-direction: column; min-width: 0; }
+.st-turn b { font-size: 21px; line-height: 1.15; overflow-wrap: anywhere; }
+.st-status .cc-clock { font-size: 20px; background: var(--parch-2); }
+.st-points { display: flex; gap: 8px; }
+.st-points span { display: flex; align-items: baseline; gap: 5px; padding: 1px 10px; border: 2px solid var(--ink); border-radius: 10px; background: var(--gold); }
+.st-points span + span { background: var(--parch-2); }
+.st-points b { font-size: 22px; font-variant-numeric: tabular-nums; }
+.st-points small { color: var(--ink); }
+.st-land { flex: 1 1 190px; display: flex; flex-direction: column; gap: 3px; }
+.st-meter { position: relative; height: 14px; border: 2px solid var(--ink); border-radius: 8px; background: #86a6d1; overflow: hidden; }
+.st-meter i { display: block; height: 100%; background: var(--red); transition: width .4s; }
+.st-meter s { position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1px; background: var(--ink); }
+.st-ends { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.st-ending { background: #ddd2ea; }
+.st-ending.won { background: linear-gradient(120deg, #ffe9ae, var(--parch) 70%); }
+.st-ending .st-turn { flex: 1 1 260px; }
+
+/* the board fills the space it has, and never grows taller than the window */
+.st-scroll { width: min(100%, calc(100vh - var(--room, 250px))); min-width: min(100%, 420px); max-width: 100%; border: 5px solid #4a3020; border-radius: 10px; box-shadow: 0 0 0 3px var(--ink), 6px 8px 0 3px rgb(10 6 20 / .45); background: #4a3020; }
+.st-tools ~ .st-scroll { --room: 330px; }
+.st-scroll.zoomed { overflow: auto; max-height: calc(100vh - 160px); }
+.st-board { position: relative; aspect-ratio: 1; background: #7a9a48 url(/art/strat_land.webp) center / cover; overflow: hidden; user-select: none; -webkit-user-select: none; }
+.zoomed .st-board { width: max(130%, calc(var(--n) * 58px)); }
+.st-tiles { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(var(--n), 1fr); grid-template-rows: repeat(var(--n), 1fr); }
+.st-tile { position: relative; min-width: 0; min-height: 0; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; box-shadow: inset 0 0 0 1px rgb(28 36 14 / .28); touch-action: manipulation; }
+.st-tile.attacker { background: #a8825433; box-shadow: inset 0 0 0 1px rgb(255 244 214 / .35); }
+.st-tile:hover { filter: brightness(1.09); }
+.st-tile:focus-visible { z-index: 3; outline-offset: -3px !important; }
+.st-photo { position: absolute; inset: 0; box-shadow: inset 0 0 0 1px rgb(255 244 214 / .3); animation: stReveal .5s ease-out; }
+@keyframes stReveal { from { opacity: 0; transform: scale(1.12); } }
+.st-tile > .st-art { position: absolute; inset: 0; }
+.st-trap { position: absolute; left: 4%; bottom: 2%; width: 44%; height: 44%; z-index: 1; }
+.st-row, .st-col { position: absolute; z-index: 2; font-size: clamp(8px, 1.1vw, 12px); font-weight: 700; line-height: 1; color: #fff7e0; text-shadow: 0 0 3px #1c140c, 0 0 3px #1c140c; pointer-events: none; }
+.st-row { left: 3px; top: 3px; } .st-col { right: 3px; bottom: 3px; }
+.st-front { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.st-front path { fill: none; stroke: #ffe08a; stroke-width: .055; stroke-linecap: round; }
+.st-front path.under { stroke: #2c1d16; stroke-width: .12; }
+
+.st-unit { position: absolute; padding: .7%; pointer-events: none; transition: left .28s ease-in-out, top .28s ease-in-out; filter: drop-shadow(1px 3px 1px rgb(15 10 5 / .55)); }
+.st-unit.in-tower { padding: 1.5%; }
+.st-unit.unseen { opacity: .82; }
+.st-unit.on { animation: stBob .8s ease-in-out infinite alternate; z-index: 2; }
+@keyframes stBob { to { transform: translateY(-7%); } }
+.st-unit.held .st-art { outline: 3px solid var(--gold); outline-offset: 1px; border-radius: 50%; }
+.st-holder { position: absolute; left: 50%; bottom: -2px; transform: translateX(-50%); padding: 0 5px; border-radius: 6px; background: var(--ink); color: #fff; font-size: 10px; line-height: 14px; white-space: nowrap; max-width: 170%; overflow: hidden; text-overflow: ellipsis; }
+
+/* what a tap would do: every kind has its own sign as well as its own colour */
+.st-hint { position: absolute; pointer-events: none; display: grid; place-items: start end; }
+.st-hint::before { content: ''; position: absolute; inset: 6%; border: 3px solid var(--c); border-radius: 18%; background: color-mix(in srgb, var(--c) 26%, transparent); animation: stPulse 1s ease-in-out infinite alternate; }
+@keyframes stPulse { to { background: color-mix(in srgb, var(--c) 8%, transparent); } }
+.st-hint b { position: relative; margin: 2%; min-width: 1.4em; padding: 0 4px; border-radius: 7px; background: var(--c); color: #1f140d; border: 1.5px solid var(--ink); font-size: clamp(10px, 1.25vw, 14px); line-height: 1.35; text-align: center; }
+.st-hint.m-step { --c: #fff4d0; } .st-hint.m-take { --c: #f7c948; } .st-hint.m-place { --c: #fff4d0; }
+.st-hint.m-fight, .st-hint.m-shoot { --c: #ff8a66; } .st-hint.m-risk { --c: #d9a3c9; } .st-hint.m-blast { --c: #ff9f2e; } .st-hint.m-reclaim { --c: #9cc4f5; }
+.st-hint.m-reclaim::before { border-style: dashed; animation: none; }
+.st-burst { position: absolute; z-index: 5; display: grid; place-items: center; pointer-events: none; font-size: clamp(22px, 4.5vw, 54px); animation: stBurst 1.2s ease-out forwards; }
+.st-burst.b-capture, .st-burst.b-reclaim { font-size: clamp(16px, 2.6vw, 32px); }
+@keyframes stBurst { 0% { transform: scale(.2); opacity: 0; } 25% { transform: scale(1.25); opacity: 1; } 65% { transform: scale(1); opacity: 1; } 100% { transform: scale(1.1) translateY(-30%); opacity: 0; } }
+.st-headline { position: absolute; z-index: 10; top: 14px; left: 50%; transform: translateX(-50%); width: max-content; max-width: 90%; padding: 8px 18px; border: 3px solid var(--ink); border-radius: 12px; background: var(--parch); color: var(--ink); font-weight: 600; font-size: 16px; text-align: center; box-shadow: var(--shadow); pointer-events: none; animation: stDrop .25s ease-out; }
+@keyframes stDrop { from { opacity: 0; transform: translate(-50%, -14px); } }
+
+/* the line under the board: what is picked, and what it can do */
+.st-bar { width: 100%; box-sizing: border-box; display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; min-height: 66px; padding: 8px 12px; background: var(--parch); color: var(--ink); border: 3px solid var(--ink); border-radius: 12px; }
+.st-bar > .st-art { flex: none; width: 46px; height: 46px; }
+.st-bar .grow { flex: 1 1 220px; display: flex; flex-direction: column; min-width: 0; }
+.st-bar small { color: var(--ink-soft); font-size: 13.5px; }
+.st-looks { display: flex; justify-content: center; gap: 8px; }
+.st-looks .btn { color: #fbf1dc; border-color: #cbbfe6; background: rgb(255 255 255 / .08); }
+.st-ready { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.st-tools { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; width: 100%; }
+.st-tools button { display: grid; grid-template-columns: 38px minmax(0, 1fr); column-gap: 8px; align-items: center; padding: 5px 8px; text-align: left; background: var(--parch); color: var(--ink); border: 3px solid var(--ink); border-radius: 12px; font: inherit; cursor: pointer; }
+.st-tools button > :first-child { grid-row: 1 / 3; width: 38px; height: 38px; }
+.st-tools button b { line-height: 1.1; align-self: end; } .st-tools button small { font-size: 11.5px; color: var(--ink-soft); align-self: start; }
+.st-tools button.on { background: var(--gold); } .st-tools button.on small { color: var(--ink); }
+.st-tools button.spent:not(.on) { opacity: .6; } .st-tools button:disabled { cursor: not-allowed; opacity: .55; }
+.st-erase { font-size: 27px; display: grid; place-items: center; }
+
+.st-sides { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.st-sides li { display: flex; align-items: center; gap: 8px; padding-left: 8px; border-left: 5px solid transparent; }
+.st-sides li.attacker { border-left-color: var(--red); } .st-sides li.defender { border-left-color: var(--blue); }
+.st-sides .grow { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; } .st-sides small { color: var(--ink-soft); }
+.st-sides .away { opacity: .55; }
+.st-log { list-style: none; margin: 0; padding: 0; max-height: 220px; overflow-y: auto; font-size: 14px; display: flex; flex-direction: column; gap: 4px; }
+.st-log .l-turn, .st-log .l-over { margin-top: 4px; padding-top: 4px; border-top: 2px solid var(--parch-2); font-weight: 600; }
+.st-log .l-fight, .st-log .l-shot, .st-log .l-trap, .st-log .l-blast { color: #92281f; font-weight: 500; }
+.st-picture { display: flex; gap: 16px; flex-wrap: wrap; } .st-picture img { width: 230px; height: 230px; border: 3px solid var(--ink); border-radius: 10px; }
+.st-picture > div { flex: 1 1 260px; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.st-room .check { align-items: flex-start; } .st-room select { max-width: 100%; }
+.st-tune summary { cursor: pointer; font-weight: 600; } .st-tune-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.modal.st-howto h3, .modal.st-howto p, .modal.st-howto ul { margin: 0; } .modal.st-howto ul { padding-left: 20px; }
+.st-guide { display: grid; grid-template-columns: 46px minmax(0, 1fr) 46px minmax(0, 1fr); gap: 10px 12px; align-items: center; }
+.st-guide .st-art { width: 46px; height: 46px; }
+
+@media (max-width: 980px) {
+  .st-main { grid-template-columns: minmax(0, 1fr); }
+  .st-tools { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 760px) {
+  .st-main { padding: 6px 6px 78px; gap: 8px; }
+  .st-stage { gap: 8px; }
+  .st-main.tab-game > .st-side, .st-main.tab-team > .st-stage, .st-main.tab-chat > .st-stage,
+  .st-main.tab-team > .st-side > :not(.st-team), .st-main.tab-chat > .st-side > :not(.cc-talk) { display: none; }
+  .st-room .st-main.tab-chat .cc-lines { height: calc(100dvh - 290px); min-height: 160px; }
+  .st-log { max-height: none; }
+  .st-scroll { width: 100%; border-width: 3px; }
+  .st-status { padding: 5px 8px; gap: 4px 10px; border-left-width: 8px; }
+  .st-turn { flex: 1 1 auto; } .st-turn b { font-size: 17px; }
+  .st-points b { font-size: 18px; } .st-points span { padding: 0 7px; }
+  .st-land { flex: 1 1 100%; order: 5; } .st-meter { height: 9px; }
+  .st-bar { padding: 6px 8px; min-height: 0; } .st-bar small { font-size: 12.5px; }
+  .st-tools { gap: 4px; } .st-tools button { grid-template-columns: 30px minmax(0, 1fr); padding: 3px 5px; border-width: 2px; } .st-tools button > :first-child { width: 30px; height: 30px; }
+  .st-tools button b { font-size: 13px; } .st-tools button small { font-size: 10.5px; }
+  .st-guide { grid-template-columns: 42px minmax(0, 1fr); }
+  .st-headline { font-size: 14px; padding: 6px 10px; }
+}
+@media (prefers-reduced-motion: reduce) { .st-unit, .st-hint::before, .st-photo, .st-burst, .st-headline { animation-duration: .01s !important; animation-iteration-count: 1 !important; transition: none; } .st-burst { animation: none; opacity: .9; } }
