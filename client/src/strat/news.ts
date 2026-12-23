@@ -11,11 +11,11 @@ const BIG: LogKind[] = ['fight', 'shot', 'trap', 'blast'];
 export function useNews(view: StratView) {
   const [bursts, setBursts] = useState<Burst[]>([]);
   const [headline, setHeadline] = useState<{ id: number; text: string } | null>(null);
-  const last = useRef({ id: view.log.at(-1)?.id ?? 0, phase: view.phase, chat: view.chat.at(-1)?.id ?? 0, people: view.members.length });
+  const last = useRef({ turn: view.phase === 'battle' ? `${view.round}${view.turn}` : '', id: view.log.at(-1)?.id ?? 0, phase: view.phase, chat: view.chat.at(-1)?.id ?? 0, people: view.members.length });
   useEffect(() => {
     const was = last.current;
     const chat = view.chat.at(-1)?.id ?? 0;
-    last.current = { id: view.log.at(-1)?.id ?? 0, phase: view.phase, chat, people: view.members.length };
+    last.current = { turn: view.phase === 'battle' ? `${view.round}${view.turn}` : '', id: view.log.at(-1)?.id ?? 0, phase: view.phase, chat, people: view.members.length };
     if (view.phase === 'over') {
       // the ending opens up both sides' history, so only the ending itself counts as news
       if (was.phase !== 'over') {
@@ -24,7 +24,9 @@ export function useNews(view: StratView) {
       }
       return;
     }
-    if (view.phase === 'battle' && was.phase === 'prep') return play('start');
+    const turn = view.phase === 'battle' ? `${view.round}${view.turn}` : '';
+    const mine = turn !== was.turn && view.turn === view.side;
+    if (view.phase === 'battle' && was.phase === 'prep') return play(mine ? 'yourturn' : 'start');
     if (view.phase !== was.phase) return;
     const fresh = view.log.filter((e) => e.id > was.id);
     if (!fresh.length) {
@@ -40,7 +42,8 @@ export function useNews(view: StratView) {
     const big = fresh.filter((e) => BIG.includes(e.kind)).at(-1);
     if (big) setHeadline({ id: big.id, text: big.text });
     const sound = SOUND[(big ?? fresh.at(-1)!).kind];
-    if (sound) play(sound);
+    if (mine && turn) play('yourturn');
+    else if (sound) play(sound);
   }, [view]);
   useEffect(() => {
     if (!headline) return;

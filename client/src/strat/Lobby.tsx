@@ -97,6 +97,7 @@ const TUNES: { key: keyof Tune; name: string }[] = [
   { key: 'attackerAp', name: "Attackers' points each turn, shared" },
   { key: 'defenderAp', name: "Defenders' points each turn, shared" },
   { key: 'budget', name: "Defenders' building budget, shared" },
+  { key: 'armyBudget', name: "Attackers' budget for their army, shared" },
   { key: 'share', name: 'Land the attackers must hold, %' },
   { key: 'rounds', name: 'Rounds the defence must last' },
 ];
@@ -105,7 +106,7 @@ function Rules({ view }: { view: StratView }) {
   const { settings, host } = view;
   const usual = rulesFor(view.members.filter((m) => m.side === 'attacker').length, view.members.filter((m) => m.side === 'defender').length, { board: settings.tune.board });
   const usualBoard = rulesFor(view.members.filter((m) => m.side === 'attacker').length).board;
-  const normal: Tune = { board: usualBoard, attackerAp: usual.attackerAp, defenderAp: usual.defenderAp, budget: usual.budget, share: Math.round(usual.win.share * 100), rounds: usual.win.rounds };
+  const normal: Tune = { board: usualBoard, attackerAp: usual.attackerAp, defenderAp: usual.defenderAp, budget: usual.budget, armyBudget: usual.armyBudget, share: Math.round(usual.win.share * 100), rounds: usual.win.rounds };
   const set = (k: keyof Tune, v: number | null) => {
     const tune = { ...settings.tune };
     if (v === null) delete tune[k];

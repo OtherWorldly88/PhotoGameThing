@@ -5,9 +5,9 @@ import { withEmojis } from '../../shared/code.ts';
 import { held } from '../../shared/strat/board.ts';
 import { MAX_ATTACKERS, MAX_DEFENDERS, rulesFor, TUNE_LIMITS, type Rules, type Tune } from '../../shared/strat/config.ts';
 import { act, beginBattle, endTurn, finish, newGame, releaseHolds, settlePrep, settleTurn, standDown } from '../../shared/strat/engine.ts';
-import { boxFits, evenLayout, type Piece } from '../../shared/strat/layout.ts';
+import { boxFits, cleanLook, evenLayout, PLAIN, type Piece } from '../../shared/strat/layout.ts';
 import { pointsFor } from '../../shared/strat/points.ts';
-import { suggestDefence } from '../../shared/strat/prep.ts';
+import { suggestArmy, suggestDefence } from '../../shared/strat/prep.ts';
 import { PHOTOS_EACH, PHOTOS_MAX, PICTURES, TURN_TIMERS, type StratChat, type StratMsg, type StratSettings, type StratView } from '../../shared/strat/room.ts';
 import { tilesToWin } from '../../shared/strat/territory.ts';
 import type { Actor, GameState, Here, Side } from '../../shared/strat/types.ts';
@@ -196,7 +196,7 @@ export class StratRoom {
   addPhoto(uploadId: string, ownerId: string) {
     const n = this.laidFor;
     const quarter = { w: Math.ceil(n / 2), h: Math.ceil(n / 2), x: Math.floor(n / 4), y: Math.floor(n / 4) };
-    this.photos.push({ id: key('p'), src: { kind: 'upload', id: uploadId }, ownerId, fit: 'fill', ...quarter });
+    this.photos.push({ id: key('p'), src: { kind: 'upload', id: uploadId }, ownerId, ...PLAIN, ...quarter });
     if (!this.arranged) this.layOut();
     this.newPicture();
   }
@@ -228,6 +228,7 @@ export class StratRoom {
     this.newPicture();
     this.clockFor = '';
     if (this.solo === 'defender') suggestDefence(this.game.board, this.rules);
+    if (this.solo === 'attacker') suggestArmy(this.game.board, this.rules);
     if (this.solo) this.game.ready = [BOT];
     this.syncClock();
   }
@@ -338,6 +339,7 @@ export class StratRoom {
         // allowed at any time: whatever lies under it shows instead, even in the middle of a battle
         return this.dropPhotosOf(me.id, String(m.id)) ? null : 'You can only take back your own photos.';
       case 'placePhoto':
+      case 'stackPhoto':
       case 'evenPhotos': {
         if (me.side !== 'defender') return 'Only the defenders arrange the photos.';
         if (this.game?.phase !== 'prep') return 'Photos are arranged while you set up the board.';
@@ -346,10 +348,16 @@ export class StratRoom {
         else {
           const p = this.photos.find((x) => x.id === m.id);
           if (!p) return 'That photo is gone.';
+          if (m.t === 'stackPhoto') {
+            const rest = this.photos.filter((q) => q !== p);
+            this.photos = m.to === 'back' ? [p, ...rest] : [...rest, p];
+            this.arranged = true;
+            this.newPicture();
+            return null;
+          }
           if (!m.box || !boxFits(m.box, this.laidFor)) return 'That does not fit on the board.';
           const { x, y, w, h } = m.box;
-          Object.assign(p, { x, y, w, h, fit: m.fit === 'whole' || m.fit === 'fill' ? m.fit : p.fit });
-          this.photos = [...this.photos.filter((q) => q !== p), p]; // the one just touched lies on top
+          Object.assign(p, { x, y, w, h, ...cleanLook(m.look, p) });
         }
         this.arranged = m.t === 'placePhoto';
         this.newPicture();
@@ -513,7 +521,7 @@ export class StratRoom {
       land: { held: g ? held(g.board, 'attacker') : 0, need: g ? tilesToWin(g.board, rules) : Math.ceil(rules.board ** 2 * rules.win.share), total: rules.board ** 2 },
       picture: this.shownTo(me) ? `/img/strat/${this.code}/${me.imgKey}/n${this.pictureNo}x${this.laidFor}x${defending ? 0 : (g?.landNo ?? 0)}.webp` : null,
       photos: defending
-        ? this.photos.map(({ id, x, y, w, h, fit, ownerId }) => ({ id, x, y, w, h, fit, from: this.member(ownerId)?.name ?? '', mine: ownerId === me.id, thumb: `/img/strat/${this.code}/${me.imgKey}/${id}.webp` }))
+        ? this.photos.map(({ src: _src, ownerId, ...p }) => ({ ...p, from: this.member(ownerId)?.name ?? '', mine: ownerId === me.id, thumb: `/img/strat/${this.code}/${me.imgKey}/${p.id}.webp` }))
         : [],
       uploadUrl: defending && (!g || g.phase === 'prep') ? `/upload/strat/${this.code}/${me.imgKey}` : undefined,
       endsIn: this.endsAt === null ? null : Math.max(0, this.endsAt - Date.now()),

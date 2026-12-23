@@ -3,7 +3,7 @@ import type { Avatar } from '../types.ts';
 import type { Rules, Tune } from './config.ts';
 import type { Action, Board, Side } from './types.ts';
 
-import type { Box, Fit, Piece } from './layout.ts';
+import type { Box, Look, Piece } from './layout.ts';
 import type { SeenLog } from './view.ts';
 
 /** Seconds for each turn. 0 is no timer. */
@@ -96,7 +96,8 @@ export type StratMsg =
   | { t: 'setup'; settings: Partial<StratSettings> }
   | { t: 'side'; id: string; side: Side }
   | { t: 'dropPhoto'; id: string }
-  | { t: 'placePhoto'; id: string; box: Box; fit?: Fit }
+  | { t: 'placePhoto'; id: string; box: Box; look?: Partial<Look> }
+  | { t: 'stackPhoto'; id: string; to: 'front' | 'back' }
   | { t: 'evenPhotos' }
   | { t: 'viewing'; on: boolean }
   | { t: 'start' }

@@ -12,6 +12,14 @@ export interface Hint {
   /** read out for people who can't see the colours */
   label: string;
 }
+/** Choices shown on the board itself, beside a tile. */
+export interface Menu {
+  at: number;
+  title: string;
+  about?: string;
+  items: { label: string; main?: boolean; onClick: () => void }[];
+  onClose: () => void;
+}
 export interface Burst {
   id: number;
   at: number;
@@ -31,6 +39,8 @@ export function Board({
   bursts = [],
   zoom,
   landing = 0,
+  camping = false,
+  menu,
   onTile,
 }: {
   board: Grid;
@@ -46,12 +56,15 @@ export function Board({
   zoom: boolean;
   /** rows to mark as the attackers' way in, while the defence sets up */
   landing?: number;
+  /** show the camp even while it is empty, for the attackers to fill */
+  camping?: boolean;
+  menu?: Menu | null;
   onTile?: (at: number) => void;
 }) {
   const { size, tiles, units } = board;
   const cell = 100 / size;
   // the camp is drawn as rows of its own above the board, for as long as anyone is in it
-  const camp = units.some(inCamp);
+  const camp = camping || units.some(inCamp);
   const spot = (at: number): CSSProperties =>
     at < 0
       ? { left: `${xOf(at, size) * cell}%`, top: `${((yOf(at, size) + CAMP_ROWS) * 100) / CAMP_ROWS}%`, width: `${cell}%`, height: `${100 / CAMP_ROWS}%` }
@@ -152,6 +165,7 @@ export function Board({
         )}
         {units.filter((u) => !inCamp(u)).map(piece)}
         {marks.filter(([at]) => Number(at) >= 0).map(sign)}
+        {menu && menu.at >= 0 && <Choices menu={menu} size={size} />}
         {bursts.map((b) =>
           BURSTS[b.kind] ? (
             <span key={b.id} className={`st-burst b-${b.kind}`} style={spot(b.at)} aria-hidden="true">
@@ -160,6 +174,30 @@ export function Board({
           ) : null,
         )}
       </div>
+    </div>
+  );
+}
+
+/** The bubble of choices. It opens towards the middle of the board, so it never runs off an edge. */
+function Choices({ menu, size }: { menu: Menu; size: number }) {
+  const [x, y] = [xOf(menu.at, size), yOf(menu.at, size)];
+  const pc = (v: number) => `${(v * 100) / size}%`;
+  const across: CSSProperties = x < size / 3 ? { left: pc(x) } : x >= (size * 2) / 3 ? { right: pc(size - 1 - x) } : { left: pc(x + 0.5), transform: 'translateX(-50%)' };
+  const down: CSSProperties = y < size / 2 ? { top: pc(y + 1.15) } : { bottom: pc(size - y + 0.15) };
+  return (
+    <div className="st-menu" style={{ ...across, ...down }} role="dialog" aria-label={menu.title}>
+      <span>
+        <b>{menu.title}</b>
+        <button type="button" className="st-menu-x" aria-label="Never mind" onClick={menu.onClose}>
+          ×
+        </button>
+      </span>
+      {menu.about && <small>{menu.about}</small>}
+      {menu.items.map((i) => (
+        <button key={i.label} type="button" className={`btn small ${i.main ? 'primary' : ''}`} onClick={i.onClick}>
+          {i.label}
+        </button>
+      ))}
     </div>
   );
 }

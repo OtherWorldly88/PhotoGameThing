@@ -341,7 +341,7 @@ The third game: one defender, or a team of up to five, against one to five attac
 
 ### Photos
 
-Each defender can add up to 6 photos, 15 on a board. While setting up, defenders drag them to any place and size on the board's tiles; a photo either fills its space or shows whole with soft bars. They may overlap, and the one touched last lies on top. Gaps show a built-in picture. A defender who leaves takes their photos with them.
+Each defender can add up to 6 photos, 15 on a board. While setting up, defenders drag each photo's frame to any place, and size it by its corners (which keep its shape) or edges, snapping to whole tiles or, with that off, to quarter tiles. Inside its frame a photo can be zoomed, slid, turned, mirrored, or shown whole with soft bars. They may overlap, in an order the defenders choose. Gaps show a built-in picture. A defender who leaves takes their photos with them.
 
 ### Hidden information
 
@@ -355,9 +355,9 @@ Attackers are never sent traps, unseen units, the defence's points, or how many 
 - Bombers can take land like other units. A blast leaves the tile with its owner.
 - Attackers see walls and towers once the battle starts. A defender's unit shows itself when it fights and is hidden again when it moves. The defender sees every attacker.
 - Test win conditions: attackers win on holding 40% of the board, and see the whole picture. The defender wins after 15 rounds, or when no attacker is left who can take land.
-- Both sides set up at the same time, unseen by each other. Attackers start off the board, so the whole picture begins covered. They set their army up in two camp rows above it, unseen by the defence until the battle, and each unit marches in at the top of its own column for the cost of a step. Shifting along the camp costs 1. The defence must leave that row empty while setting up (`landingRows`), but can move there afterwards.
+- Both sides set up at the same time, unseen by each other. Attackers start off the board, so the whole picture begins covered. They pick their army from a budget of their own and set it up in two camp rows above it, unseen by the defence until the battle, and each unit marches in at the top of its own column for the cost of a step. Shifting along the camp costs 1. The defence must leave that row empty while setting up (`landingRows`), but can move there afterwards.
 - The board is 12 to 20 tiles wide depending on the number of attackers. A host can pick 8 to 24, and the armies and points are scaled to match.
 - When the attackers win, the board is cleared and they can open the image, with their name on it. The defenders see who has it open and who has viewed it.
-- Team vs team: up to five on each side. Defenders share one army, one budget and their action points, just as attackers do. Each extra defender adds 2 points to the defence and 2 to the attack, and takes 4 off the defence's budget (`EXTRA_DEFENDER`).
+- Team vs team: up to five on each side. Defenders share one army, one budget and their action points, just as attackers do. Each extra defender adds 3 points to the defence and 5 to the attack, and takes 4 off the defence's budget (`EXTRA_DEFENDER`).
 - Defenders on a team see each other's photos in full, with the viewer's name across them.
 - A player away for 20 seconds hands their points to the team. Anyone away for 5 minutes leaves the room, and the battle ends if that leaves a side empty. Rooms are kept in memory, so a server restart ends them.

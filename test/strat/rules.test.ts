@@ -2,11 +2,11 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { CAMP_ROWS, held, inSight, newBoard, tileName, unitAt } from '../../shared/strat/board.ts';
 import { fight, shoot, strikes } from '../../shared/strat/combat.ts';
-import { ITEMS, MATCHES, rulesFor, type Rules } from '../../shared/strat/config.ts';
+import { ITEMS, rulesFor, type Rules } from '../../shared/strat/config.ts';
 import { act, beginBattle, endTurn, newGame, releaseHolds, standDown } from '../../shared/strat/engine.ts';
 import { stepTo, steps } from '../../shared/strat/movement.ts';
 import { pointsFor, teamPoints } from '../../shared/strat/points.ts';
-import { place, placed, spent, suggestDefence } from '../../shared/strat/prep.ts';
+import { armyCost, place, placed, recruited, spent, suggestArmy, suggestDefence } from '../../shared/strat/prep.ts';
 import { rangeOf } from '../../shared/strat/structures.ts';
 import { reclaimable, tilesToWin } from '../../shared/strat/territory.ts';
 import type { GameState, Here, Kind, Side, Unit } from '../../shared/strat/types.ts';
@@ -51,12 +51,16 @@ describe('the board', () => {
   });
   it('starts with every tile covered and the whole army off the board', () => {
     const g = newGame(rulesFor(1));
+    suggestArmy(g.board, rulesFor(1));
     assert.equal(held(g.board, 'attacker'), 0);
     assert.ok(g.board.units.every((u) => u.at < 0));
     assert.equal(tileName(at(0, 7), 8), 'A1');
   });
   it('gives the defender more fighting units than the attackers can have', () => {
-    for (const m of Object.values(MATCHES)) assert.ok(m.limits.knight + m.limits.archer > m.army.knight + m.army.archer);
+    for (let n = 1; n <= 5; n++) {
+      const r = rulesFor(n);
+      assert.ok(r.limits.knight + r.limits.archer > r.armyLimits.knight + r.armyLimits.archer, `with ${n}`);
+    }
   });
 });
 
@@ -66,6 +70,7 @@ describe('the size of the board', () => {
       for (const board of [8, 10, 12, 14, 16, 18, 20, 22, 24]) {
         const r = rulesFor(n, 1, { board });
         const g = newGame(r);
+        suggestArmy(g.board, r);
         assert.equal(g.board.tiles.length, board * board);
         assert.equal(new Set(g.board.units.map((u) => u.at)).size, g.board.units.length);
         assert.ok(g.board.units.every((u) => u.at < 0 && u.at >= -CAMP_ROWS * board));
@@ -77,18 +82,54 @@ describe('the size of the board', () => {
 });
 
 describe('setting up the attack', () => {
-  it('moves units about the camp, trading places, and nowhere else', () => {
+  const spot = (r: Rules, i: number) => i - CAMP_ROWS * r.board;
+  it('starts empty, and takes units in the camp within the budget and the limits', () => {
     const r = rulesFor(1);
     const g = newGame(r);
-    const [a, b] = g.board.units;
-    const [was, to] = [a.at, b.at];
-    ok(act(g, A, { t: 'arrange', unit: a.id, to }, r, HERE));
-    assert.deepEqual([a.at, b.at], [to, was]);
-    for (const bad of [0, 5, -CAMP_ROWS * r.board - 1, -1.5]) assert.ok(act(g, A, { t: 'arrange', unit: a.id, to: bad }, r, HERE));
-    assert.ok(act(g, D, { t: 'arrange', unit: a.id, to: was }, r, HERE), 'not by the defender');
-    assert.ok(boardFor(g, 'defender').units.every((u) => u.side === 'defender'), 'and the defender does not see it');
-    ok(act(g, A, { t: 'ready', on: true }, r, HERE));
-    assert.ok(act(g, A, { t: 'arrange', unit: a.id, to: was }, r, HERE), 'nor once ready');
+    assert.equal(g.board.units.length, 0);
+    ok(act(g, A, { t: 'place', item: 'knight', at: spot(r, 3) }, r, HERE));
+    ok(act(g, A, { t: 'place', item: 'scout', at: spot(r, 4) }, r, HERE));
+    for (const bad of [0, 5, spot(r, -1), -1.5]) assert.ok(act(g, A, { t: 'place', item: 'knight', at: bad }, r, HERE));
+    for (const item of ['wall', 'tower', 'trap', 'dragon', '__proto__']) assert.ok(act(g, A, { t: 'place', item: item as 'wall', at: spot(r, 6) }, r, HERE), item);
+    ok(act(g, A, { t: 'place', item: 'archer', at: spot(r, 3) }, r, HERE));
+    assert.deepEqual(recruited(g.board), { knight: 0, archer: 1, scout: 1, bomber: 0 }, 'a new kind takes the old one\'s place');
+    for (let i = 5; i < 5 + r.armyLimits.archer - 1; i++) ok(act(g, A, { t: 'place', item: 'archer', at: spot(r, i) }, r, HERE));
+    assert.match(act(g, A, { t: 'place', item: 'archer', at: spot(r, 20) }, r, HERE)!, /at most/);
+    assert.match(act(g, A, { t: 'place', item: 'knight', at: spot(r, 20) }, { ...r, armyBudget: armyCost(g.board, r) }, HERE)!, /enough/);
+    ok(act(g, A, { t: 'clear', at: spot(r, 3) }, r, HERE));
+    assert.ok(!unitAt(g.board, spot(r, 3)));
+  });
+  it('keeps the two sides out of each other\'s setup', () => {
+    const r = rulesFor(1);
+    const g = newGame(r);
+    ok(act(g, A, { t: 'suggest' }, r, HERE));
+    ok(act(g, D, { t: 'suggest' }, r, HERE));
+    const [army, defence] = (['attacker', 'defender'] as const).map((s) => g.board.units.filter((u) => u.side === s).length);
+    assert.ok(boardFor(g, 'defender').units.every((u) => u.side === 'defender') && boardFor(g, 'attacker').units.every((u) => u.side === 'attacker'));
+    assert.ok(act(g, D, { t: 'place', item: 'knight', at: spot(r, 0) }, r, HERE));
+    ok(act(g, D, { t: 'clear', at: spot(r, 14) }, r, HERE));
+    ok(act(g, D, { t: 'clearAll' }, r, HERE));
+    assert.deepEqual([g.board.units.length, defence > 0], [army, true]);
+    ok(act(g, A, { t: 'clearAll' }, r, HERE));
+    assert.equal(g.board.units.length, 0);
+  });
+  it('needs someone who can take land, and gives a team that picks nobody the suggested army', () => {
+    const r = rulesFor(1);
+    const g = newGame(r);
+    ok(act(g, A, { t: 'place', item: 'scout', at: spot(r, 0) }, r, HERE));
+    assert.match(act(g, A, { t: 'ready', on: true }, r, HERE)!, /take land/);
+    ok(act(g, A, { t: 'clearAll' }, r, HERE));
+    beginBattle(g, r, HERE);
+    assert.deepEqual(recruited(g.board), r.army);
+  });
+  it('suggests an army that spends the budget at every size', () => {
+    for (let n = 1; n <= 5; n++) {
+      const r = rulesFor(n);
+      const g = newGame(r);
+      suggestArmy(g.board, r);
+      assert.deepEqual(recruited(g.board), r.army);
+      assert.equal(armyCost(g.board, r), r.armyBudget);
+    }
   });
 });
 
@@ -443,6 +484,7 @@ describe('preparing', () => {
     assert.ok(act(g, D, { t: 'ready', on: true }, r, here), 'needs a unit first');
     ok(act(g, D, { t: 'suggest' }, r, here));
     ok(act(g, D, { t: 'ready', on: true }, r, here));
+    ok(act(g, A, { t: 'suggest' }, r, here));
     ok(act(g, A, { t: 'ready', on: true }, r, here));
     assert.equal(g.phase, 'prep');
     ok(act(g, B, { t: 'ready', on: true }, r, here));
@@ -531,6 +573,7 @@ describe('several defenders', () => {
     const g = newGame(r);
     ok(act(g, D, { t: 'place', item: 'knight', at: at(1, 1) }, r, teams));
     ok(act(g, D, { t: 'ready', on: true }, r, teams));
+    ok(act(g, A, { t: 'suggest' }, r, teams));
     ok(act(g, A, { t: 'ready', on: true }, r, teams));
     assert.ok(act(g, D, { t: 'clearAll' }, r, teams));
     ok(act(g, E, { t: 'place', item: 'archer', at: at(2, 1) }, r, teams));

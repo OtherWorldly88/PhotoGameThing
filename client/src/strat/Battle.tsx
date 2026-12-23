@@ -7,7 +7,7 @@ import { inOwnTower, rangeOf } from '../../../shared/strat/structures.ts';
 import { reclaimable } from '../../../shared/strat/territory.ts';
 import type { Tile, Unit } from '../../../shared/strat/types.ts';
 import { play } from '../code/sound.ts';
-import { Board, type Burst, type Hint } from './Board.tsx';
+import { Board, type Burst, type Hint, type Menu } from './Board.tsx';
 import { act, defenders } from './net.ts';
 import { UnitArt } from './Pieces.tsx';
 
@@ -84,10 +84,36 @@ export function Battle({ view, bursts, zoom, whole }: { view: StratView; bursts:
   };
 
   const names = Object.fromEntries(Object.entries(view.held).map(([u, by]) => [u, by === view.you ? 'You' : (view.members.find((m) => m.id === by)?.name ?? '')]));
+  const step = target === null ? undefined : moves.find((s) => s.to === target);
+  const hit = target === null ? undefined : hits.find((s) => s.target.at === target);
+  const choose = (label: string, a: Parameters<typeof act>[0], main = false) => ({
+    label,
+    main,
+    onClick: () => {
+      act(a);
+      setTarget(null);
+    },
+  });
+  const close = () => setTarget(null);
+  let menu: Menu | null = null;
+  if (unit && target !== null && (step || hit)) {
+    const enemy = unitAt(board, target);
+    const items: Menu['items'] = [];
+    if (hit) items.push(choose(`${hit.ranged ? 'Shoot' : 'Strike'} (${hit.cost}): ${FORECAST[hit.outcome]}`, { t: 'attack', unit: unit.id, at: target }, hit.outcome === 'win'));
+    if (step) items.push(choose(step.blast ? `Blow it all up (${step.cost})` : `Storm the tile (${step.cost})${step.outcome ? `: ${FORECAST[step.outcome]}` : ''}`, { t: 'move', unit: unit.id, to: target }));
+    const tower = enemy && board.tiles[target].structure === 'tower' && board.tiles[target].owner === enemy.side;
+    menu = {
+      at: target,
+      title: enemy ? `Their ${rules.units[enemy.kind].name}` : tileName(target, board.size),
+      about: enemy && `Rank ${rules.units[enemy.kind].rank}${tower ? ` +${rules.tower.defence} in a tower` : ''}, against your ${rules.units[unit.kind].rank}`,
+      items,
+      onClose: close,
+    };
+  } else if (!unit && target !== null && land.has(target)) menu = { at: target, title: tileName(target, board.size), items: [choose(`Reclaim (${rules.cost.reclaim})`, { t: 'reclaim', at: target }, true)], onClose: close };
   return (
     <>
-      <Board board={board} rules={rules} picture={view.picture} whole={whole} hints={hints} selected={target ?? unit?.at ?? null} heldBy={names} bursts={bursts} zoom={zoom} onTile={tap} />
-      <Bar view={view} unit={unit} target={target} myTurn={myTurn} points={points} moves={moves} hits={hits} canReclaim={target !== null && land.has(target)} onDone={() => setTarget(null)} onDrop={drop} />
+      <Board board={board} rules={rules} picture={view.picture} whole={whole} hints={hints} selected={target ?? unit?.at ?? null} heldBy={names} bursts={bursts} zoom={zoom} menu={menu} onTile={tap} />
+      <Bar view={view} unit={unit} target={target} myTurn={myTurn} points={points} moves={moves} hits={hits} />
     </>
   );
 }
@@ -100,9 +126,6 @@ function Bar({
   points,
   moves,
   hits,
-  canReclaim,
-  onDone,
-  onDrop,
 }: {
   view: StratView;
   unit?: Unit;
@@ -111,40 +134,9 @@ function Bar({
   points: number;
   moves: ReturnType<typeof steps>;
   hits: ReturnType<typeof strikes>;
-  canReclaim: boolean;
-  onDone: () => void;
-  onDrop: () => void;
 }) {
   const board = view.board!;
   const { rules } = view;
-  const go = (a: Parameters<typeof act>[0]) => () => {
-    act(a);
-    onDone();
-  };
-  const step = target === null ? undefined : moves.find((s) => s.to === target);
-  const hit = target === null ? undefined : hits.find((s) => s.target.at === target);
-  if (unit && target !== null && (step || hit)) {
-    const enemy = unitAt(board, target);
-    return (
-      <div className="st-bar" role="status">
-        {enemy && <UnitArt kind={enemy.kind} side={enemy.side} />}
-        <span className="grow">
-          <b>{enemy ? `Their ${rules.units[enemy.kind].name} at ${tileName(target, board.size)}` : tileName(target, board.size)}</b>
-          <small>Rank {enemy ? rules.units[enemy.kind].rank : 0}{enemy && board.tiles[target].structure === 'tower' && board.tiles[target].owner === enemy.side ? ` +${rules.tower.defence} in a tower` : ''}, against your {rules.units[unit.kind].name}'s {rules.units[unit.kind].rank}</small>
-        </span>
-        {hit && (
-          <button className={`btn small ${hit.outcome === 'win' ? 'primary' : ''}`} onClick={go({ t: 'attack', unit: unit.id, at: target })}>
-            {hit.ranged ? 'Shoot' : 'Strike'} ({hit.cost}): {FORECAST[hit.outcome]}
-          </button>
-        )}
-        {step && (
-          <button className="btn small" onClick={go({ t: 'move', unit: unit.id, to: target })}>
-            {step.blast ? `Blow it all up (${step.cost})` : `Storm the tile (${step.cost}): ${step.outcome ? FORECAST[step.outcome] : ''}`}
-          </button>
-        )}
-      </div>
-    );
-  }
   if (unit) {
     const k = rules.units[unit.kind];
     const range = rangeOf(board, unit, rules);
@@ -165,12 +157,9 @@ function Bar({
           <small>
             {inCamp(unit) ? 'Marches in at the top of its column. ' : ''}{unit.hurt ? 'Wounded: one more arrow brings it down. ' : ''}Rank {k.rank}
             {tower ? ` (+${rules.tower.defence} when attacked, in a tower)` : ''}. {about}
-            {!moves.length && !hits.length ? (points ? ' It has nowhere to go right now.' : ' No points left.') : ''}
+            {!moves.length && !hits.length ? (points ? ' It has nowhere to go right now.' : ' No points left.') : ' Tap it again to let it go.'}
           </small>
         </span>
-        <button className="btn small ghost" onClick={onDrop}>
-          Let go
-        </button>
       </div>
     );
   }
@@ -192,11 +181,6 @@ function Bar({
           <b>{t ? tileName(target, board.size) : 'In the camp'}</b>
           <small>{bits.filter(Boolean).join('; ')}.</small>
         </span>
-        {canReclaim && (
-          <button className="btn small primary" onClick={go({ t: 'reclaim', at: target })}>
-            Reclaim ({rules.cost.reclaim})
-          </button>
-        )}
       </div>
     );
   }

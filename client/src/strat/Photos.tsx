@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
-import type { Box, Piece } from '../../../shared/strat/layout.ts';
+import { drawnSize, MAX_ZOOM, moved, PLAIN, pulled, shapedTo, STEP, type Box, type Piece } from '../../../shared/strat/layout.ts';
 import { PHOTOS_EACH, PICTURES, type StratPhoto, type StratView } from '../../../shared/strat/room.ts';
 import { art } from '../ui.tsx';
 import { send } from './net.ts';
@@ -98,114 +98,263 @@ export function PhotoList({ view }: { view: StratView }) {
   );
 }
 
-const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
-const moved = (b: Box, dx: number, dy: number, n: number): Box => ({ ...b, x: clamp(b.x + dx, 0, n - b.w), y: clamp(b.y + dy, 0, n - b.h) });
-const sized = (b: Box, dx: number, dy: number, n: number): Box => ({ ...b, w: clamp(b.w + dx, 1, n - b.x), h: clamp(b.h + dy, 1, n - b.y) });
+type Drag = { id: string; from: StratPhoto; x: number; y: number } & ({ kind: 'move' | 'slide' } | { kind: 'pull'; hx: number; hy: number });
+const HANDLES = [
+  [-1, -1],
+  [0, -1],
+  [1, -1],
+  [1, 0],
+  [1, 1],
+  [0, 1],
+  [-1, 1],
+  [-1, 0],
+];
+const PLACES: { name: string; box: [number, number, number, number] }[] = [
+  { name: 'The whole board', box: [0, 0, 1, 1] },
+  { name: 'Left half', box: [0, 0, 0.5, 1] },
+  { name: 'Right half', box: [0.5, 0, 0.5, 1] },
+  { name: 'Top half', box: [0, 0, 1, 0.5] },
+  { name: 'Bottom half', box: [0, 0.5, 1, 0.5] },
+  { name: 'Top left quarter', box: [0, 0, 0.5, 0.5] },
+  { name: 'Top right quarter', box: [0.5, 0, 0.5, 0.5] },
+  { name: 'Bottom left quarter', box: [0, 0.5, 0.5, 0.5] },
+  { name: 'Bottom right quarter', box: [0.5, 0.5, 0.5, 0.5] },
+  { name: 'The middle', box: [0.25, 0.25, 0.5, 0.5] },
+];
+const part = (v: number) => Math.min(1, Math.max(0, v));
 
-/** Lay the photos out on the board: drag one to move it, drag its corner to size it. Everything snaps to whole tiles. */
+/** One photo inside its frame, drawn just as the server will lay it under the board. `ratio` is the photo's own, before turning. */
+function Framed({ p, ratio }: { p: Piece & { thumb: string }; ratio: number }) {
+  const side = p.turn % 180 !== 0;
+  const turned = side ? 1 / ratio : ratio;
+  const drawn = p.fit === 'fill' ? drawnSize(turned, p, p.zoom) : null;
+  const shape = turned / (p.w / p.h);
+  const [w, h] = drawn ? [drawn.w, drawn.h] : [Math.min(1, shape), Math.min(1, 1 / shape)];
+  const pic = (w: number, h: number, left: number, top: number, back = false) => {
+    // the frame's own width over its height, as drawn
+    const across = (w * p.w) / (h * p.h);
+    return (
+      <span className={`st-pic ${back ? 'back' : ''}`} style={{ width: `${w * 100}%`, height: `${h * 100}%`, left: `${left * 100}%`, top: `${top * 100}%` }}>
+        <img src={p.thumb} alt="" draggable={false} style={{ width: `${side ? 100 / across : 100}%`, height: `${side ? 100 * across : 100}%`, transform: `translate(-50%, -50%) rotate(${p.turn}deg) scaleX(${p.flip ? -1 : 1})` }} />
+      </span>
+    );
+  };
+  if (drawn) return pic(w, h, -(w - 1) * p.cx, -(h - 1) * p.cy);
+  const cover = drawnSize(turned, p, 1);
+  return (
+    <>
+      {pic(cover.w, cover.h, (1 - cover.w) / 2, (1 - cover.h) / 2, true)}
+      {pic(w, h, (1 - w) / 2, (1 - h) / 2)}
+    </>
+  );
+}
+
+/** Lay the photos out on the board: drag to move, pull an edge or a corner to size, and slide or zoom a photo inside its frame. */
 export function Arrange({ view, locked }: { view: StratView; locked: boolean }) {
   const n = view.rules.board;
   const area = useRef<HTMLDivElement>(null);
   const [sel, setSel] = useState<string | null>(null);
-  const [drag, setDrag] = useState<{ id: string; from: Box; box: Box; x: number; y: number; size: boolean } | null>(null);
-  const picked = view.photos.find((p) => p.id === sel);
-  // keep showing a photo where it was dropped until the server's answer arrives
-  const [dropped, setDropped] = useState<{ id: string; box: Box } | null>(null);
-  useEffect(() => setDropped(null), [view.photos]);
+  const [snap, setSnap] = useState(true);
+  const [sliding, setSliding] = useState(false);
+  const [drag, setDrag] = useState<Drag | null>(null);
+  // a photo as it is being changed here, until the server's answer arrives
+  const [draft, setDraft] = useState<StratPhoto | null>(null);
+  const [ratios, setRatios] = useState<Record<string, number>>({});
+  const busy = useRef(false);
+  busy.current = !!drag;
+  useEffect(() => {
+    if (!busy.current) setDraft(null);
+  }, [view.photos]);
+  const now = (p: StratPhoto) => (draft?.id === p.id ? draft : p);
+  const found = view.photos.find((p) => p.id === sel);
+  const picked = found && now(found);
+  const step = snap ? 1 : STEP;
+  const slide = sliding && picked?.fit === 'fill';
 
-  const place = (p: Piece, box: Box, fit = p.fit) => {
-    setDropped({ id: p.id, box });
-    send({ t: 'placePhoto', id: p.id, box: { x: box.x, y: box.y, w: box.w, h: box.h }, fit });
+  const save = (p: StratPhoto) => {
+    setDraft(p);
+    const { x, y, w, h, fit, turn, flip, zoom, cx, cy } = p;
+    send({ t: 'placePhoto', id: p.id, box: { x, y, w, h }, look: { fit, turn, flip, zoom, cx, cy } });
   };
-  const down = (e: PointerEvent<HTMLElement>, p: StratPhoto, size: boolean) => {
-    if (locked || e.button) return;
+  const pick = (id: string | null) => {
+    setSel(id);
+    if (id !== sel) setSliding(false);
+  };
+  const start = (e: PointerEvent<HTMLElement>, p: StratPhoto, how: { kind: 'move' | 'slide' } | { kind: 'pull'; hx: number; hy: number }) => {
+    if (e.button || drag) return;
     e.stopPropagation();
+    pick(p.id);
+    if (locked) return;
     e.currentTarget.setPointerCapture(e.pointerId);
-    setSel(p.id);
-    const from = { x: p.x, y: p.y, w: p.w, h: p.h };
-    setDrag({ id: p.id, from, box: from, x: e.clientX, y: e.clientY, size });
+    setDraft(p);
+    setDrag({ id: p.id, from: p, x: e.clientX, y: e.clientY, ...how });
   };
   const move = (e: PointerEvent<HTMLElement>) => {
-    if (!drag || !area.current) return;
+    if (!drag || !area.current || !draft) return;
     const tile = area.current.clientWidth / n;
-    const [dx, dy] = [Math.round((e.clientX - drag.x) / tile), Math.round((e.clientY - drag.y) / tile)];
-    setDrag({ ...drag, box: (drag.size ? sized : moved)(drag.from, dx, dy, n) });
+    const [dx, dy] = [(e.clientX - drag.x) / tile, (e.clientY - drag.y) / tile];
+    const f = drag.from;
+    if (drag.kind === 'slide') {
+      const ratio = ratios[f.id] ?? 1;
+      const d = drawnSize(f.turn % 180 ? 1 / ratio : ratio, f, f.zoom);
+      const along = (c: number, moved: number, spare: number) => (spare > 0.001 ? part(c - moved / spare) : c);
+      return setDraft({ ...draft, cx: along(f.cx, dx, (d.w - 1) * f.w), cy: along(f.cy, dy, (d.h - 1) * f.h) });
+    }
+    const near = (v: number) => Math.round(v / step) * step;
+    const box = drag.kind === 'pull' ? pulled(f, drag.hx, drag.hy, dx, dy, n, step) : moved(f, near(f.x + dx) - f.x, near(f.y + dy) - f.y, n);
+    setDraft({ ...draft, ...box });
   };
   const up = () => {
-    const p = drag && view.photos.find((x) => x.id === drag.id);
-    if (p && JSON.stringify(drag.box) !== JSON.stringify(drag.from)) place(p, drag.box);
+    if (drag && draft && JSON.stringify(draft) !== JSON.stringify(drag.from)) save(draft);
     setDrag(null);
+  };
+  const stop = () => {
+    setDrag(null);
+    setDraft(null);
   };
   const keys = (e: KeyboardEvent, p: StratPhoto) => {
     const d = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key];
     if (!d || locked) return;
     e.preventDefault();
-    place(p, (e.shiftKey ? sized : moved)(p, d[0], d[1], n));
+    const [dx, dy] = [d[0] * step, d[1] * step];
+    save({ ...p, ...(e.shiftKey ? pulled(p, dx ? 1 : 0, dy ? 1 : 0, dx, dy, n, step) : moved(p, dx, dy, n)) });
   };
-  const boxOf = (p: StratPhoto): Box => (drag?.id === p.id ? drag.box : dropped?.id === p.id ? dropped.box : p);
   const pc = (v: number) => `${(v / n) * 100}%`;
+  const at = (b: Box): CSSProperties => ({ left: pc(b.x), top: pc(b.y), width: pc(b.w), height: pc(b.h) });
+  const turnedRatio = (p: StratPhoto) => (p.turn % 180 ? 1 / (ratios[p.id] ?? 1) : (ratios[p.id] ?? 1));
+  const put = (i: number) => {
+    const [x, y, w, h] = PLACES[i].box.map((v) => Math.round(v * n));
+    save({ ...picked!, x, y, w, h });
+  };
   return (
     <>
       <div className="st-scroll">
-        <div ref={area} className={`st-board st-arrange ${locked ? 'locked' : ''}`} style={{ '--n': n, backgroundImage: `url(${art(UNDER[view.settings.picture] ?? UNDER[0])})` } as CSSProperties} onPointerDown={() => setSel(null)}>
-          {view.photos.map((p) => {
-            const b = boxOf(p);
-            return (
-              <div
-                key={p.id}
-                role="button"
-                tabIndex={0}
-                aria-pressed={sel === p.id}
-                aria-label={`${p.mine ? 'Your photo' : `Photo from ${p.from}`}, ${b.w} by ${b.h} tiles. Arrow keys move it, and with Shift they size it.`}
-                className={`st-piece ${p.fit} ${sel === p.id ? 'on' : ''}`}
-                style={{ left: pc(b.x), top: pc(b.y), width: pc(b.w), height: pc(b.h), zIndex: drag?.id === p.id ? 5 : undefined }}
-                onPointerDown={(e) => down(e, p, false)}
-                onPointerMove={move}
-                onPointerUp={up}
-                onPointerCancel={() => setDrag(null)}
-                onFocus={() => setSel(p.id)}
-                onKeyDown={(e) => keys(e, p)}
-              >
-                {p.fit === 'whole' && <img className="back" src={p.thumb} alt="" draggable={false} />}
-                <img src={p.thumb} alt="" draggable={false} />
-                {!locked && <span className="st-grip" onPointerDown={(e) => down(e, p, true)} onPointerMove={move} onPointerUp={up} onPointerCancel={() => setDrag(null)} aria-hidden="true" />}
-              </div>
-            );
-          })}
+        <div ref={area} className={`st-board st-arrange ${locked ? 'locked' : ''}`} style={{ '--n': n, backgroundImage: `url(${art(UNDER[view.settings.picture] ?? UNDER[0])})` } as CSSProperties} onPointerDown={() => pick(null)}>
+          {view.photos.map(now).map((p) => (
+            <div
+              key={p.id}
+              role="button"
+              tabIndex={0}
+              aria-pressed={sel === p.id}
+              aria-label={`${p.mine ? 'Your photo' : `Photo from ${p.from}`}, ${p.w} by ${p.h} tiles. Arrow keys move it, and with Shift they size it.`}
+              className="st-piece"
+              style={at(p)}
+              onPointerDown={(e) => start(e, p, { kind: 'move' })}
+              onPointerMove={move}
+              onPointerUp={up}
+              onPointerCancel={stop}
+              onFocus={() => pick(p.id)}
+              onKeyDown={(e) => keys(e, p)}
+            >
+              <Framed p={p} ratio={ratios[p.id] ?? 1} />
+              <img hidden src={p.thumb} alt="" onLoad={(e) => { const { naturalWidth: w, naturalHeight: h } = e.currentTarget; setRatios((r) => ({ ...r, [p.id]: w / h })); }} />
+            </div>
+          ))}
           <span className="st-grid" aria-hidden="true" />
+          {/* the picked photo's frame lies over everything, so it can be moved even from underneath the others */}
+          {picked && (
+            <div className={`st-frame ${slide ? 'sliding' : ''}`} style={at(picked)} onPointerDown={(e) => start(e, picked, { kind: slide ? 'slide' : 'move' })} onPointerMove={move} onPointerUp={up} onPointerCancel={stop} aria-hidden="true">
+              <b>
+                {picked.w} × {picked.h}
+              </b>
+              {!locked &&
+                HANDLES.filter(([hx, hy]) => (hx && hy) || (hx ? picked.h : picked.w) >= 3).map(([hx, hy]) => (
+                  <i
+                    key={`${hx}${hy}`}
+                    className={hx && hy ? 'corner' : hx ? 'side' : 'end'}
+                    style={{ left: `${(hx + 1) * 50}%`, top: `${(hy + 1) * 50}%`, cursor: hx && hy ? (hx === hy ? 'nwse-resize' : 'nesw-resize') : hx ? 'ew-resize' : 'ns-resize' }}
+                    onPointerDown={(e) => start(e, picked, { kind: 'pull', hx, hy })}
+                    onPointerMove={move}
+                    onPointerUp={up}
+                    onPointerCancel={stop}
+                  />
+                ))}
+            </div>
+          )}
         </div>
       </div>
-      <div className="st-bar">
-        {picked ? (
-          <>
-            <span className="grow">
-              <b>{picked.mine ? 'Your photo' : `${picked.from}'s photo`}</b>
-              <small>
-                {picked.w} by {picked.h} tiles. {picked.fit === 'fill' ? 'Trimmed to fill its space.' : 'Showing all of it, with soft bars.'}
-              </small>
-            </span>
-            <button className="btn small" disabled={locked} onClick={() => place(picked, picked, picked.fit === 'fill' ? 'whole' : 'fill')}>
-              {picked.fit === 'fill' ? 'Show all of it' : 'Fill its space'}
+      <div className="st-bar st-photo-bar">
+        <span className="grow">
+          <b>{picked ? (picked.mine ? 'Your photo' : `${picked.from}'s photo`) : view.photos.length ? 'Fit the photos to the board' : 'No photos yet'}</b>
+          <small>
+            {slide
+              ? 'Drag to choose which part of the photo shows. Its frame stays where it is.'
+              : picked
+                ? 'Drag to move. Pull a corner to size it in the same shape, or an edge to stretch the frame one way.'
+                : view.photos.length
+                  ? 'Tap a photo to move, size, turn or trim it.'
+                  : 'Add some below, or play with the built-in picture.'}
+          </small>
+        </span>
+        <label className="check">
+          <input type="checkbox" checked={snap} onChange={(e) => setSnap(e.target.checked)} />
+          Snap to tiles
+        </label>
+        {view.photos.length > 0 && (
+          <button className="btn small ghost" disabled={locked} onClick={() => send({ t: 'evenPhotos' })}>
+            Share out evenly
+          </button>
+        )}
+        {picked && (
+          <fieldset className="st-photo-tools" disabled={locked}>
+            <label className="field inline">
+              Zoom
+              <input
+                type="range"
+                min={1}
+                max={MAX_ZOOM}
+                step={0.05}
+                value={picked.zoom}
+                disabled={picked.fit === 'whole'}
+                aria-valuetext={`${picked.zoom.toFixed(1)} times`}
+                onChange={(e) => setDraft({ ...picked, zoom: Number(e.target.value) })}
+                onPointerUp={() => draft && save(draft)}
+                onKeyUp={() => draft && save(draft)}
+                onBlur={() => draft && save(draft)}
+              />
+            </label>
+            <button className={`btn small ${slide ? 'on' : ''}`} aria-pressed={slide} disabled={picked.fit === 'whole'} onClick={() => setSliding(!sliding)}>
+              {slide ? 'Done sliding' : 'Slide inside frame'}
             </button>
-            <button className="btn small" disabled={locked} onClick={() => place(picked, { x: 0, y: 0, w: n, h: n })}>
-              Cover the board
+            <button className="btn small" onClick={() => save({ ...picked, fit: picked.fit === 'fill' ? 'whole' : 'fill' })}>
+              {picked.fit === 'fill' ? 'Show all of it' : 'Fill the frame'}
+            </button>
+            <button className="btn small" onClick={() => save({ ...picked, ...shapedTo(turnedRatio(picked), picked, n) })}>
+              Frame to photo's shape
+            </button>
+            <button className="btn small" onClick={() => save({ ...picked, turn: ((picked.turn + 90) % 360) as Piece['turn'] })}>
+              Turn
+            </button>
+            <button className="btn small" onClick={() => save({ ...picked, flip: !picked.flip })}>
+              Mirror
+            </button>
+            <button className="btn small" onClick={() => send({ t: 'stackPhoto', id: picked.id, to: 'front' })}>
+              To front
+            </button>
+            <button className="btn small" onClick={() => send({ t: 'stackPhoto', id: picked.id, to: 'back' })}>
+              To back
+            </button>
+            <label className="field inline">
+              <select aria-label="Place the photo on" value="" onChange={(e) => put(Number(e.target.value))}>
+                <option value="" disabled>
+                  Place it on…
+                </option>
+                {PLACES.map((p, i) => (
+                  <option key={p.name} value={i}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button className="btn small ghost" onClick={() => save({ ...picked, ...PLAIN })}>
+              Reset look
             </button>
             {picked.mine && (
               <button className="btn small ghost" onClick={() => send({ t: 'dropPhoto', id: picked.id })}>
                 Take back
               </button>
             )}
-          </>
-        ) : (
-          <span className="grow">
-            <b>{view.photos.length ? 'Fit the photos to the board' : 'No photos yet'}</b>
-            <small>{view.photos.length ? 'Drag a photo to move it and its yellow corner to size it. The one you touched last lies on top.' : 'Add some below, or play with the built-in picture.'}</small>
-          </span>
-        )}
-        {view.photos.length > 0 && (
-          <button className="btn small ghost" disabled={locked} onClick={() => send({ t: 'evenPhotos' })}>
-            Share out evenly
-          </button>
+          </fieldset>
         )}
       </div>
       {!locked && (

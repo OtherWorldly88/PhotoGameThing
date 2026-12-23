@@ -65,7 +65,8 @@ async function toBattle(dee: Player, team: Player[]) {
   dee.send({ t: 'start' });
   await until(() => dee.view.phase === 'prep' && team.every((p) => p.view.phase === 'prep'), 'setting up');
   dee.act({ t: 'suggest' });
-  await until(() => dee.view.board!.units.length > 0, 'defence');
+  team[0].act({ t: 'suggest' });
+  await until(() => dee.view.board!.units.length > 0 && team.every((p) => p.view.board!.units.length > 0), 'both sides set up');
   dee.act({ t: 'ready', on: true });
   for (const p of team) p.act({ t: 'ready', on: true });
   await until(() => team.every((p) => p.view.phase === 'battle'), 'battle');
@@ -88,7 +89,7 @@ describe('playing online', () => {
     await until(() => team[0].err, 'only the host starts');
     await toBattle(dee, team);
     assert.equal(team[0].view.board!.size, 14);
-    assert.equal(team[0].view.members.find((m) => m.name === 'Ann')!.ap, 14);
+    assert.equal(team[0].view.members.find((m) => m.name === 'Ann')!.ap, Math.floor(team[0].view.rules.attackerAp / 2));
   });
 
   it('never sends attackers a trap, a hidden unit, team-only news to the defender, or word of a hidden move', async () => {
@@ -206,16 +207,18 @@ describe('playing online', () => {
     dee.send({ t: 'start' });
     await until(() => dee.view.phase === 'prep' && eve.view.phase === 'prep', 'setting up');
     const [red, blue] = [dee.view.photos.find((p) => p.mine)!, dee.view.photos.find((p) => !p.mine)!];
-    for (const box of [{ x: 9, y: 0, w: 4, h: 4 }, { x: -1, y: 0, w: 2, h: 2 }, { x: 0, y: 0, w: 0, h: 1 }, { x: 0.5, y: 0, w: 1, h: 1 }]) {
+    for (const box of [{ x: 9, y: 0, w: 4, h: 4 }, { x: -1, y: 0, w: 2, h: 2 }, { x: 0, y: 0, w: 0, h: 1 }, { x: 0.3, y: 0, w: 1, h: 1 }]) {
       dee.send({ t: 'placePhoto', id: red.id, box });
       await until(() => dee.err, 'off the board');
     }
     ann.send({ t: 'placePhoto', id: red.id, box: { x: 0, y: 0, w: 12, h: 12 } });
     await until(() => ann.err, 'attackers may not');
-    dee.send({ t: 'placePhoto', id: red.id, box: { x: 0, y: 0, w: 12, h: 12 }, fit: 'fill' });
-    eve.send({ t: 'placePhoto', id: blue.id, box: { x: 6, y: 0, w: 3, h: 2 }, fit: 'fill' });
-    await until(() => dee.view.photos.at(-1)!.w === 3, 'laid out');
+    dee.send({ t: 'placePhoto', id: red.id, box: { x: 0, y: 0, w: 12, h: 12 } });
+    eve.send({ t: 'placePhoto', id: blue.id, box: { x: 6, y: 0, w: 3, h: 2 } });
+    await until(() => dee.view.photos.some((p) => p.w === 3), 'laid out');
     dee.act({ t: 'suggest' });
+    ann.act({ t: 'suggest' });
+    await until(() => ann.view.board!.units.length, 'army');
     for (const p of [dee, eve, ann]) p.act({ t: 'ready', on: true });
     await until(() => ann.view.phase === 'battle', 'battle');
     for (const k of front(ann)) if ([5, 6].includes(k.at + 12)) ann.act({ t: 'move', unit: k.id, to: k.at + 12 });
@@ -297,7 +300,7 @@ describe('playing online', () => {
       me.send({ t: 'solo', name: 'Sol', avatar, side });
       await until(() => me.view?.phase === 'prep', 'setting up');
       assert.equal(me.view.side, side);
-      if (side === 'defender') me.act({ t: 'suggest' });
+      me.act({ t: 'suggest' });
       me.act({ t: 'ready', on: true });
       await until(() => me.view.phase === 'battle', 'battle');
       for (let round = 1; me.view.phase === 'battle' && round < 40; round++) {

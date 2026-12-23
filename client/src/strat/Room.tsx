@@ -9,6 +9,7 @@ import { Board } from './Board.tsx';
 import { HowTo } from './HowTo.tsx';
 import { Lobby } from './Lobby.tsx';
 import { act, defendersOwn, leave, send, useSecondsLeft } from './net.ts';
+import { TurnCall } from './TurnCall.tsx';
 import { useNews } from './news.ts';
 import { PhotoList } from './Photos.tsx';
 import { Prize } from './Prize.tsx';
@@ -150,6 +151,7 @@ export function Room({ view }: { view: StratView }) {
           ))}
         </nav>
       )}
+      <TurnCall view={view} />
       {help && <HowTo view={view} onClose={closeHelp} />}
     </div>
   );
@@ -182,7 +184,7 @@ function Status({ view }: { view: StratView }) {
   const waiting = view.members.filter((m) => m.side === view.side && m.connected && m.id !== view.you && !m.done && !m.passed);
   const alone = view.members.filter((m) => m.side === view.side && m.connected).length <= 1;
   return (
-    <section className={`st-status ${view.phase === 'battle' ? view.turn : ''}`}>
+    <section className={`st-status ${view.phase === 'battle' ? view.turn : ''} ${myTurn ? 'mine' : ''}`}>
       <div className="st-turn">
         <b>{view.phase === 'prep' ? 'Setting up' : myTurn ? 'Your turn' : view.turn === 'defender' ? `${defendersOwn(view)} turn` : "The attackers' turn"}</b>
         {view.phase === 'battle' && (

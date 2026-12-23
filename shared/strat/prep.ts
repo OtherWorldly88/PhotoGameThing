@@ -1,7 +1,7 @@
-// Before the battle: the defender spends a budget in secret while the attackers form up off the board.
-import { campSpots, isCampSpot, isLanding, onBoard, unitAt, unitById, xOf, yOf } from './board.ts';
-import { ITEMS, type Item, type Rules } from './config.ts';
-import type { Board, Kind, Unit } from './types.ts';
+// Before the battle: the defender spends a budget in secret while the attackers pick theirs and form up off the board.
+import { campSpots, isCampSpot, isLanding, onBoard, unitAt, xOf, yOf } from './board.ts';
+import { ITEMS, KINDS, type Item, type Rules } from './config.ts';
+import type { Board, Kind } from './types.ts';
 
 export type Rng = () => number;
 /** Ids are random so that one can't tell an attacker how many units came before it. */
@@ -91,21 +91,45 @@ export function suggestDefence(b: Board, r: Rules, rng: Rng = Math.random) {
   put('wall', r.limits.wall, 0, 1);
 }
 
-/** Forms the attackers' army up in the camp above the board: knights and scouts in front, all of them movable. */
-export function muster(b: Board, r: Rules) {
-  const mid = (b.size - 1) / 2;
-  const spots = campSpots(b.size).sort((a, c) => yOf(c, b.size) - yOf(a, b.size) || Math.abs(xOf(a, b.size) - mid) - Math.abs(xOf(c, b.size) - mid) || a - c);
-  let i = 0;
-  for (const kind of ['knight', 'scout', 'archer', 'bomber'] satisfies Kind[])
-    for (let n = 0; n < r.army[kind]; n++) b.units.push({ id: newId(), side: 'attacker', kind, at: spots[i++], seen: true } satisfies Unit);
+export function recruited(b: Board): Record<Kind, number> {
+  const n: Record<Kind, number> = { knight: 0, archer: 0, scout: 0, bomber: 0 };
+  for (const u of b.units) if (u.side === 'attacker') n[u.kind]++;
+  return n;
 }
-/** Moves one attacker within the camp, trading places with whoever is there. */
-export function arrange(b: Board, id: string, to: number): string | null {
-  const u = unitById(b, id);
-  if (!u || u.side !== 'attacker') return 'That unit is gone.';
-  if (!isCampSpot(to, b.size)) return 'Your army forms up in the camp above the board.';
-  const other = unitAt(b, to);
-  if (other) other.at = u.at;
-  u.at = to;
+export const armyCost = (b: Board, r: Rules) => {
+  const n = recruited(b);
+  return KINDS.reduce((sum, k) => sum + n[k] * r.price[k], 0);
+};
+/** Puts one unit in the attackers' camp, or says why not. Another kind already standing there makes way for it. */
+export function recruit(b: Board, kind: Kind, at: number, r: Rules): string | null {
+  if (!KINDS.includes(kind)) return "That can't go there.";
+  if (!isCampSpot(at, b.size)) return 'Your army forms up in the camp above the board.';
+  const old = unitAt(b, at);
+  const others = { ...b, units: b.units.filter((u) => u !== old) };
+  if (recruited(others)[kind] >= r.armyLimits[kind]) return `You can have ${r.armyLimits[kind]} of those at most.`;
+  if (armyCost(others, r) + r.price[kind] > r.armyBudget) return "You don't have enough left for that.";
+  b.units = [...others.units, { id: newId(), side: 'attacker', kind, at, seen: true }];
   return null;
+}
+export function dismiss(b: Board, at: number) {
+  b.units = b.units.filter((u) => u.side !== 'attacker' || u.at !== at);
+}
+export function dismissAll(b: Board) {
+  b.units = b.units.filter((u) => u.side !== 'attacker');
+}
+/** An army needs somebody who can take land, or it has lost before it starts. */
+export const canAttack = (b: Board, r: Rules) => b.units.some((u) => u.side === 'attacker' && r.units[u.kind].captures);
+
+/** Fills whatever the attackers have left with the suggested army, from the middle of the front row outwards. */
+export function suggestArmy(b: Board, r: Rules) {
+  const mid = (b.size - 1) / 2;
+  const spots = campSpots(b.size)
+    .filter((at) => !unitAt(b, at))
+    .sort((a, c) => yOf(c, b.size) - yOf(a, b.size) || Math.abs(xOf(a, b.size) - mid) - Math.abs(xOf(c, b.size) - mid) || a - c);
+  const fill = (kind: Kind, most: number) => {
+    while (spots.length && recruited(b)[kind] < most && !recruit(b, kind, spots[0], r)) spots.shift();
+  };
+  const order: Kind[] = ['knight', 'scout', 'archer', 'bomber'];
+  for (const kind of order) fill(kind, r.army[kind]);
+  for (const kind of order) fill(kind, r.armyLimits[kind]);
 }

@@ -72,11 +72,10 @@ export interface Actor {
 
 export type Action =
   // setting up
-  | { t: 'place'; item: Item; at: number }
+  | { t: 'place'; item: Item | Kind; at: number }
   | { t: 'clear'; at: number }
   | { t: 'clearAll' }
   | { t: 'suggest' }
-  | { t: 'arrange'; unit: string; to: number }
   | { t: 'ready'; on: boolean }
   // the battle
   | { t: 'hold'; unit: string }
