@@ -26,7 +26,7 @@ export function Prepare({ view, zoom }: { view: StratView; zoom: boolean }) {
 
 function Ready({ view, disabled = false }: { view: StratView; disabled?: boolean }) {
   const me = view.members.find((m) => m.id === view.you)!;
-  const waiting = view.members.filter((m) => m.connected && !m.ready).map((m) => m.name);
+  const waiting = view.members.filter((m) => m.connected && m.side !== 'watcher' && !m.ready).map((m) => m.name);
   return (
     <div className="st-ready">
       <button className={`btn ${me.ready ? '' : 'primary'}`} disabled={disabled} onClick={() => act({ t: 'ready', on: !me.ready })}>

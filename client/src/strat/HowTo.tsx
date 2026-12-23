@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { around, inSight } from '../../../shared/strat/board.ts';
 import type { Rules } from '../../../shared/strat/config.ts';
-import type { Board as Grid, Kind, Side, Unit } from '../../../shared/strat/types.ts';
+import type { Board as Grid, Kind, Seat, Side, Unit } from '../../../shared/strat/types.ts';
 import { art, Modal } from '../ui.tsx';
 import { Board, type Hint } from './Board.tsx';
 import { TowerArt, TrapArt, UnitArt, WallArt } from './Pieces.tsx';
@@ -9,15 +9,17 @@ import { TowerArt, TrapArt, UnitArt, WallArt } from './Pieces.tsx';
 const KEY = (side: Side) => `strat-tutorial-${side}`;
 const seen = new Set<Side>();
 /** Opens by itself the first time someone plays each side, and from the button in the top bar after that. */
-export function useHowTo(side: Side) {
+export function useHowTo(seat: Seat) {
+  const side = seat === 'watcher' ? 'attacker' : seat;
   const [open, setOpen] = useState(false);
   useEffect(() => {
+    if (seat === 'watcher') return;
     try {
       if (!seen.has(side) && !localStorage.getItem(KEY(side))) setOpen(true);
     } catch {
       if (!seen.has(side)) setOpen(true);
     }
-  }, [side]);
+  }, [side, seat]);
   const close = () => {
     seen.add(side);
     setOpen(false);

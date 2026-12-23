@@ -4,7 +4,7 @@ import { before, describe, it } from 'node:test';
 import sharp from 'sharp';
 import { PLAIN } from '../../shared/strat/layout.ts';
 import { filmRow, filmWhole, makeFilm, type Film } from '../../server/strat/film.ts';
-import { StratRoom } from '../../server/strat/room.ts';
+import { StratRoom, type Member } from '../../server/strat/room.ts';
 import { createDecipheriv } from 'node:crypto';
 import { acceptUpload, hasMotion } from '../../server/photos.ts';
 
@@ -25,6 +25,14 @@ const COVER = [77, 91, 52];
 async function pixels(b: Buffer) {
   const { data, info } = await sharp(b, { animated: true }).removeAlpha().raw().toBuffer({ resolveWithObject: true });
   return { info, at: (x: number, y: number) => [...data.subarray((y * info.width + x) * 3, (y * info.width + x) * 3 + 3)] };
+}
+
+/** Newcomers watch first, so they ask to attack and the host says yes. */
+function letIn(room: StratRoom, host: Member, ...them: Member[]) {
+  for (const m of them) {
+    assert.equal(room.do(m, { t: 'askJoin', side: 'attacker' }), null);
+    assert.equal(room.do(host, { t: 'letIn', id: m.id, yes: true }), null);
+  }
 }
 
 describe('a moving photo', () => {
@@ -93,6 +101,7 @@ describe('a moving photo in a room', () => {
     const dee = room.add('Dee', null, 'd1');
     const ann = room.add('Ann', null, 'd2');
     assert.ok(typeof dee !== 'string' && typeof ann !== 'string');
+    letIn(room, dee, ann);
     await acceptUpload('g3', await gif(['#f00', '#0f0'], 100), { plain: true, motion: true });
     room.addPhoto('g3', dee.id);
     assert.equal(room.do(dee, { t: 'start' }), null);
@@ -120,6 +129,15 @@ describe('a moving photo in a room', () => {
 
     g.phase = 'over';
     g.winner = 'attacker';
+    // a watcher wins nothing: only what was uncovered, and none of the photos
+    const zed = room.add('Zed', null, 'd3');
+    assert.ok(typeof zed !== 'string');
+    assert.deepEqual([room.view(zed).prize, room.view(zed).film!.tiles, room.view(zed).movie, room.movie(zed.imgKey)], [[], [n + 2], null, null]);
+    const photo = room.view(dee).photos[0].id;
+    room.do(zed, { t: 'viewing', id: photo });
+    assert.deepEqual([room.opened(zed.imgKey, photo, false), room.sealed(zed.imgKey, photo, false), room.pack(zed.imgKey)], [null, null, null]);
+    const covered = await pixels((await room.picture(zed.imgKey))!);
+    assert.ok(near(covered.at(covered.info.width - 4, covered.info.height - 4), COVER), 'the rest stays covered');
     // blurred on the board, and moving once it is opened
     assert.deepEqual([room.view(ann).film, room.view(ann).movie, room.movie(ann.imgKey), room.filmRow(ann.imgKey, 1)], [null, null, null, null]);
     assert.equal((await sharp((await room.movie(dee.imgKey))!).metadata()).pages, 2);
@@ -147,6 +165,7 @@ describe('a board sent ahead', () => {
     const room = new StratRoom('ABCD', null);
     const [dee, ann, bob] = ['Dee', 'Ann', 'Bob'].map((n, i) => room.add(n, null, `d${i}`));
     assert.ok(typeof dee !== 'string' && typeof ann !== 'string' && typeof bob !== 'string');
+    letIn(room, dee, ann, bob);
     await acceptUpload('s2', await sharp({ create: { width: 200, height: 200, channels: 3, background: '#e01010' } }).png().toBuffer(), { plain: true, motion: true });
     room.addPhoto('s2', dee.id);
     room.do(dee, { t: 'start' });

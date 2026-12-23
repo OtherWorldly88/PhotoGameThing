@@ -1,6 +1,8 @@
 import type { Item } from './config.ts';
 
 export type Side = 'attacker' | 'defender';
+/** Where someone in a room sits. Watchers play for neither side. */
+export type Seat = Side | 'watcher';
 /** The units that move and fight. */
 export type Soldier = 'scout' | 'knight' | 'archer' | 'bomber';
 /** The defence's flag stands on the board like a unit, but never moves. */

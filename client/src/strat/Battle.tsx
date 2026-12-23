@@ -186,11 +186,12 @@ function Bar({
     const t = board.tiles[target] as Tile | undefined; // none in the camp
     const u = unitAt(board, target);
     const holder = u && view.held[u.id] ? view.members.find((m) => m.id === view.held[u.id])?.name : null;
+    const watching = view.side === 'watcher';
     const bits = [
-      !t ? "The attackers' camp" : t.owner === view.side ? 'Your land' : 'Enemy land',
+      !t ? "The attackers' camp" : watching ? (t.owner === 'attacker' ? "The attackers' land" : "The defenders' land") : t.owner === view.side ? 'Your land' : 'Enemy land',
       t?.structure === 'wall' ? 'a wall: only a Bomber can bring it down' : t?.structure === 'tower' ? `a tower: +${rules.tower.defence} rank when attacked, and archers shoot ${rules.tower.range} tiles further and over walls, for whoever holds the tile` : '',
       t?.trap ? `a bomb trap${view.side === 'defender' ? (t.found ? ', which a Scout can see' : ', hidden from the attackers') : ''}` : '',
-      u?.kind === 'flag' ? (view.side === 'defender' ? 'your flag: you lose if an attacker reaches it' : 'their flag: reach it to win') : u ? `${u.side === view.side ? 'your' : 'their'} ${rules.units[u.kind].name}, rank ${rules.units[u.kind].rank}${u.hurt ? ', wounded: one more arrow brings it down' : ''}` : '',
+      u?.kind === 'flag' ? (view.side === 'defender' ? 'your flag: you lose if an attacker reaches it' : watching ? "the defenders' flag" : 'their flag: reach it to win') : u ? `${watching ? (u.side === 'attacker' ? "the attackers'" : "the defenders'") : u.side === view.side ? 'your' : 'their'} ${rules.units[u.kind].name}, rank ${rules.units[u.kind].rank}${u.hurt ? ', wounded: one more arrow brings it down' : ''}` : '',
       u?.side === 'defender' && view.side === 'defender' ? (u.seen ? 'the attackers can see it' : 'hidden from the attackers') : '',
       holder ? `${holder} is using it` : '',
       u && moversOf(view)[u.id] ? `last moved by ${moversOf(view)[u.id].name}` : '',

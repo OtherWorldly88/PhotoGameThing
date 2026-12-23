@@ -11,16 +11,19 @@ const BIG: LogKind[] = ['fight', 'shot', 'trap', 'blast', 'spot'];
 export function useNews(view: StratView) {
   const [bursts, setBursts] = useState<Burst[]>([]);
   const [headline, setHeadline] = useState<{ id: number; text: string } | null>(null);
-  const last = useRef({ turn: view.phase === 'battle' ? `${view.round}${view.turn}` : '', id: view.log.at(-1)?.id ?? 0, phase: view.phase, chat: view.chat.at(-1)?.id ?? 0, people: view.members.length });
+  const last = useRef({ turn: view.phase === 'battle' ? `${view.round}${view.turn}` : '', id: view.log.at(-1)?.id ?? 0, phase: view.phase, chat: view.chat.at(-1)?.id ?? 0, people: view.members.length, asking: view.members.filter((m) => m.asking).length });
   useEffect(() => {
     const was = last.current;
     const chat = view.chat.at(-1)?.id ?? 0;
-    last.current = { turn: view.phase === 'battle' ? `${view.round}${view.turn}` : '', id: view.log.at(-1)?.id ?? 0, phase: view.phase, chat, people: view.members.length };
+    const asking = view.members.filter((m) => m.asking).length;
+    // only the host can let them in
+    if (view.host && asking > was.asking) play('join');
+    last.current = { turn: view.phase === 'battle' ? `${view.round}${view.turn}` : '', id: view.log.at(-1)?.id ?? 0, phase: view.phase, chat, people: view.members.length, asking };
     if (view.phase === 'over') {
       // the ending opens up both sides' history, so only the ending itself counts as news
       if (was.phase !== 'over') {
         setHeadline(null);
-        play(view.winner === view.side ? 'win' : 'lose');
+        play(view.side === 'watcher' ? 'round' : view.winner === view.side ? 'win' : 'lose');
       }
       return;
     }

@@ -16,6 +16,7 @@ import { useNews } from './news.ts';
 import { PhotoList } from './Photos.tsx';
 import { Prize } from './Prize.tsx';
 import { Prepare } from './Prepare.tsx';
+import { Requests, WatchBar } from './Watch.tsx';
 
 type Tab = 'game' | 'team' | 'chat';
 
@@ -29,7 +30,7 @@ export function Room({ view }: { view: StratView }) {
   // big boards start with tiles large enough to tap on a phone
   const zoom = zoomed ?? (window.innerWidth <= 760 && view.rules.board > 14);
   const [field, setField] = useState(false);
-  const prize = view.phase === 'over' && view.winner === 'attacker' && !!view.picture;
+  const prize = view.phase === 'over' && view.winner === 'attacker' && !!view.picture && view.side !== 'watcher';
   const [whole, setWhole] = useState(false);
   const help = useHowTo(view.side);
   const said = view.chat.filter((c) => c.by).at(-1)?.id ?? 0;
@@ -73,8 +74,10 @@ export function Room({ view }: { view: StratView }) {
           Leave
         </button>
       </header>
+      {view.host && <Requests view={view} />}
       <main className={`st-main tab-${tab} ${lobby ? 'lobby' : ''}`}>
         <div className="st-stage">
+          {view.side === 'watcher' && <WatchBar view={view} />}
           {lobby ? (
             <Lobby view={view} />
           ) : (
@@ -88,6 +91,16 @@ export function Room({ view }: { view: StratView }) {
                 )}
                 {prize && !field ? (
                   <Prize view={view} />
+                ) : view.phase === 'prep' && view.side === 'watcher' ? (
+                  <>
+                    <Board board={view.board!} rules={view.rules} picture={null} zoom={zoom} />
+                    <div className="st-bar" role="status">
+                      <span className="grow">
+                        <b>Both sides are setting up</b>
+                        <small>You'll see their units once the battle begins.</small>
+                      </span>
+                    </div>
+                  </>
                 ) : view.phase === 'prep' ? (
                   <Prepare view={view} zoom={zoom} />
                 ) : view.phase === 'battle' ? (
@@ -140,7 +153,7 @@ export function Room({ view }: { view: StratView }) {
         </nav>
       )}
       <TurnCall view={view} />
-      {help.open && <HowTo rules={view.rules} side={view.side} onClose={help.close} />}
+      {help.open && <HowTo rules={view.rules} side={view.side === 'watcher' ? 'attacker' : view.side} onClose={help.close} />}
     </div>
   );
 }
@@ -230,13 +243,14 @@ function Status({ view }: { view: StratView }) {
 
 function Ending({ view }: { view: StratView }) {
   const won = view.winner === view.side;
+  const watching = view.side === 'watcher';
   return (
     <section className={`st-status st-ending ${won ? 'won' : ''}`} role="status">
       <div className="st-turn">
-        <b>{!view.winner ? 'The battle is over' : won ? 'Victory!' : 'Defeat'}</b>
+        <b>{!view.winner ? 'The battle is over' : watching ? (view.winner === 'attacker' ? 'The attackers won' : 'The defence held') : won ? 'Victory!' : 'Defeat'}</b>
         <small>
           {view.why} The attackers ended with {view.land.held} of {view.land.total} tiles.
-          {view.winner === 'attacker' && view.rules.win.showPicture ? view.prize.length ? ' The photos are yours to open.' : view.photos.length ? ' The photos are theirs to open.' : ' The whole picture is theirs.' : ''}
+          {view.winner === 'attacker' && view.rules.win.showPicture ? watching ? '' : view.prize.length ? ' The photos are yours to open.' : view.photos.length ? ' The photos are theirs to open.' : ' The whole picture is theirs.' : ''}
         </small>
       </div>
       <span className="grow" />
@@ -260,6 +274,7 @@ function Team({ view }: { view: StratView }) {
   const photos = numbered<Box & { id: string }>(view.side === 'defender' ? view.photos : view.prize);
   const doing = (m: StratMember) => {
     if (!m.connected) return 'away';
+    if (m.side === 'watcher') return m.asking ? `asking to ${m.asking === 'attacker' ? 'attack' : 'defend'}` : 'watching';
     if (view.phase === 'prep') return m.ready ? 'ready' : 'setting up';
     if (m.viewing) {
       const now = photos.find((p) => p.id === m.viewing!.now);
@@ -274,7 +289,7 @@ function Team({ view }: { view: StratView }) {
     <Panel title="Players">
       <ul className="st-sides">
         {view.members.map((m) => (
-          <li key={m.id} className={`${m.side} ${m.connected ? '' : 'away'}`}>
+          <li key={m.id} className={`${m.side === 'watcher' ? 'watches' : m.side} ${m.connected ? '' : 'away'}`}>
             <Face avatar={m.avatar} size={40} />
             <span className="grow">
               <b>
@@ -415,6 +430,8 @@ function Talk({ view }: { view: StratView }) {
   );
   /** Takes a /t or /m off the front as soon as it is typed, and talks there from then on. */
   const typed = (raw: string) => {
+    // watchers have no team to talk to
+    if (view.side === 'watcher') return setText(raw);
     const c = chatCommand(raw);
     if (c.team !== null) setTeam(c.team);
     setText(c.text);
@@ -442,16 +459,18 @@ function Talk({ view }: { view: StratView }) {
           ))}
         </div>
       )}
-      <div className="st-chats" role="group" aria-label="Who hears you">
-        {to(false, 'Main', '/m')}
-        {to(true, 'Team', '/t')}
-      </div>
+      {view.side !== 'watcher' && (
+        <div className="st-chats" role="group" aria-label="Who hears you">
+          {to(false, 'Main', '/m')}
+          {to(true, 'Team', '/t')}
+        </div>
+      )}
       <form
         className={team ? `st-to-team ${view.side}` : ''}
         onSubmit={(e) => {
           e.preventDefault();
           // a bare "/t" or "/m" only changes who hears you
-          const c = chatCommand(`${text} `);
+          const c = view.side === 'watcher' ? { team: false, text } : chatCommand(`${text} `);
           const mine = c.team ?? team;
           setTeam(mine);
           setText('');

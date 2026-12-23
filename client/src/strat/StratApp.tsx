@@ -81,9 +81,9 @@ function Front({ gone }: { gone: string | null }) {
             <Panel>
               <Who adult={adult} setAdult={setAdult} name={name} setName={setName} avatar={avatar} setAvatar={setAvatar} />
               <button className="btn primary big" disabled={!ready} onClick={() => send({ t: 'join', code: linkCode, name, avatar })}>
-                Join the room
+                Watch the room
               </button>
-              {!ready && <p className="small muted">Tick the box and type a name to join.</p>}
+              <p className="small muted">{ready ? "You'll watch first. Ask the host when you want to play." : 'Tick the box and type a name to join.'}</p>
             </Panel>
           </div>
         </div>
