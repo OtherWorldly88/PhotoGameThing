@@ -3,7 +3,10 @@ import { AVATARS, type Avatar } from '../../shared/types.ts';
 import { send } from './net.ts';
 import { AvatarImg, Modal, Panel, art } from './ui.tsx';
 import { setTourWanted, tourWanted } from './Tour.tsx';
-import { isAdult, loadProfile, saveProfile, setAdult, whereIs } from './profile.ts';
+import { isAdult, loadProfile, saveProfile, setAdult, whereIs, type GameId } from './profile.ts';
+
+/** The pages of the games that aren't the house party. */
+const PAGES: Partial<Record<GameId, string>> = { code: '/code.html', strat: '/stratehoe.html' };
 
 type Step = 'gate' | 'who' | 'pick' | 'house';
 
@@ -32,7 +35,7 @@ export function Landing({ kicked, lost }: { kicked: boolean; lost?: boolean }) {
     let live = true;
     void whereIs(linkCode).then((game) => {
       if (!live) return;
-      if (game === 'code') location.replace(`/code.html?code=${linkCode}`);
+      if (game && PAGES[game]) location.replace(`${PAGES[game]}?code=${linkCode}`);
       else if (game === 'house') {
         setInvited(linkCode);
         setStep((st) => (st === 'gate' ? 'gate' : 'who'));
@@ -61,9 +64,9 @@ export function Landing({ kicked, lost }: { kicked: boolean; lost?: boolean }) {
     const game = await whereIs(code);
     setLooking(false);
     if (game === 'house') knock(code);
-    else if (game === 'code') {
+    else if (game) {
       keep();
-      location.href = `/code.html?code=${code}`;
+      location.href = `${PAGES[game]}?code=${code}`;
     } else setNote(`No room is open with the code ${code}. Check it with whoever invited you.`);
   };
 
@@ -190,6 +193,17 @@ export function Landing({ kicked, lost }: { kicked: boolean; lost?: boolean }) {
                 <span className="fh-art" style={{ backgroundImage: `url(${art('bg_gallery')})` }} />
                 <b>Crack the Code</b>
                 <span>One of you sets a secret code or word, the room votes on each guess together, and wins the photo behind it. A quick game.</span>
+              </button>
+              <button
+                className="fh-game"
+                onClick={() => {
+                  keep();
+                  location.href = '/stratehoe.html';
+                }}
+              >
+                <span className="fh-art fh-strat" />
+                <b>Stratehoe</b>
+                <span>Defend your photos with hidden knights, archers, walls and traps, while the attackers take the land tile by tile to uncover them. Alone or team against team.</span>
               </button>
             </div>
           </>

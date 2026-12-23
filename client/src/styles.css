@@ -946,3 +946,6 @@ body.board-open .side { padding-bottom: 190px; }
 .fh-art { height: 130px; background-size: cover; background-position: center; border-bottom: 3px solid var(--ink); }
 @media (max-width: 760px) { .fh-games { grid-template-columns: 1fr; } .fh-art { height: 90px; } .landing:has(.fh-card) { padding: 10px; } .landing-card.fh-card { padding: 16px; } .fh-card .title { font-size: 34px; } }
 .fh-me .btn.ghost { color: #fbf1dc; border-color: #cbbfe6; background: rgba(255,255,255,.08); box-shadow: none; }
+.fh-strat { background-image: url(/art/strat_land.webp); }
+.fh-games:has(> :nth-child(3)) { grid-template-columns: repeat(3, 1fr); }
+@media (max-width: 860px) { .fh-games:has(> :nth-child(3)) { grid-template-columns: 1fr; } }

@@ -1,0 +1,273 @@
+// Plays over real connections against a real server: rooms, sides, hidden information, the picture, and dropping out.
+import assert from 'node:assert/strict';
+import { spawn, type ChildProcess } from 'node:child_process';
+import { after, before, describe, it } from 'node:test';
+import sharp from 'sharp';
+import { io, type Socket } from 'socket.io-client';
+import { steps } from '../../shared/strat/movement.ts';
+import type { StratMsg, StratView } from '../../shared/strat/room.ts';
+import type { Action } from '../../shared/strat/types.ts';
+
+const PORT = 3977;
+const URL_ = `http://localhost:${PORT}`;
+let server: ChildProcess;
+const open: Socket[] = [];
+
+class Player {
+  sock: Socket;
+  view!: StratView;
+  seat!: { code: string; token: string };
+  err = '';
+  gone = '';
+  states = 0;
+  raw: string[] = [];
+  constructor() {
+    this.sock = io(`${URL_}/strat`, { transports: ['websocket'], forceNew: true });
+    open.push(this.sock);
+    this.sock.on('state', (v: StratView) => ((this.view = v), this.states++, this.raw.push(JSON.stringify(v))));
+    this.sock.on('joined', (s) => (this.seat = s));
+    this.sock.on('err', (e) => (this.err = e));
+    this.sock.on('gone', (e) => (this.gone = e));
+  }
+  send(m: StratMsg) {
+    this.err = '';
+    this.sock.emit('msg', m);
+  }
+  act(a: Action) {
+    this.send({ t: 'act', a });
+  }
+}
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+async function until(what: () => unknown, label: string, ms = 5000) {
+  for (const end = Date.now() + ms; Date.now() < end; await wait(15)) if (what()) return;
+  assert.fail(`never happened: ${label}`);
+}
+const avatar = 'fox' as const;
+
+async function room(...names: string[]) {
+  const dee = new Player();
+  dee.send({ t: 'create', name: 'Dee', avatar, device: 'dev-dee' });
+  await until(() => dee.view, 'room opens');
+  const team: Player[] = [];
+  for (const name of names) {
+    const p = new Player();
+    p.send({ t: 'join', code: dee.seat.code, name, avatar, device: `dev-${name}` });
+    await until(() => p.view, `${name} joins`);
+    team.push(p);
+  }
+  await until(() => dee.view.members.length === names.length + 1, 'all here');
+  return { dee, team };
+}
+async function toBattle(dee: Player, team: Player[]) {
+  dee.send({ t: 'start' });
+  await until(() => dee.view.phase === 'prep' && team.every((p) => p.view.phase === 'prep'), 'setting up');
+  dee.act({ t: 'suggest' });
+  await until(() => dee.view.board!.units.length > 0, 'defence');
+  dee.act({ t: 'ready', on: true });
+  for (const p of team) p.act({ t: 'ready', on: true });
+  await until(() => team.every((p) => p.view.phase === 'battle'), 'battle');
+}
+
+before(async () => {
+  server = spawn(process.execPath, ['server/index.ts'], { env: { ...process.env, PORT: String(PORT), STRAT_BOT_MS: '5' }, stdio: ['ignore', 'pipe', 'inherit'] });
+  await new Promise((r) => server.stdout!.once('data', r));
+});
+after(() => {
+  for (const s of open) s.close();
+  server.kill();
+});
+
+describe('playing online', () => {
+  it('fits the board to the number of attackers, and the shared code lookup finds the room', async () => {
+    const { dee, team } = await room('Ann', 'Bob');
+    assert.deepEqual(await (await fetch(`${URL_}/where/${dee.seat.code}`)).json(), { game: 'strat' });
+    team[0].send({ t: 'start' });
+    await until(() => team[0].err, 'only the host starts');
+    await toBattle(dee, team);
+    assert.equal(team[0].view.board!.size, 10);
+    assert.equal(team[0].view.members.find((m) => m.name === 'Ann')!.ap, 10);
+  });
+
+  it('never sends attackers a trap, a hidden unit, team-only news to the defender, or word of a hidden move', async () => {
+    const { dee, team } = await room('Ann');
+    const [ann] = team;
+    await toBattle(dee, team);
+    const secret = dee.view.board!.units.filter((u) => u.side === 'defender').map((u) => u.id);
+    assert.ok(secret.length > 5 && dee.view.board!.tiles.some((t) => t.trap));
+    assert.ok(ann.view.board!.tiles.some((t) => t.structure), 'structures do show');
+    ann.send({ t: 'chat', text: 'psst, go left', team: true });
+    await until(() => ann.view.chat.some((c) => c.text.includes('psst')), 'team chat');
+    ann.act({ t: 'endTurn', on: true });
+    await until(() => dee.view.turn === 'defender', 'defender turn');
+    await wait(80);
+    const before = ann.states;
+    const walker = dee.view.board!.units.find((u) => u.side === 'defender' && steps(dee.view.board!, u, dee.view.rules).some((s) => !s.captures && !s.outcome))!;
+    const to = steps(dee.view.board!, walker, dee.view.rules).find((s) => !s.captures && !s.outcome)!.to;
+    dee.act({ t: 'move', unit: walker.id, to });
+    await until(() => dee.view.board!.units.find((u) => u.id === walker.id)?.at === to, 'moved');
+    await wait(120);
+    assert.equal(ann.states, before, 'a hidden move sends attackers nothing at all');
+    const seen = ann.raw.join('\n');
+    assert.ok(!seen.includes('"trap":true'));
+    for (const id of secret) assert.ok(!seen.includes(id));
+    assert.ok(!dee.raw.join('\n').includes('psst'));
+    for (const v of ann.raw.map((x) => JSON.parse(x) as StratView)) if (v.turn === 'defender') assert.ok(v.ap.shared === 0 && v.members.every((m) => !m.ap) && !Object.keys(v.held).length);
+  });
+
+  it('refuses a move by the wrong side or on a unit a teammate holds', async () => {
+    const { dee, team } = await room('Ann', 'Bob');
+    const [ann, bob] = team;
+    await toBattle(dee, team);
+    const u = ann.view.board!.units.find((x) => x.kind === 'knight' && steps(ann.view.board!, x, ann.view.rules).length)!;
+    ann.act({ t: 'hold', unit: u.id });
+    await until(() => bob.view.held[u.id] === ann.view.you, 'Bob sees the hold');
+    const to = steps(ann.view.board!, u, ann.view.rules)[0].to;
+    bob.act({ t: 'move', unit: u.id, to });
+    await until(() => /teammate/.test(bob.err), 'Bob refused');
+    dee.act({ t: 'reclaim', at: 99 });
+    await until(() => /attackers' turn/.test(dee.err), 'Dee refused');
+    // two of the same move at once: only one can count
+    ann.act({ t: 'letGo' });
+    await until(() => !Object.keys(bob.view.held).length, 'let go');
+    const points = ann.view.members.reduce((s, m) => s + m.ap, 0) + ann.view.ap.shared;
+    ann.act({ t: 'move', unit: u.id, to });
+    bob.act({ t: 'move', unit: u.id, to });
+    await until(() => bob.err || ann.err, 'one refused');
+    const now = ann.view.members.reduce((s, m) => s + m.ap, 0) + ann.view.ap.shared;
+    assert.ok(points - now <= 2);
+    // rubbish does not break the room
+    for (const a of [null, {}, { t: 'move' }, { t: 'move', unit: 'x', to: 'y' }, { t: 'give', to: '__proto__', n: 1 }]) ann.act(a as Action);
+    await wait(50);
+    ann.send({ t: 'chat', text: 'still here' });
+    await until(() => bob.view.chat.some((c) => c.text === 'still here'), 'room is fine');
+  });
+
+  it('only ever sends the uncovered part of the picture', async () => {
+    const { dee, team } = await room('Ann');
+    const [ann] = team;
+    const red = await sharp({ create: { width: 900, height: 900, channels: 3, background: '#ff0000' } }).jpeg().toBuffer();
+    const post = (url: string) => fetch(URL_ + url, { method: 'POST', body: new Uint8Array(red) });
+    assert.equal(ann.view.uploadUrl, undefined);
+    assert.equal((await post(dee.view.uploadUrl!)).status, 400, 'needs the box ticked');
+    assert.equal((await post(`${dee.view.uploadUrl}?ok=1`)).status, 200);
+    await until(() => dee.view.photos.length === 1, 'photo in');
+    assert.equal(ann.view.picture, null);
+    const myKey = async (p: Player) => p.view.picture!.split('/')[4];
+    await toBattle(dee, team);
+    const look = async (p: Player) => {
+      const { data, info } = await sharp(Buffer.from(await (await fetch(URL_ + p.view.picture)).arrayBuffer())).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+      return (x: number, y: number) => [...data.subarray((y * info.width + x) * 3, (y * info.width + x) * 3 + 3)];
+    };
+    const seen = await look(ann);
+    let covered = 0;
+    for (let y = 0; y < 8; y++)
+      for (let x = 0; x < 8; x++) {
+        const mine = ann.view.board!.tiles[y * 8 + x].owner === 'attacker';
+        for (const [dx, dy] of [[8, 8], [62, 62], [116, 116], [8, 116]]) {
+          const [r, g] = seen(x * 125 + dx, y * 125 + dy);
+          if (mine) assert.ok(r > g + 60, `open tile ${x},${y} shows the photo`);
+          else assert.ok(r < 130 && g > r - 40, `covered tile ${x},${y} shows nothing (${r},${g})`);
+        }
+        if (!mine) covered++;
+      }
+    assert.equal(covered, 48);
+    const [r, g] = (await look(dee))(500, 100);
+    assert.ok(r > 200 && g < 40, 'the defender sees it all');
+    // someone who isn't in the room gets nothing
+    assert.equal((await fetch(`${URL_}/img/strat/${dee.seat.code}/kabcdef/n1x8x0.webp`)).status, 404);
+    assert.ok(await myKey(ann));
+    // the photo goes when its owner says so, even now
+    dee.send({ t: 'dropPhoto', id: dee.view.photos[0].id });
+    await until(() => !dee.view.photos.length, 'photo pulled');
+  });
+
+  it('plays team against team, each defender with photos of their own laid out on the board', async () => {
+    const { dee, team } = await room('Ann', 'Eve');
+    const [ann, eve] = team;
+    eve.send({ t: 'side', id: eve.view.you, side: 'defender' });
+    await until(() => eve.err, 'only in teams');
+    dee.send({ t: 'setup', settings: { teams: true } });
+    await until(() => eve.view.settings.teams, 'teams');
+    eve.send({ t: 'side', id: eve.view.you, side: 'defender' });
+    await until(() => eve.view.uploadUrl, 'Eve defends');
+    const flat = (background: string) => sharp({ create: { width: 600, height: 300, channels: 3, background } }).png().toBuffer();
+    for (const [p, colour] of [[dee, '#ff0000'], [eve, '#0000ff']] as const) assert.equal((await fetch(`${URL_}${p.view.uploadUrl}?ok=1`, { method: 'POST', body: new Uint8Array(await flat(colour)) })).status, 200);
+    await until(() => dee.view.photos.length === 2 && eve.view.photos.length === 2, 'both photos');
+    assert.deepEqual(ann.view.photos, []);
+    const thumb = dee.view.photos[0].thumb;
+    assert.equal((await fetch(URL_ + thumb)).status, 200);
+    dee.send({ t: 'start' });
+    await until(() => dee.view.phase === 'prep' && eve.view.phase === 'prep', 'setting up');
+    const [red, blue] = [dee.view.photos.find((p) => p.mine)!, dee.view.photos.find((p) => !p.mine)!];
+    for (const box of [{ x: 5, y: 0, w: 4, h: 4 }, { x: -1, y: 0, w: 2, h: 2 }, { x: 0, y: 0, w: 0, h: 1 }, { x: 0.5, y: 0, w: 1, h: 1 }]) {
+      dee.send({ t: 'placePhoto', id: red.id, box });
+      await until(() => dee.err, 'off the board');
+    }
+    ann.send({ t: 'placePhoto', id: red.id, box: { x: 0, y: 0, w: 8, h: 8 } });
+    await until(() => ann.err, 'attackers may not');
+    dee.send({ t: 'placePhoto', id: red.id, box: { x: 0, y: 0, w: 8, h: 8 }, fit: 'fill' });
+    eve.send({ t: 'placePhoto', id: blue.id, box: { x: 2, y: 1, w: 3, h: 2 }, fit: 'fill' });
+    await until(() => dee.view.photos.at(-1)!.w === 3, 'laid out');
+    dee.act({ t: 'suggest' });
+    for (const p of [dee, eve, ann]) p.act({ t: 'ready', on: true });
+    await until(() => ann.view.phase === 'battle', 'battle');
+    const { data, info } = await sharp(Buffer.from(await (await fetch(URL_ + ann.view.picture)).arrayBuffer())).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+    const at = (x: number, y: number) => [...data.subarray((y * 125 + 20) * info.width * 3 + (x * 125 + 20) * 3).subarray(0, 3)];
+    assert.ok(at(1, 1)[0] > 150 && at(1, 1)[2] < 130, `red beside it ${at(1, 1)}`);
+    assert.ok(at(2, 1)[2] > 150 && at(2, 1)[0] < 130, `blue where Eve put hers ${at(2, 1)}`);
+    assert.ok(at(2, 2)[2] < 130, 'and covered below the front line');
+    assert.ok(!ann.raw.join('').includes(red.id), 'attackers never learn the layout');
+    // one defender leaving does not end the battle, and they can't come back to attack
+    eve.send({ t: 'leave' });
+    await until(() => dee.view.members.length === 2 && dee.view.photos.length === 1, 'Eve and her photo are gone');
+    assert.equal(dee.view.phase, 'battle');
+    const back = new Player();
+    back.send({ t: 'join', code: dee.seat.code, name: 'Evelyn', avatar, device: 'dev-Eve' });
+    await until(() => back.view, 'back');
+    assert.equal(back.view.side, 'defender');
+  });
+
+  it('keeps a seat, and the battle, through a dropped connection', async () => {
+    const { dee, team } = await room('Ann', 'Bob');
+    const [ann, bob] = team;
+    await toBattle(dee, team);
+    const u = ann.view.board!.units.find((x) => x.side === 'attacker')!;
+    ann.act({ t: 'hold', unit: u.id });
+    await until(() => bob.view.held[u.id], 'held');
+    ann.sock.close();
+    await until(() => !bob.view.held[u.id], 'freed when Ann drops');
+    assert.equal(bob.view.members.find((m) => m.name === 'Ann')!.connected, false);
+    const thief = new Player();
+    thief.send({ t: 'join', code: dee.seat.code, name: 'Ann', avatar, device: 'someone-else' });
+    await until(() => thief.err, "another device can't take the seat");
+    const back = new Player();
+    back.send({ t: 'resume', ...ann.seat });
+    await until(() => back.view?.phase === 'battle', 'back in the battle');
+    assert.equal(back.view.you, ann.view.you);
+    dee.send({ t: 'leave' });
+    await until(() => back.view.phase === 'over', 'no defender, no battle');
+    assert.equal(back.view.winner, null);
+    assert.equal(back.view.picture, null);
+  });
+
+  it('plays a whole practice battle against the computer, on either side', async () => {
+    for (const side of ['attacker', 'defender'] as const) {
+      const me = new Player();
+      me.send({ t: 'solo', name: 'Sol', avatar, side });
+      await until(() => me.view?.phase === 'prep', 'setting up');
+      assert.equal(me.view.side, side);
+      if (side === 'defender') me.act({ t: 'suggest' });
+      me.act({ t: 'ready', on: true });
+      await until(() => me.view.phase === 'battle', 'battle');
+      for (let round = 1; me.view.phase === 'battle' && round < 40; round++) {
+        await until(() => me.view.phase === 'over' || me.view.turn === side, 'my turn', 20_000);
+        if ((me.view.phase as string) === 'over') break;
+        const was = me.view.round;
+        me.act({ t: 'endTurn', on: true });
+        await until(() => me.view.phase === 'over' || me.view.turn !== side || me.view.round > was, 'turn passes');
+      }
+      assert.equal(me.view.phase, 'over');
+      assert.ok(me.view.winner);
+    }
+  });
+});

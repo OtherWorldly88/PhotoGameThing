@@ -34,12 +34,12 @@ export function dropUpload(id: string) {
 }
 /**
  * Take the host's upload and make it a 1200×900 picture: the whole photo, uncropped, over a blurred copy of itself.
- * Returns null if it isn't an image. EXIF (location, camera) is dropped.
+ * With `plain` it keeps its own shape instead. Returns null if it isn't an image. EXIF (location, camera) is dropped.
  */
-export function acceptUpload(id: string, bytes: Buffer, opts: { motion?: boolean } = {}): Promise<Buffer | null> {
+export function acceptUpload(id: string, bytes: Buffer, opts: { motion?: boolean; plain?: boolean } = {}): Promise<Buffer | null> {
   // one photo at a time: a phone photo decodes to ~100 MB, so several at once would run the server out of memory
   const job = uploadLine.then(async () => {
-    const still = await makeUpload(id, bytes);
+    const still = await makeUpload(id, bytes, opts.plain);
     if (still && opts.motion) await makeMotion(id, bytes);
     return still;
   });
@@ -47,7 +47,7 @@ export function acceptUpload(id: string, bytes: Buffer, opts: { motion?: boolean
   return job;
 }
 let uploadLine: Promise<unknown> = Promise.resolve();
-async function makeUpload(id: string, bytes: Buffer): Promise<Buffer | null> {
+async function makeUpload(id: string, bytes: Buffer, plain = false): Promise<Buffer | null> {
   try {
     // shrink while decoding (JPEG and WebP decode straight at a smaller size), so the full-size photo is never held in memory
     const { data, info } = await sharp(bytes, { limitInputPixels: 60_000_000 })
@@ -56,6 +56,11 @@ async function makeUpload(id: string, bytes: Buffer): Promise<Buffer | null> {
       .raw()
       .toBuffer({ resolveWithObject: true });
     const raw = { raw: { width: info.width, height: info.height, channels: info.channels } };
+    if (plain) {
+      const out = await sharp(data, raw).webp({ quality: 86 }).toBuffer();
+      uploads.set(id, out);
+      return out;
+    }
     const back = await sharp(data, raw).resize(W, H, { fit: 'cover' }).blur(30).modulate({ brightness: 0.6 }).png({ compressionLevel: 0 }).toBuffer();
     const out = await sharp(back)
       .composite([{ input: data, ...raw, left: Math.round((W - info.width) / 2), top: Math.round((H - info.height) / 2) }])
@@ -200,7 +205,7 @@ export function baseImage(src: PhotoSource): Promise<Buffer> {
 }
 
 /** Text tiled across the picture, burned into the pixels. */
-function watermarkSvg(text: string, w: number, h: number, scale = 1) {
+export function watermarkSvg(text: string, w: number, h: number, scale = 1) {
   const t = esc(text.slice(0, 40));
   const rows: string[] = [];
   for (let y = -h; y < h * 2; y += 150 * scale) for (let x = -w; x < w * 2; x += 420 * scale) rows.push(`<text x="${x}" y="${y}">${t}</text>`);

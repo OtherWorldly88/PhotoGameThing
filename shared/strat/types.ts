@@ -1,0 +1,87 @@
+import type { Item } from './config.ts';
+
+export type Side = 'attacker' | 'defender';
+export type Kind = 'scout' | 'knight' | 'archer' | 'bomber';
+export type Structure = 'wall' | 'tower';
+
+export interface Tile {
+  owner: Side;
+  structure: Structure | null;
+  /** a live bomb trap. Never sent to attackers. */
+  trap: boolean;
+}
+export interface Unit {
+  id: string;
+  side: Side;
+  kind: Kind;
+  /** its tile, as row * size + column */
+  at: number;
+  /** a defender's unit the attackers can currently see */
+  seen: boolean;
+}
+export interface Board {
+  size: number;
+  tiles: Tile[];
+  units: Unit[];
+}
+
+export type LogKind = 'info' | 'move' | 'capture' | 'reclaim' | 'fight' | 'shot' | 'trap' | 'blast' | 'turn' | 'over';
+export interface LogEntry {
+  text: string;
+  kind: LogKind;
+  at?: number;
+  /** who may read it: a hidden move is only in the defender's own history */
+  to: 'all' | Side;
+}
+
+export interface GameState {
+  phase: 'prep' | 'battle' | 'over';
+  board: Board;
+  /** players of either side who are ready to begin, while everyone sets up */
+  ready: string[];
+  turn: Side;
+  round: number;
+  /** points of the side whose turn it is */
+  ap: {
+    /** points anyone on the team can use: what was left over, or passed back */
+    shared: number;
+    by: Record<string, number>;
+  };
+  passed: string[];
+  /** players who asked to end the team's turn */
+  done: string[];
+  /** which player is holding which unit */
+  held: Record<string, { by: string; since: number }>;
+  winner: Side | null;
+  why: string;
+  log: LogEntry[];
+  /** goes up whenever land changes hands, so browsers fetch the new picture */
+  landNo: number;
+}
+
+/** The players of each side who are connected, by id. */
+export type Here = Record<Side, string[]>;
+
+/** Who is acting. */
+export interface Actor {
+  side: Side;
+  id: string;
+}
+
+export type Action =
+  // setting up
+  | { t: 'place'; item: Item; at: number }
+  | { t: 'clear'; at: number }
+  | { t: 'clearAll' }
+  | { t: 'suggest' }
+  | { t: 'arrange'; unit: string; to: number }
+  | { t: 'ready'; on: boolean }
+  // the battle
+  | { t: 'hold'; unit: string }
+  | { t: 'letGo' }
+  | { t: 'move'; unit: string; to: number }
+  | { t: 'attack'; unit: string; at: number }
+  | { t: 'reclaim'; at: number }
+  | { t: 'give'; to: string; n: number }
+  | { t: 'pass' }
+  | { t: 'endTurn'; on: boolean };

@@ -1,0 +1,102 @@
+// What browsers and the server say to each other about a Stratehoe room.
+import type { Avatar } from '../types.ts';
+import type { Rules, Tune } from './config.ts';
+import type { Action, Board, Side } from './types.ts';
+
+import type { Box, Fit, Piece } from './layout.ts';
+import type { SeenLog } from './view.ts';
+
+/** Seconds for each turn. 0 is no timer. */
+export const TURN_TIMERS = [0, 60, 120, 180, 300];
+/** Pictures that come with the game. One lies under everything and shows wherever no photo does. */
+export const PICTURES = ['The haunted house', 'The living room', 'The gallery'];
+/** Photos one defender can add, and the most a room holds. */
+export const PHOTOS_EACH = 6;
+export const PHOTOS_MAX = 15;
+
+export interface StratSettings {
+  turnSeconds: number;
+  /** several defenders, or just one */
+  teams: boolean;
+  /** which built-in picture lies under the photos */
+  picture: number;
+  tune: Partial<Tune>;
+}
+
+export interface StratMember {
+  id: string;
+  name: string;
+  avatar: Avatar;
+  connected: boolean;
+  host: boolean;
+  side: Side;
+  ready: boolean;
+  /** their own action points this turn, when their side is playing and you may know */
+  ap: number;
+  passed: boolean;
+  done: boolean;
+}
+export interface StratChat {
+  id: number;
+  name: string;
+  avatar: Avatar | null;
+  text: string;
+  by: string | null;
+  /** only this side can read it */
+  team?: Side;
+}
+export interface StratPhoto extends Piece {
+  from: string;
+  mine: boolean;
+  /** a small copy, for arranging. Defenders only. */
+  thumb: string;
+}
+
+export interface StratView {
+  code: string;
+  you: string;
+  side: Side;
+  host: boolean;
+  /** who the computer plays in a practice game */
+  solo: Side | null;
+  phase: 'lobby' | 'prep' | 'battle' | 'over';
+  settings: StratSettings;
+  members: StratMember[];
+  /** everyone defending, or the computer */
+  defenderNames: string[];
+  rules: Rules;
+  board: Board | null;
+  turn: Side;
+  round: number;
+  ap: { shared: number };
+  /** unit id to the teammate holding it */
+  held: Record<string, string>;
+  land: { held: number; need: number; total: number };
+  /** the picture as this player may see it, or null when they may not see any yet */
+  picture: string | null;
+  /** the photos and where they lie, in order from bottom to top. Empty for attackers. */
+  photos: StratPhoto[];
+  uploadUrl?: string;
+  endsIn: number | null;
+  winner: Side | null;
+  why: string;
+  log: SeenLog[];
+  chat: StratChat[];
+}
+
+export type StratMsg =
+  | { t: 'create'; name: string; avatar: Avatar; device?: string }
+  | { t: 'solo'; name: string; avatar: Avatar; side: Side; device?: string }
+  | { t: 'join'; code: string; name: string; avatar: Avatar; device?: string }
+  | { t: 'resume'; code: string; token: string }
+  | { t: 'leave' }
+  | { t: 'chat'; text: string; team?: boolean }
+  | { t: 'setup'; settings: Partial<StratSettings> }
+  | { t: 'side'; id: string; side: Side }
+  | { t: 'dropPhoto'; id: string }
+  | { t: 'placePhoto'; id: string; box: Box; fit?: Fit }
+  | { t: 'evenPhotos' }
+  | { t: 'start' }
+  | { t: 'again' }
+  | { t: 'kick'; id: string }
+  | { t: 'act'; a: Action };

@@ -1,0 +1,509 @@
+// One Stratehoe room: who is in it, which side they are on, the clock, the chat and the picture. The rules are in shared/strat.
+import { randomBytes, randomInt } from 'node:crypto';
+import { AVATARS, type Avatar } from '../../shared/types.ts';
+import { withEmojis } from '../../shared/code.ts';
+import { held } from '../../shared/strat/board.ts';
+import { MAX_ATTACKERS, MAX_DEFENDERS, rulesFor, TUNE_LIMITS, type Rules, type Tune } from '../../shared/strat/config.ts';
+import { act, beginBattle, endTurn, finish, newGame, releaseHolds, settlePrep, settleTurn, standDown } from '../../shared/strat/engine.ts';
+import { boxFits, evenLayout, type Piece } from '../../shared/strat/layout.ts';
+import { pointsFor } from '../../shared/strat/points.ts';
+import { suggestDefence } from '../../shared/strat/prep.ts';
+import { PHOTOS_EACH, PHOTOS_MAX, PICTURES, TURN_TIMERS, type StratChat, type StratMsg, type StratSettings, type StratView } from '../../shared/strat/room.ts';
+import { tilesToWin } from '../../shared/strat/territory.ts';
+import type { Actor, GameState, Here, Side } from '../../shared/strat/types.ts';
+import { boardFor, logFor, turnView } from '../../shared/strat/view.ts';
+import { dropUpload, type PhotoSource } from '../photos.ts';
+import { botMove } from './bots.ts';
+import { coveredPicture, photoThumb, squarePicture } from './picture.ts';
+
+/** A dropped connection keeps its place in the turn this long before the team carries on without it. */
+const GRACE_MS = 20_000;
+/** Someone away this long is taken out. They can join again with the room link. */
+const AWAY_MS = Number(process.env.AWAY_KICK_MS) || 5 * 60_000;
+/** Setting up gets at least this long, whatever the turn timer. */
+const PREP_SECONDS = 420;
+export const BOT_MS = Number(process.env.STRAT_BOT_MS) || 900;
+const BOT = 'bot';
+export const key = (prefix: string) => prefix + randomBytes(12).toString('hex');
+
+export interface Member {
+  id: string;
+  token: string;
+  imgKey: string;
+  name: string;
+  avatar: Avatar;
+  device: string | null;
+  connected: boolean;
+  awaySince: number;
+  /** away past the grace time, with their points handed back */
+  stoodDown: boolean;
+  side: Side;
+  uploading: boolean;
+}
+interface Photo extends Piece {
+  src: PhotoSource & { kind: 'upload' };
+  ownerId: string;
+}
+
+export class StratRoom {
+  readonly code: string;
+  /** the side the computer plays, in a practice room */
+  readonly solo: Side | null;
+  members: Member[] = [];
+  hostId = '';
+  settings: StratSettings = { turnSeconds: 180, teams: false, picture: 0, tune: {} };
+  game: GameState | null = null;
+  rules: Rules = rulesFor(1);
+  /** from bottom to top */
+  photos: Photo[] = [];
+  /** true once a defender has placed something by hand, so new photos no longer rearrange the rest */
+  private arranged = false;
+  /** the board size the photos are laid out for */
+  private laidFor = 8;
+  /** which side each device has played in this battle: someone who has seen the defences can't come back as an attacker */
+  private played = new Map<string, Side>();
+  endsAt: number | null = null;
+  emptySince: number | null = null;
+  banned = new Set<string>();
+  kicked = new Set<string>();
+  private chat: StratChat[] = [];
+  private chatId = 0;
+  /** goes up with each new picture or battle, so an old copy is never shown for a new one */
+  private pictureNo = 0;
+  private square: { key: string; image: Promise<Buffer> } | null = null;
+  private copies = new Map<string, { key: string; image: Promise<Buffer> }>();
+  private clockFor = '';
+  private botAt = 0;
+
+  constructor(code: string, solo: Side | null) {
+    this.code = code;
+    this.solo = solo;
+  }
+
+  member(id: string) {
+    return this.members.find((m) => m.id === id);
+  }
+  private on(side: Side) {
+    return this.members.filter((m) => m.side === side);
+  }
+  /** Players who count towards the turn. A short drop-out still counts, so a blink of the connection changes nothing. */
+  private here(graceMs = GRACE_MS): Here {
+    const ids = (side: Side) => (this.solo === side ? [BOT] : this.on(side).filter((m) => m.connected || Date.now() - m.awaySince < graceMs).map((m) => m.id));
+    return { attacker: ids('attacker'), defender: ids('defender') };
+  }
+  private inBattle() {
+    return !!this.game && this.game.phase !== 'over';
+  }
+  /** Where a newcomer goes: with one defender they attack, and in teams they even up the sides. */
+  private sideFor(device: string | null): Side | null {
+    if (this.solo) return this.solo === 'attacker' ? 'defender' : 'attacker';
+    const [a, d] = [this.on('attacker').length, this.on('defender').length];
+    const before = this.inBattle() && device ? this.played.get(device) : undefined;
+    const want = before ?? (this.settings.teams ? (d < a ? 'defender' : 'attacker') : d ? 'attacker' : 'defender');
+    const room = (s: Side) => (s === 'attacker' ? a < MAX_ATTACKERS : d < (this.settings.teams ? MAX_DEFENDERS : 1));
+    if (room(want)) return want;
+    if (before === 'defender') return null;
+    const other = want === 'attacker' ? 'defender' : 'attacker';
+    return room(other) ? other : null;
+  }
+  say(text: string, by: Member | null = null, team = false) {
+    this.chat.push({ id: ++this.chatId, name: by?.name ?? '', avatar: by?.avatar ?? null, text, by: by?.id ?? null, ...(team && by ? { team: by.side } : {}) });
+    if (this.chat.length > 150) this.chat.shift();
+  }
+
+  add(name: string, avatar: unknown, device: string | null): Member | string {
+    const clean = name.replace(/\s+/g, ' ').trim().slice(0, 18);
+    if (!clean) return 'Type your name first.';
+    if (device && this.banned.has(device)) return 'You were removed from this room.';
+    const same = this.members.find((m) => m.name.toLowerCase() === clean.toLowerCase());
+    // only the device that had the seat gets it back: the defender's seat shows everything that is hidden
+    if (same && !same.connected && same.device && same.device === device) {
+      this.say(`${same.name} is back.`);
+      return same;
+    }
+    if (same) return 'Someone here already has that name.';
+    const side = this.sideFor(device);
+    if (!side) return 'There is no space left in this room.';
+    const m: Member = {
+      id: key('m'),
+      token: key('t'),
+      imgKey: key('k'),
+      name: clean,
+      avatar: AVATARS.includes(avatar as Avatar) ? (avatar as Avatar) : AVATARS[0],
+      device,
+      connected: true,
+      awaySince: 0,
+      stoodDown: false,
+      side,
+      uploading: false,
+    };
+    this.members.push(m);
+    if (!this.hostId) {
+      this.hostId = m.id;
+    } else this.say(`${m.name} joined.`); // someone who comes in during a battle can use the shared points, and gets their own next turn
+    if (this.inBattle() && device) this.played.set(device, side);
+    return m;
+  }
+  remove(m: Member) {
+    this.members = this.members.filter((x) => x !== m);
+    this.copies.delete(m.id);
+    const g = this.game;
+    if (g && g.phase !== 'over') {
+      g.ready = g.ready.filter((id) => id !== m.id);
+      standDown(g, m.id);
+      delete g.ap.by[m.id];
+      if (!this.solo && !this.on('defender').length) finish(g, null, `${m.name} left, so the battle has no defender.`);
+      else if (!this.solo && !this.on('attacker').length) finish(g, null, 'Every attacker has left.');
+      else this.settle();
+    }
+    this.dropPhotosOf(m.id); // their photos leave with them
+    if (this.hostId === m.id) {
+      const next = this.members.find((x) => x.connected) ?? this.members[0];
+      this.hostId = next?.id ?? '';
+      if (next) this.say(`${next.name} is the host now.`);
+    }
+    if (!g) this.needDefender();
+    this.syncClock();
+  }
+  /** Someone has to defend. After a battle this waits until the next is set up, so nobody changes sides on the ending. */
+  private needDefender() {
+    if (this.solo || this.on('defender').length) return;
+    const m = this.member(this.hostId);
+    if (m) m.side = 'defender';
+  }
+  private dropPhotosOf(ownerId: string, id?: string) {
+    const gone = this.photos.filter((p) => p.ownerId === ownerId && (!id || p.id === id));
+    if (!gone.length) return false;
+    for (const p of gone) dropUpload(p.src.id);
+    this.photos = this.photos.filter((p) => !gone.includes(p));
+    if (!this.photos.length) this.arranged = false;
+    // once the battle has begun the others stay where they were put
+    if (!this.arranged && (!this.game || this.game.phase === 'prep')) this.layOut();
+    this.newPicture();
+    return true;
+  }
+  /** Why this player can't add a photo now, or null if they can. */
+  whyNoPhoto(me: Member): string | null {
+    if (me.side !== 'defender' || !this.member(me.id)) return 'Only a defender can add photos.';
+    if (this.game && this.game.phase !== 'prep') return 'Photos are fixed once the battle starts.';
+    if (this.photos.filter((p) => p.ownerId === me.id).length >= PHOTOS_EACH) return `You can add ${PHOTOS_EACH} photos at most.`;
+    if (this.photos.length >= PHOTOS_MAX) return `A board can hold ${PHOTOS_MAX} photos at most.`;
+    return null;
+  }
+  addPhoto(uploadId: string, ownerId: string) {
+    const n = this.laidFor;
+    const quarter = { w: Math.ceil(n / 2), h: Math.ceil(n / 2), x: Math.floor(n / 4), y: Math.floor(n / 4) };
+    this.photos.push({ id: key('p'), src: { kind: 'upload', id: uploadId }, ownerId, fit: 'fill', ...quarter });
+    if (!this.arranged) this.layOut();
+    this.newPicture();
+  }
+  private layOut() {
+    const boxes = evenLayout(this.photos.length, this.laidFor);
+    this.photos.forEach((p, i) => Object.assign(p, boxes[i]));
+  }
+  private newPicture() {
+    this.pictureNo++;
+    this.square = null;
+    this.copies.clear();
+  }
+  dispose() {
+    for (const p of this.photos) dropUpload(p.src.id);
+    this.photos = [];
+  }
+
+  private begin() {
+    this.rules = this.rulesNow();
+    this.game = newGame(this.rules);
+    this.played = new Map(this.members.filter((m) => m.device).map((m) => [m.device!, m.side]));
+    // a layout made for another board size can't be kept
+    if (this.laidFor !== this.rules.board) {
+      this.laidFor = this.rules.board;
+      this.arranged = false;
+    }
+    if (!this.arranged) this.layOut();
+    this.newPicture();
+    this.clockFor = '';
+    if (this.solo === 'defender') suggestDefence(this.game.board, this.rules);
+    if (this.solo) this.game.ready = [BOT];
+    this.syncClock();
+  }
+  private rulesNow() {
+    return rulesFor(this.solo ? 1 : this.on('attacker').length, this.on('defender').length, this.settings.tune);
+  }
+  startSolo() {
+    this.settings = { ...this.settings, turnSeconds: 0, picture: randomInt(PICTURES.length) };
+    this.begin();
+  }
+  private settle() {
+    if (!this.game) return;
+    settlePrep(this.game, this.rules, this.here());
+    settleTurn(this.game, this.rules, this.here());
+  }
+  /** Restarts the clock whenever a new turn or stage begins. */
+  private syncClock() {
+    const g = this.game;
+    const now = g ? `${g.phase}|${g.turn}|${g.round}` : '';
+    if (now === this.clockFor) return;
+    this.clockFor = now;
+    this.botAt = Date.now() + BOT_MS;
+    const seconds = !g || g.phase === 'over' || !this.settings.turnSeconds ? 0 : g.phase === 'prep' ? Math.max(PREP_SECONDS, this.settings.turnSeconds) : this.settings.turnSeconds;
+    this.endsAt = seconds ? Date.now() + seconds * 1000 : null;
+  }
+
+  /** Called about once a second. True if there is something new to show. */
+  tick(now = Date.now()): boolean {
+    let changed = false;
+    for (const m of this.members) {
+      if (m.connected) m.stoodDown = false;
+      else if (!m.stoodDown && now - m.awaySince >= GRACE_MS) {
+        m.stoodDown = true;
+        if (this.game) standDown(this.game, m.id);
+        this.settle();
+        changed = true;
+      }
+    }
+    if (this.members.some((m) => m.connected))
+      for (const m of this.members.filter((x) => !x.connected && now - x.awaySince > AWAY_MS)) {
+        this.say(`${m.name} was away too long and left the room.`);
+        this.remove(m);
+        changed = true;
+      }
+    const g = this.game;
+    if (g && g.phase !== 'over') {
+      const online = this.here(0);
+      if (releaseHolds(g, this.rules, online, now)) changed = true;
+      if (this.endsAt !== null && now >= this.endsAt) {
+        if (g.phase === 'prep') beginBattle(g, this.rules, this.here());
+        else endTurn(g, this.rules, this.here());
+        changed = true;
+      }
+      if (this.solo && g.phase === 'battle' && g.turn === this.solo && now >= this.botAt) {
+        this.botAt = now + BOT_MS;
+        this.botTurn(g, this.solo);
+        changed = true;
+      }
+    }
+    this.syncClock();
+    return changed;
+  }
+  private botTurn(g: GameState, side: Side) {
+    const me: Actor = { side, id: BOT };
+    const a = botMove(boardFor(g, side), side, this.rules, pointsFor(g, me));
+    if (!a || act(g, me, a, this.rules, this.here())) endTurn(g, this.rules, this.here());
+  }
+
+  /** Returns a message for the player if they can't do that. */
+  do(me: Member, m: StratMsg): string | null {
+    const host = me.id === this.hostId;
+    const lobby = !this.game;
+    switch (m.t) {
+      case 'chat': {
+        const text = withEmojis(String(m.text ?? '').trim().slice(0, 300));
+        if (text) this.say(text, me, m.team === true && !this.solo);
+        return null;
+      }
+      case 'setup':
+        return lobby ? this.setup(me, m.settings ?? {}) : 'The battle has started.';
+      case 'side': {
+        if (!lobby || this.solo) return 'The battle has started.';
+        const to = this.member(m.id);
+        if (!to?.connected) return "They aren't here right now.";
+        if (m.side !== 'attacker' && m.side !== 'defender') return 'Pick a side.';
+        if (!host && (to !== me || !this.settings.teams)) return this.settings.teams ? 'You can only choose your own side.' : 'Only the host can choose the defender.';
+        if (to.side === m.side) return null;
+        if (this.members.some((x) => x.uploading)) return 'A photo is still uploading.';
+        if (this.settings.teams) {
+          if (this.on(m.side).length >= (m.side === 'attacker' ? MAX_ATTACKERS : MAX_DEFENDERS)) return 'That side is full.';
+        } else {
+          if (m.side === 'attacker') return 'Make someone else the defender instead.';
+          for (const x of this.on('defender')) this.toSide(x, 'attacker');
+        }
+        this.toSide(to, m.side);
+        this.say(`${to.name} will ${m.side === 'defender' ? 'defend' : 'attack'}.`);
+        return null;
+      }
+      case 'dropPhoto':
+        // allowed at any time: whatever lies under it shows instead, even in the middle of a battle
+        return this.dropPhotosOf(me.id, String(m.id)) ? null : 'You can only take back your own photos.';
+      case 'placePhoto':
+      case 'evenPhotos': {
+        if (me.side !== 'defender') return 'Only the defenders arrange the photos.';
+        if (this.game?.phase !== 'prep') return 'Photos are arranged while you set up the board.';
+        if (this.game.ready.includes(me.id)) return 'You said you were ready. Take that back to change your setup.';
+        if (m.t === 'evenPhotos') this.layOut();
+        else {
+          const p = this.photos.find((x) => x.id === m.id);
+          if (!p) return 'That photo is gone.';
+          if (!m.box || !boxFits(m.box, this.laidFor)) return 'That does not fit on the board.';
+          const { x, y, w, h } = m.box;
+          Object.assign(p, { x, y, w, h, fit: m.fit === 'whole' || m.fit === 'fill' ? m.fit : p.fit });
+          this.photos = [...this.photos.filter((q) => q !== p), p]; // the one just touched lies on top
+        }
+        this.arranged = m.t === 'placePhoto';
+        this.newPicture();
+        return null;
+      }
+      case 'start':
+        if (!host) return 'Only the host can start.';
+        if (!lobby) return 'The battle has started.';
+        if (this.members.some((x) => x.uploading)) return 'A photo is still uploading.';
+        if (!this.on('defender').some((x) => x.connected)) return 'Wait for a defender.';
+        if (!this.on('attacker').some((x) => x.connected)) return 'Wait for at least one attacker.';
+        for (const x of this.members.filter((y) => !y.connected)) this.remove(x); // the board is sized for the people here
+        this.begin();
+        return null;
+      case 'again':
+        if (this.game?.phase !== 'over') return 'Finish this battle first.';
+        if (this.solo) this.begin();
+        else if (!host) return 'Only the host can start another.';
+        else {
+          this.game = null;
+          this.needDefender();
+          this.syncClock();
+        }
+        return null;
+      case 'kick': {
+        if (!host) return 'Only the host can remove people.';
+        const who = this.member(m.id);
+        if (!who || who === me) return null;
+        // clearing away a stale entry of someone who dropped out must not lock their device out
+        if (who.device && who.connected && !this.members.some((x) => x !== who && x.device === who.device)) this.banned.add(who.device);
+        this.kicked.add(who.id);
+        this.say(`${who.name} was removed.`);
+        this.remove(who);
+        return null;
+      }
+      case 'act': {
+        if (!this.game) return 'The battle has not started.';
+        if (!m.a || typeof m.a !== 'object') return "That didn't work. Try again.";
+        const e = act(this.game, { side: me.side, id: me.id }, m.a, this.rules, this.here());
+        this.syncClock();
+        return e;
+      }
+      default:
+        return 'Unknown move.';
+    }
+  }
+
+  /** Changing to the attack takes that player's photos off the board: they are for the other side to uncover. */
+  private toSide(m: Member, side: Side) {
+    m.side = side;
+    if (side === 'attacker') this.dropPhotosOf(m.id);
+  }
+
+  private setup(me: Member, s: Partial<StratSettings>): string | null {
+    const next = { ...this.settings };
+    if (s.picture !== undefined) {
+      if (me.side !== 'defender') return 'Only a defender chooses the picture.';
+      if (Number.isInteger(s.picture) && PICTURES[s.picture!]) next.picture = s.picture!;
+      this.settings = next;
+      this.newPicture();
+    }
+    if (s.turnSeconds !== undefined || s.tune !== undefined || s.teams !== undefined) {
+      if (me.id !== this.hostId) return 'Only the host changes the rules.';
+      if (typeof s.teams === 'boolean' && s.teams !== next.teams) {
+        if (this.members.some((x) => x.uploading)) return 'A photo is still uploading.';
+        if (!s.teams) {
+          if (this.members.length > MAX_ATTACKERS + 1) return `One defender can face ${MAX_ATTACKERS} attackers at most, and there are too many of you.`;
+          const keep = this.on('defender').find((x) => x.id === this.hostId) ?? this.on('defender')[0];
+          for (const x of this.on('defender')) if (x !== keep) this.toSide(x, 'attacker');
+        }
+        next.teams = s.teams;
+      }
+      if (TURN_TIMERS.includes(s.turnSeconds!)) next.turnSeconds = s.turnSeconds!;
+      if (s.tune && typeof s.tune === 'object') {
+        next.tune = {};
+        for (const [k, [min, max]] of Object.entries(TUNE_LIMITS) as [keyof Tune, [number, number]][]) {
+          const v = s.tune[k];
+          if (Number.isInteger(v)) next.tune[k] = Math.max(min, Math.min(max, v!));
+        }
+      }
+      this.settings = next;
+    }
+    return null;
+  }
+
+  /** Which tiles of the picture someone may see, or null for none of it yet. The defender's own copy is whole. */
+  private shownTo(m: Member): boolean[] | 'all' | null {
+    if (m.side === 'defender') return 'all';
+    const g = this.game;
+    if (!g || g.phase === 'prep') return null;
+    // without its defender there is nothing left to win
+    if (!this.solo && !this.on('defender').length) return null;
+    if (g.phase === 'over' && g.winner === 'attacker' && this.rules.win.showPicture) return g.board.tiles.map(() => true);
+    return g.board.tiles.map((t) => t.owner === 'attacker');
+  }
+  private allTiles(size: number) {
+    return Array.from({ length: size * size }, () => true);
+  }
+  /** A small copy of one photo, for the defenders to arrange. */
+  thumb(imgKey: string, id: string): Promise<Buffer> | null {
+    const me = this.members.find((m) => m.imgKey === imgKey);
+    const p = this.photos.find((x) => x.id === id);
+    if (me?.side !== 'defender' || !p) return null;
+    return photoThumb(p.src, p.ownerId === me.id ? null : `${me.name} · ${this.code}`);
+  }
+  picture(imgKey: string): Promise<Buffer> | null {
+    const me = this.members.find((m) => m.imgKey === imgKey);
+    const shown = me && this.shownTo(me);
+    if (!me || !shown) return null;
+    const size = this.laidFor;
+    const squareKey = `${this.pictureNo}|${size}`;
+    if (this.square?.key !== squareKey) this.square = { key: squareKey, image: squarePicture(this.settings.picture, this.photos.map((p) => ({ ...p })), size) };
+    const square = this.square.image;
+    // a defender's own photos are clean; with anyone else's on the board, the copy has their name across it
+    if (shown === 'all' && this.photos.every((p) => p.ownerId === me.id)) return square;
+    const open = shown === 'all' ? this.allTiles(size) : shown;
+    const copyKey = `${squareKey}|${open.map(Number).join('')}`;
+    let copy = this.copies.get(me.id);
+    if (copy?.key !== copyKey) this.copies.set(me.id, (copy = { key: copyKey, image: square.then((s) => coveredPicture(s, size, open, `${me.name} · ${this.code}`)) }));
+    return copy.image;
+  }
+
+  view(me: Member): StratView {
+    const g = this.game;
+    const side = me.side;
+    const rules = g ? this.rules : this.rulesNow();
+    const turn = g && turnView(g, side);
+    const defending = side === 'defender';
+    return {
+      code: this.code,
+      you: me.id,
+      side,
+      host: me.id === this.hostId,
+      solo: this.solo,
+      phase: g?.phase ?? 'lobby',
+      settings: this.settings,
+      members: this.members.map((m) => ({
+        id: m.id,
+        name: m.name,
+        avatar: m.avatar,
+        connected: m.connected,
+        host: m.id === this.hostId,
+        side: m.side,
+        ready: g?.phase === 'prep' && g.ready.includes(m.id),
+        ap: turn?.ap.by[m.id] ?? 0,
+        passed: !!turn?.passed.includes(m.id),
+        done: !!turn?.done.includes(m.id),
+      })),
+      defenderNames: this.solo === 'defender' ? ['The computer'] : this.on('defender').map((m) => m.name),
+      rules,
+      board: g ? boardFor(g, side) : null,
+      turn: g?.turn ?? 'attacker',
+      round: g?.round ?? 1,
+      ap: { shared: turn?.ap.shared ?? 0 },
+      held: Object.fromEntries(Object.entries(turn?.held ?? {}).map(([u, h]) => [u, h.by])),
+      land: { held: g ? held(g.board, 'attacker') : rules.board * rules.attackerRows, need: g ? tilesToWin(g.board, rules) : Math.ceil(rules.board ** 2 * rules.win.share), total: rules.board ** 2 },
+      picture: this.shownTo(me) ? `/img/strat/${this.code}/${me.imgKey}/n${this.pictureNo}x${this.laidFor}x${defending ? 0 : (g?.landNo ?? 0)}.webp` : null,
+      photos: defending
+        ? this.photos.map(({ id, x, y, w, h, fit, ownerId }) => ({ id, x, y, w, h, fit, from: this.member(ownerId)?.name ?? '', mine: ownerId === me.id, thumb: `/img/strat/${this.code}/${me.imgKey}/${id}.webp` }))
+        : [],
+      uploadUrl: defending && (!g || g.phase === 'prep') ? `/upload/strat/${this.code}/${me.imgKey}` : undefined,
+      endsIn: this.endsAt === null ? null : Math.max(0, this.endsAt - Date.now()),
+      winner: g?.winner ?? null,
+      why: g?.why ?? '',
+      log: g ? logFor(g, side) : [],
+      chat: this.chat.filter((c) => !c.team || c.team === side),
+    };
+  }
+}
