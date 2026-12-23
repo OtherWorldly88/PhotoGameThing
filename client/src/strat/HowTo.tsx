@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { around, inSight } from '../../../shared/strat/board.ts';
 import type { Rules } from '../../../shared/strat/config.ts';
-import type { Board as Grid, Kind, Side, Unit } from '../../../shared/strat/types.ts';
+import type { Board as Grid, Kind, Seat, Side, Unit } from '../../../shared/strat/types.ts';
 import { art, Modal } from '../ui.tsx';
 import { Board, type Hint } from './Board.tsx';
 import { TowerArt, TrapArt, UnitArt, WallArt } from './Pieces.tsx';
@@ -9,15 +9,17 @@ import { TowerArt, TrapArt, UnitArt, WallArt } from './Pieces.tsx';
 const KEY = (side: Side) => `strat-tutorial-${side}`;
 const seen = new Set<Side>();
 /** Opens by itself the first time someone plays each side, and from the button in the top bar after that. */
-export function useHowTo(side: Side) {
+export function useHowTo(seat: Seat) {
+  const side = seat === 'watcher' ? 'attacker' : seat;
   const [open, setOpen] = useState(false);
   useEffect(() => {
+    if (seat === 'watcher') return;
     try {
       if (!seen.has(side) && !localStorage.getItem(KEY(side))) setOpen(true);
     } catch {
       if (!seen.has(side)) setOpen(true);
     }
-  }, [side]);
+  }, [side, seat]);
   const close = () => {
     seen.add(side);
     setOpen(false);
@@ -48,7 +50,7 @@ function Picture({ scene, rules, children }: { scene: Scene; rules: Rules; child
   const { taken = 2, units = [], walls = [], towers = [], traps = [], hints, reach } = scene;
   const board: Grid = {
     size: N,
-    tiles: Array.from({ length: N * N }, (_, i) => ({ owner: i < taken * N || units.some(([s, k, u]) => u === i && s === 'attacker' && k !== 'scout') ? 'attacker' : 'defender', structure: walls.includes(i) ? 'wall' : towers.includes(i) ? 'tower' : null, trap: traps.includes(i), found: traps.includes(i) && !!units.some(([, k]) => k === 'scout') })),
+    tiles: Array.from({ length: N * N }, (_, i) => ({ owner: i < taken * N || units.some(([s, k, u]) => u === i && s === 'attacker') ? 'attacker' : 'defender', structure: walls.includes(i) ? 'wall' : towers.includes(i) ? 'tower' : null, trap: traps.includes(i), found: traps.includes(i) && !!units.some(([, k]) => k === 'scout') })),
     units: units.map(([side, kind, u], i): Unit => ({ id: `d${i}`, side, kind, at: u, seen: true })),
   };
   return (
@@ -119,7 +121,7 @@ function lessons(rules: Rules, side: Side): Lesson[] {
       title: 'Spending action points',
       text: (
         <>
-          <p>Sides take turns. Each turn your side gets action points, shared out between teammates: {rules.attackerAp} for the attackers and {rules.defenderAp} for the defenders here. Tap a unit, then tap a marked tile. The number on a tile is what it costs to get there.</p>
+          <p>Sides take turns. Each turn your side gets action points, shared out between teammates: {rules.attackerAp} for the attackers and {rules.defenderAp} for the defenders here. Tap a unit, then tap a marked tile. The number on a tile is what it costs to get there. When a side has several players, a unit wears the face of whoever last used it, and their name if that was this turn.</p>
           <table className="st-costs">
             <thead>
               <tr>
@@ -133,6 +135,7 @@ function lessons(rules: Rules, side: Side): Lesson[] {
                 ['Move one tile on your own land', cost.move, cost.move],
                 ["Move onto the other side's land, and take it", cost.enterEnemyLand, cost.retake],
                 ['Shoot or strike', cost.ranged, cost.ranged],
+                ['Each further attack by the same unit this turn', `+${cost.again}`, `+${cost.again}`],
                 ['Take back a tile without moving anyone', '', cost.reclaim],
               ].map(([what, a, d]) => (
                 <tr key={what}>
@@ -146,7 +149,7 @@ function lessons(rules: Rules, side: Side): Lesson[] {
             </tbody>
           </table>
           <p>Units move up, down, left and right, in a straight line for as far as your points last. One that runs into something hidden, or an attacker that uncovers something, stops there and keeps the rest of its points. Not using your points? Pass puts them in a pool for your team.</p>
-          {yours('Scouts are the exception: they cross enemy land for 1, but never take it.', 'You can only take back a tile from afar if it is empty and touches your own land.')}
+          {yours('Spread your attacks out: a second attack by the same unit costs more than a first by another.', 'You can only take back a tile from afar if it is empty and touches your own land.')}
         </>
       ),
       scene: attacking ? { units: [['attacker', 'knight', at(2, 1)]], hints: { [at(2, 0)]: mark('step', cost.move), [at(1, 1)]: mark('step', cost.move), [at(3, 1)]: mark('step', cost.move), [at(2, 2)]: mark('take', cost.enterEnemyLand) } } : { units: [['defender', 'knight', at(1, 2)]], hints: { [at(1, 1)]: mark('take', cost.retake), [at(0, 2)]: mark('step', cost.move), [at(2, 2)]: mark('step', cost.move), [at(1, 3)]: mark('step', cost.move), [at(3, 1)]: mark('reclaim', cost.reclaim), [at(4, 1)]: mark('reclaim', cost.reclaim) } },
@@ -220,8 +223,8 @@ function lessons(rules: Rules, side: Side): Lesson[] {
             The attackers' eyes. It finds every hidden unit and trap within {plural(units.scout.sight, 'tile')} of it, corners included, and the <b>flag</b> too. The whole team sees what it finds. Units stay in sight until they move, but a trap shows only while a Scout is beside it.
           </p>
           <ul>
-            <li>It crosses enemy land for {cost.move} point a tile.</li>
-            <li>It can't take land or fight, and is lost if it walks into a hidden enemy or a trap.</li>
+            <li>It takes land like the others, for {cost.enterEnemyLand} points a tile.</li>
+            <li>It can't fight, and is lost if it walks into a hidden enemy or a trap.</li>
             <li>It can reach the flag, and that wins the battle.</li>
           </ul>
           {yours('It stops as soon as it finds something, so you can send it a long way and look before the next step. Remember where the traps were when it moves on.', 'You are told when a Scout spots something. Shoot it, or move the unit it found to hide it again.')}

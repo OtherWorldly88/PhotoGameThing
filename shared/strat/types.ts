@@ -1,6 +1,8 @@
 import type { Item } from './config.ts';
 
 export type Side = 'attacker' | 'defender';
+/** Where someone in a room sits. Watchers play for neither side. */
+export type Seat = Side | 'watcher';
 /** The units that move and fight. */
 export type Soldier = 'scout' | 'knight' | 'archer' | 'bomber';
 /** The defence's flag stands on the board like a unit, but never moves. */
@@ -25,6 +27,10 @@ export interface Unit {
   hurt?: boolean;
   /** a defender's unit the attackers can currently see */
   seen: boolean;
+  /** how often it has fought or shot this turn: each time makes the next dearer */
+  attacks?: number;
+  /** who last moved or attacked with it, and when. `shown` is false if the attackers didn't see a defender's unit do so. */
+  moved?: { by: string; round: number; shown: boolean };
 }
 export interface Board {
   size: number;
@@ -39,6 +45,8 @@ export interface LogEntry {
   at?: number;
   /** who may read it: a hidden move is only in the defender's own history */
   to: 'all' | Side;
+  /** the player who did it */
+  by?: string;
 }
 
 export interface GameState {

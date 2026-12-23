@@ -1,6 +1,6 @@
 import { rulesFor, TUNE_LIMITS, type Tune } from '../../../shared/strat/config.ts';
 import { TURN_TIMERS, type StratMember, type StratView } from '../../../shared/strat/room.ts';
-import type { Side } from '../../../shared/strat/types.ts';
+import type { Seat, Side } from '../../../shared/strat/types.ts';
 import { Face } from '../code/Face.tsx';
 import { Panel } from '../ui.tsx';
 import { send } from './net.ts';
@@ -8,21 +8,21 @@ import { AddPhotos, PhotoList, UnderPicture } from './Photos.tsx';
 
 export function Lobby({ view }: { view: StratView }) {
   const { teams } = view.settings;
-  const of = (side: Side) => view.members.filter((m) => m.side === side);
+  const of = (side: Seat) => view.members.filter((m) => m.side === side);
   const ready = (side: Side) => of(side).filter((m) => m.connected).length;
   const [attackers, defending] = [ready('attacker'), ready('defender')];
   const one = (m: StratMember) => {
     const other: Side = m.side === 'attacker' ? 'defender' : 'attacker';
-    const canMove = m.connected && (teams ? view.host || m.id === view.you : view.host && m.side === 'attacker');
+    const canMove = m.connected && m.side !== 'watcher' && (teams ? view.host || m.id === view.you : view.host && m.side === 'attacker');
     return (
-      <li key={m.id} className={m.side}>
+      <li key={m.id} className={m.side === 'watcher' ? 'watches' : m.side}>
         <Face avatar={m.avatar} size={48} />
         <span className="grow">
           <b>
             {m.name}
             {m.id === view.you ? ' (you)' : ''}
           </b>
-          <small>{!m.connected ? 'away' : m.side === 'defender' ? 'Defender' : 'Attacker'}</small>
+          <small>{!m.connected ? 'away' : m.side === 'defender' ? 'Defender' : m.side === 'attacker' ? 'Attacker' : m.asking ? `Asking to ${m.asking === 'attacker' ? 'attack' : 'defend'}` : 'Watching'}</small>
         </span>
         {canMove && (
           <button className="btn tiny" onClick={() => send({ t: 'side', id: m.id, side: other })}>
@@ -54,6 +54,11 @@ export function Lobby({ view }: { view: StratView }) {
             {of('attacker').map(one)}
           </ul>
         </div>
+        {of('watcher').length > 0 && (
+          <ul className="st-sides" aria-label="Watching">
+            {of('watcher').map(one)}
+          </ul>
+        )}
         {view.host ? (
           <div className="cc-go">
             <button className="btn primary big" disabled={!attackers || !defending} onClick={() => send({ t: 'start' })}>
@@ -61,7 +66,9 @@ export function Lobby({ view }: { view: StratView }) {
             </button>
             <span className="small">
               {!attackers
-                ? view.members.length > 1
+                ? of('watcher').length
+                  ? 'Your friends are watching. Let one in when they ask to play.'
+                  : view.members.length > 1
                   ? 'Someone has to attack.'
                   : 'Send the link to at least one friend to begin.'
                 : !defending

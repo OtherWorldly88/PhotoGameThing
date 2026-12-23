@@ -114,12 +114,10 @@ describe('setting up the attack', () => {
     ok(act(g, A, { t: 'clearAll' }, r, HERE));
     assert.equal(g.board.units.length, 0);
   });
-  it('needs someone who can take land, and gives a team that picks nobody the suggested army', () => {
+  it('needs someone, and gives a team that picks nobody the suggested army', () => {
     const r = rulesFor(1);
     const g = newGame(r);
-    ok(act(g, A, { t: 'place', item: 'scout', at: spot(r, 0) }, r, HERE));
     assert.match(act(g, A, { t: 'ready', on: true }, r, HERE)!, /take land/);
-    ok(act(g, A, { t: 'clearAll' }, r, HERE));
     beginBattle(g, r, HERE);
     assert.deepEqual(recruited(g.board), r.army);
   });
@@ -206,13 +204,12 @@ describe('moving and capturing', () => {
     assert.match(act(g, A, { t: 'move', unit: k.id, to: at(2, 5) }, r, here)!, /costs 2/);
     assert.equal(k.at, at(2, 6));
   });
-  it('lets Scouts cross enemy land for 1 without taking it', () => {
+  it('lets Scouts take land like the others', () => {
     const { g, r, add, here } = battle();
     const s = add('attacker', 'scout', at(2, 6));
     ok(act(g, A, { t: 'move', unit: s.id, to: at(2, 5) }, r, here));
-    assert.equal(s.at, at(2, 5));
-    assert.equal(g.board.tiles[at(2, 5)].owner, 'defender');
-    assert.equal(pointsFor(g, A), r.attackerAp - 1);
+    assert.equal(g.board.tiles[at(2, 5)].owner, 'attacker');
+    assert.equal(pointsFor(g, A), r.attackerAp - 2);
   });
   it('is only for your own units, on your own turn', () => {
     const { g, r, add, here } = battle();
@@ -407,6 +404,28 @@ describe('fighting', () => {
     assert.ok(!g.board.units.includes(e));
     assert.equal(pointsFor(g, A), r.attackerAp - 1);
     assert.equal(g.board.tiles[at(1, 5)].owner, 'defender');
+  });
+  it('costs the same unit 1 more each time in a turn, whether it shoots or storms, but not the next unit', () => {
+    const { g, r, add, defend, here } = battle();
+    const a = add('attacker', 'archer', at(3, 6));
+    const k = add('attacker', 'knight', at(1, 6));
+    const foes = [2, 3, 4].map((x) => add('defender', 'archer', at(x, 5), true));
+    for (const [i, e] of foes.entries()) {
+      const before = pointsFor(g, A);
+      assert.equal(strikes(g.board, a, r)[0].cost, i + 1);
+      ok(act(g, A, { t: 'attack', unit: a.id, at: e.at }, r, here));
+      assert.equal(before - pointsFor(g, A), i + 1);
+    }
+    const [one, two] = [add('defender', 'archer', at(1, 5), true), add('defender', 'archer', at(1, 4), true)];
+    const cost = (to: number) => steps(g.board, k, r).find((s) => s.to === to)!.cost;
+    assert.equal(cost(one.at), 2);
+    ok(act(g, A, { t: 'move', unit: k.id, to: one.at }, r, here));
+    assert.deepEqual([cost(two.at), cost(at(0, 5))], [3, 2], 'only an attack costs more');
+    g.ap = { shared: 0, by: { ann: 1 } };
+    assert.match(act(g, A, { t: 'attack', unit: k.id, at: two.at }, r, here)!, /costs 2/);
+    defend();
+    endTurn(g, r, here);
+    assert.equal(strikes(g.board, k, r)[0].cost, 1, 'a new turn starts afresh');
   });
   it('never lets a Scout start one', () => {
     const { g, r, add, here } = battle();
@@ -700,7 +719,7 @@ describe('action points', () => {
 });
 
 describe('winning', () => {
-  it('takes 60% of the land', () => assert.equal(tilesToWin(newBoard(rulesFor(1)), rulesFor(1)), Math.ceil(144 * 0.6)));
+  it('takes half of the land', () => assert.equal(tilesToWin(newBoard(rulesFor(1)), rulesFor(1)), Math.ceil(144 * 0.5)));
   it('goes to the attackers when they hold enough land', () => {
     const { g, r, add, here } = battle();
     let need = tilesToWin(g.board, r) - held(g.board, 'attacker') - 1;
@@ -894,6 +913,26 @@ describe('what attackers are told', () => {
     assert.equal(JSON.stringify([boardFor(g, 'attacker'), logFor(g, 'attacker'), turnView(g, 'attacker')]), before);
     assert.match(logFor(g, 'defender').at(-1)!.text, /moved/);
   });
+  it('shows both sides who last used a unit, unless the attackers never saw it act', () => {
+    const { g, r, add, defend, here } = battle({ attacker: ['ann', 'bob'], defender: ['dee'] });
+    const k = add('attacker', 'knight', at(2, 6));
+    ok(act(g, B, { t: 'move', unit: k.id, to: at(3, 6) }, r, here));
+    for (const side of ['attacker', 'defender'] as const) {
+      assert.equal(boardFor(g, side).units.find((u) => u.id === k.id)!.moved!.by, 'bob');
+      assert.equal(logFor(g, side).at(-1)!.by, 'bob');
+    }
+    const [hidden, bold] = [add('defender', 'knight', at(6, 2)), add('defender', 'archer', at(3, 5))];
+    defend();
+    ok(act(g, D, { t: 'move', unit: hidden.id, to: at(5, 2) }, r, here));
+    ok(act(g, D, { t: 'attack', unit: bold.id, at: k.at }, r, here));
+    hidden.seen = true;
+    const view = boardFor(g, 'attacker').units;
+    assert.equal(view.find((u) => u.at === bold.at)!.moved!.by, 'dee');
+    assert.ok(!('moved' in view.find((u) => u.at === hidden.at)!));
+    assert.equal(boardFor(g, 'defender').units.find((u) => u.id === hidden.id)!.moved!.by, 'dee');
+    assert.ok(!logFor(g, 'attacker').some((e) => e.kind === 'turn' && e.by));
+  });
+
   it('shows a unit that has fought until it slips away, never under its real id', () => {
     const { g, r, hidden, defend, here } = setup();
     hidden.seen = true;
@@ -945,7 +984,7 @@ it('stays lawful through hundreds of random moves', () => {
       const out = g.board.units.filter((x) => x.at >= 0);
       assert.equal(new Set(g.board.units.map((x) => x.at)).size, g.board.units.length, 'one unit to a tile');
       assert.ok(out.every((x) => g.board.tiles[x.at].structure !== 'wall'), 'nobody stands on a wall');
-      assert.ok(out.every((x) => x.kind === 'scout' || g.board.tiles[x.at].owner === x.side), 'units hold the land they stand on');
+      assert.ok(out.every((x) => g.board.tiles[x.at].owner === x.side), 'units hold the land they stand on');
       assert.ok(g.ap.shared >= 0 && Object.values(g.ap.by).every((v) => v >= 0), 'no negative points');
     }
   }

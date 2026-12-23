@@ -8,9 +8,9 @@ import { act, beginBattle, endTurn, finish, newGame, releaseHolds, settlePrep, s
 import { boxFits, cleanLook, evenLayout, PLAIN, type Piece } from '../../shared/strat/layout.ts';
 import { pointsFor } from '../../shared/strat/points.ts';
 import { suggestArmy, suggestDefence } from '../../shared/strat/prep.ts';
-import { PHOTOS_EACH, PHOTOS_MAX, PICTURES, TURN_TIMERS, type StratChat, type StratMsg, type StratPack, type StratSettings, type StratView } from '../../shared/strat/room.ts';
+import { MAX_WATCHERS, PHOTOS_EACH, PHOTOS_MAX, PICTURES, TURN_TIMERS, type StratChat, type StratMsg, type StratPack, type StratSettings, type StratView } from '../../shared/strat/room.ts';
 import { tilesToWin } from '../../shared/strat/territory.ts';
-import type { Actor, GameState, Here, Side } from '../../shared/strat/types.ts';
+import type { Actor, GameState, Here, Seat, Side } from '../../shared/strat/types.ts';
 import { boardFor, logFor, turnView } from '../../shared/strat/view.ts';
 import { dropUpload, hasMotion, type PhotoSource } from '../photos.ts';
 import { botMove } from './bots.ts';
@@ -41,7 +41,10 @@ export interface Member {
   awaySince: number;
   /** away past the grace time, with their points handed back */
   stoodDown: boolean;
-  side: Side;
+  side: Seat;
+  /** the side a watcher has asked the host to play on, and whether the last request was turned down */
+  asking: Side | null;
+  turnedDown: boolean;
   uploading: boolean;
   /** the photo they have open after winning, and every one they have opened */
   viewing: string | null;
@@ -122,20 +125,24 @@ export class StratRoom {
   private inBattle() {
     return !!this.game && this.game.phase !== 'over';
   }
-  /** Where a newcomer goes: with one defender they attack, and in teams they even up the sides. */
-  private sideFor(device: string | null): Side | null {
-    if (this.solo) return this.solo === 'attacker' ? 'defender' : 'attacker';
-    const [a, d] = [this.on('attacker').length, this.on('defender').length];
-    const before = this.inBattle() && device ? this.played.get(device) : undefined;
-    const want = before ?? (this.settings.teams ? (d < a ? 'defender' : 'attacker') : d ? 'attacker' : 'defender');
-    const room = (s: Side) => (s === 'attacker' ? a < MAX_ATTACKERS : d < (this.settings.teams ? MAX_DEFENDERS : 1));
-    if (room(want)) return want;
-    if (before === 'defender') return null;
-    const other = want === 'attacker' ? 'defender' : 'attacker';
-    return room(other) ? other : null;
+  /** The sides a watcher could play on now. Whoever has already played in this battle can only go back to their own side. */
+  private openSides(m: Member): Side[] {
+    if (m.side !== 'watcher' || this.solo || this.game?.phase === 'over') return [];
+    const before = this.inBattle() && m.device ? this.played.get(m.device) : undefined;
+    const most = { attacker: MAX_ATTACKERS, defender: this.settings.teams ? MAX_DEFENDERS : 1 };
+    return (['attacker', 'defender'] as const).filter((s) => this.on(s).length < most[s] && (!before || s === before));
   }
-  say(text: string, by: Member | null = null, team = false) {
-    this.chat.push({ id: ++this.chatId, name: by?.name ?? '', avatar: by?.avatar ?? null, text, by: by?.id ?? null, ...(team && by ? { team: by.side } : {}) });
+  private letIn(m: Member, side: Side): string | null {
+    if (!this.openSides(m).includes(side)) return this.game?.phase === 'over' ? 'Wait until the next battle is being set up.' : 'There is no space for them on that side.';
+    Object.assign(m, { side, asking: null, turnedDown: false });
+    // a watcher's copies are not a player's
+    this.copies.delete(m.id);
+    if (this.inBattle() && m.device) this.played.set(m.device, side);
+    this.say(`${m.name} joined the ${side === 'attacker' ? 'attackers' : 'defenders'}.`);
+    return null;
+  }
+  say(text: string, by: Member | null = null, team = false, photo?: string) {
+    this.chat.push({ id: ++this.chatId, name: by?.name ?? '', avatar: by?.avatar ?? null, text, by: by?.id ?? null, ...(team && by && by.side !== 'watcher' ? { team: by.side } : {}), ...(photo ? { photo } : {}) });
     if (this.chat.length > 150) this.chat.shift();
   }
 
@@ -150,8 +157,9 @@ export class StratRoom {
       return same;
     }
     if (same) return 'Someone here already has that name.';
-    const side = this.sideFor(device);
-    if (!side) return 'There is no space left in this room.';
+    // whoever opens the room defends it. Everyone after them watches until the host lets them play.
+    const side: Seat = this.solo === 'defender' ? 'attacker' : this.members.length ? 'watcher' : 'defender';
+    if (side === 'watcher' && this.members.filter((x) => x.side === 'watcher').length >= MAX_WATCHERS) return 'There is no space left in this room.';
     const m: Member = {
       id: key('m'),
       token: key('t'),
@@ -163,6 +171,8 @@ export class StratRoom {
       awaySince: 0,
       stoodDown: false,
       side,
+      asking: null,
+      turnedDown: false,
       uploading: false,
       viewing: null,
       viewed: [],
@@ -170,8 +180,7 @@ export class StratRoom {
     this.members.push(m);
     if (!this.hostId) {
       this.hostId = m.id;
-    } else this.say(`${m.name} joined.`); // someone who comes in during a battle can use the shared points, and gets their own next turn
-    if (this.inBattle() && device) this.played.set(device, side);
+    } else this.say(`${m.name} is watching.`);
     return m;
   }
   remove(m: Member) {
@@ -190,7 +199,7 @@ export class StratRoom {
     }
     this.dropPhotosOf(m.id); // their photos leave with them
     if (this.hostId === m.id) {
-      const next = this.members.find((x) => x.connected) ?? this.members[0];
+      const next = this.members.find((x) => x.connected && x.side !== 'watcher') ?? this.members.find((x) => x.connected) ?? this.members[0];
       this.hostId = next?.id ?? '';
       if (next) this.say(`${next.name} is the host now.`);
     }
@@ -201,7 +210,7 @@ export class StratRoom {
   private needDefender() {
     if (this.solo || this.on('defender').length) return;
     const m = this.member(this.hostId);
-    if (m) m.side = 'defender';
+    if (m) Object.assign(m, { side: 'defender', asking: null, turnedDown: false });
   }
   private dropPhotosOf(ownerId: string, id?: string) {
     const gone = this.photos.filter((p) => p.ownerId === ownerId && (!id || p.id === id));
@@ -253,7 +262,7 @@ export class StratRoom {
     this.rules = this.rulesNow();
     this.game = newGame(this.rules);
     for (const m of this.members) Object.assign(m, { viewing: null, viewed: [] });
-    this.played = new Map(this.members.filter((m) => m.device).map((m) => [m.device!, m.side]));
+    this.played = new Map(this.members.flatMap((m) => (m.device && m.side !== 'watcher' ? [[m.device, m.side] as const] : [])));
     // a layout made for another board size can't be kept
     if (this.laidFor !== this.rules.board) {
       this.laidFor = this.rules.board;
@@ -342,17 +351,41 @@ export class StratRoom {
     switch (m.t) {
       case 'chat': {
         const text = withEmojis(String(m.text ?? '').trim().slice(0, 300));
-        if (text) this.say(text, me, m.team === true && !this.solo);
+        // only about the photo they really have open
+        const about = typeof m.photo === 'string' && m.photo === me.viewing && this.wonBy(me) ? m.photo : undefined;
+        if (text) this.say(text, me, m.team === true && !this.solo, about);
         return null;
       }
       case 'setup':
         return lobby ? this.setup(me, m.settings ?? {}) : 'The battle has started.';
+      case 'askJoin': {
+        if (me.side !== 'watcher') return 'You are already playing.';
+        if (m.side === null) {
+          me.asking = null;
+          return null;
+        }
+        if (!this.openSides(me).includes(m.side)) return this.game?.phase === 'over' ? 'Wait until the next battle is being set up.' : "You can't join that side right now.";
+        // there is nobody for the host to ask
+        if (host) return this.letIn(me, m.side);
+        me.asking = m.side;
+        me.turnedDown = false;
+        return null;
+      }
+      case 'letIn': {
+        if (!host) return 'Only the host can let people play.';
+        const who = this.member(m.id);
+        if (!who?.asking) return 'They are no longer asking.';
+        if (m.yes === true) return this.letIn(who, who.asking);
+        Object.assign(who, { asking: null, turnedDown: true });
+        return null;
+      }
       case 'side': {
         if (!lobby || this.solo) return 'The battle has started.';
         const to = this.member(m.id);
         if (!to?.connected) return "They aren't here right now.";
         if (m.side !== 'attacker' && m.side !== 'defender') return 'Pick a side.';
         if (!host && (to !== me || !this.settings.teams)) return this.settings.teams ? 'You can only choose your own side.' : 'Only the host can choose the defender.';
+        if (to.side === 'watcher') return 'They have to ask to play first.';
         if (to.side === m.side) return null;
         if (this.members.some((x) => x.uploading)) return 'A photo is still uploading.';
         if (this.settings.teams) {
@@ -445,6 +478,7 @@ export class StratRoom {
       case 'act': {
         if (!this.game) return 'The battle has not started.';
         if (!m.a || typeof m.a !== 'object') return "That didn't work. Try again.";
+        if (me.side === 'watcher') return 'You are watching. Ask to play first.';
         const e = act(this.game, { side: me.side, id: me.id }, m.a, this.rules, this.here());
         this.syncClock();
         return e;
@@ -473,7 +507,7 @@ export class StratRoom {
       if (typeof s.teams === 'boolean' && s.teams !== next.teams) {
         if (this.members.some((x) => x.uploading)) return 'A photo is still uploading.';
         if (!s.teams) {
-          if (this.members.length > MAX_ATTACKERS + 1) return `One defender can face ${MAX_ATTACKERS} attackers at most, and there are too many of you.`;
+          if (this.on('attacker').length + this.on('defender').length > MAX_ATTACKERS + 1) return `One defender can face ${MAX_ATTACKERS} attackers at most, and there are too many of you.`;
           const keep = this.on('defender').find((x) => x.id === this.hostId) ?? this.on('defender')[0];
           for (const x of this.on('defender')) if (x !== keep) this.toSide(x, 'attacker');
         }
@@ -507,7 +541,8 @@ export class StratRoom {
     if (!g || g.phase === 'prep') return null;
     // without its defender there is nothing left to win
     if (!this.solo && !this.on('defender').length) return null;
-    if (this.wonImage()) return g.board.tiles.map(() => true);
+    // watchers haven't won anything: they keep to what was uncovered
+    if (this.wonImage() && m.side === 'attacker') return g.board.tiles.map(() => true);
     return g.board.tiles.map((t) => t.owner === 'attacker');
   }
   private allTiles(size: number) {
@@ -644,7 +679,7 @@ export class StratRoom {
   /** The whole image, moving, for the defenders. */
   movie(imgKey: string): Promise<Buffer | null> | null {
     const me = this.members.find((m) => m.imgKey === imgKey);
-    const now = me && this.wonImage() ? this.movingFor(me) : null;
+    const now = me?.side === 'defender' && this.wonImage() ? this.movingFor(me) : null;
     if (!me || !now || now.open.some((open, at) => now.film.moving[at] && !open)) return null;
     return this.filmCopy(`${me.id}|all`, `${now.key}|${this.nameOn(me)}`, () => filmWhole(now.film, this.nameOn(me)));
   }
@@ -699,6 +734,8 @@ export class StratRoom {
       code: this.code,
       you: me.id,
       side,
+      canAsk: this.openSides(me),
+      turnedDown: me.turnedDown,
       host: me.id === this.hostId,
       solo: this.solo,
       phase: g?.phase ?? 'lobby',
@@ -710,6 +747,7 @@ export class StratRoom {
         connected: m.connected,
         host: m.id === this.hostId,
         side: m.side,
+        asking: m.asking,
         ready: g?.phase === 'prep' && g.ready.includes(m.id),
         ap: turn?.ap.by[m.id] ?? 0,
         passed: !!turn?.passed.includes(m.id),

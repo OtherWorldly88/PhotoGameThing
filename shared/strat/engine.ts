@@ -64,6 +64,7 @@ export function settlePrep(g: GameState, r: Rules, here: Here) {
 /** Ends the current side's turn. `here` is who is connected, to share out the next turn's points. */
 export function endTurn(g: GameState, r: Rules, here: Here) {
   if (g.phase !== 'battle') return;
+  for (const u of g.board.units) delete u.attacks;
   g.held = {};
   g.passed = [];
   g.done = [];
@@ -119,7 +120,15 @@ const letGo = (g: GameState, id: string) => {
   for (const [u, h] of Object.entries(g.held)) if (h.by === id) delete g.held[u];
 };
 
+const NOT_MINE: LogKind[] = ['turn', 'over', 'spot'];
 export function act(g: GameState, me: Actor, a: Action, r: Rules, here: Here, now = Date.now()): string | null {
+  const start = g.log.length;
+  const no = play(g, me, a, r, here, now);
+  // the history says who did what
+  if (g.phase !== 'prep') for (const e of g.log.slice(start)) if (!NOT_MINE.includes(e.kind)) e.by = me.id;
+  return no;
+}
+function play(g: GameState, me: Actor, a: Action, r: Rules, here: Here, now: number): string | null {
   if (g.phase === 'over') return 'The battle is over.';
   if (g.phase === 'prep') return actPrep(g, me, a, r, here);
   if (g.turn !== me.side) return me.side === 'defender' ? "It's the attackers' turn." : "It's the defenders' turn.";
@@ -142,6 +151,7 @@ export function act(g: GameState, me: Actor, a: Action, r: Rules, here: Here, no
       const e = a.t === 'move' ? march(g, me, u, a.to, r) : strike(g, me, u, a.at, r);
       if (e) return e;
       if (a.t === 'attack') reveal(g, r);
+      u.moved = { by: me.id, round: g.round, shown: u.side === 'attacker' || u.seen };
       letGo(g, me.id);
       delete g.held[u.id];
       busyAgain(g, me);
@@ -312,12 +322,13 @@ function reveal(g: GameState, r: Rules) {
 function strike(g: GameState, me: Actor, u: Unit, at: number, r: Rules): string | null {
   const s = strikes(g.board, u, r).find((x) => x.target.at === at);
   if (!s) return 'There is nothing you can attack there.';
-  if (pointsFor(g, me) < s.cost) return 'You have no action points left.';
+  if (pointsFor(g, me) < s.cost) return s.cost > 1 ? `Attacking again with that unit costs ${s.cost} action points.` : 'You have no action points left.';
   spend(g, me, s.cost);
   if (!s.ranged) {
     settleFight(g, u, s.target, s.outcome, r, at);
     return null;
   }
+  u.attacks = (u.attacks ?? 0) + 1;
   u.seen = true;
   s.target.seen = true;
   const name = tileName(at, g.board.size);
@@ -336,6 +347,7 @@ const lower = (s: string) => s[0].toLowerCase() + s.slice(1);
 /** Works out a fight, removes whoever fell and shows whoever is left. `known` is the outcome if it was already worked out. */
 function settleFight(g: GameState, u: Unit, enemy: Unit, known: Outcome | undefined, r: Rules, at: number): Outcome {
   const out = known ?? fight(g.board, u, enemy, r);
+  u.attacks = (u.attacks ?? 0) + 1;
   u.seen = true;
   enemy.seen = true;
   const [a, d, name] = [who(u, r), lower(who(enemy, r)), tileName(at, g.board.size)];

@@ -355,17 +355,18 @@ When the battle starts, each attacker's browser fetches the whole board in the b
 
 ### Hidden information
 
-Attackers are never sent traps, units or the flag until they are uncovered or show themselves, nor the defence's points, or how many photos there are and where they lie. Main and team chat share one window: `/t` or the Team button talks to your side only, `/m` or Main to everyone, and team lines are marked `<TEAM>`. Neither side is sent the other's team lines. A hidden move sends them no message at all. Covered tiles are painted out of the picture on the server before it is sent.
+Attackers are never sent traps, units or the flag until they are uncovered or show themselves, nor the defence's points, or how many photos there are and where they lie. Main and team chat share one window: `/t` or the Team button talks to your side only, `/m` or Main to everyone, and team lines are marked `<TEAM>`. The same chat shows beside a photo an attacker has opened after a win. What they say there carries that photo's thumbnail: clear for the defenders, blurred for the winners, whose copy is only clear while it is open, and a plain frame for watchers. Neither side is sent the other's team lines. A hidden move sends them no message at all. Covered tiles are painted out of the picture on the server before it is sent.
 
 ### Assumptions to confirm
 
 - Ranks: Knight 3, Archer 2, Scout 1, Bomber 0. Equal ranks both fall, and an arrow that equals its target's rank still fells it. A weaker arrow wounds, and the next arrow from anyone brings the target down, so a Knight takes two. A tower adds 1 when attacked.
 - Movement goes up, down, left and right only. One tap sends a unit any distance in a straight line that its points can pay for, tile by tile. It stops early at a hidden enemy or a trap, and an attacker also stops when something is uncovered. The points for the rest of the way are kept. Arrows also go diagonally. Walls stop arrows, except from a tower, which shoots and sees over them. Units and scenery never do.
-- A trap destroys any attacker. Scouts can't start a fight, and one that walks into a hidden enemy is lost.
+- Each time a unit fights or shoots in a turn, its next attack that turn costs 1 more (`cost.again`): 1, then 2, then 3. That goes for both sides, and for storming an enemy in plain sight. Walking into someone hidden costs only the step.
+- A trap destroys any attacker. Scouts take land but can't start a fight, and one that walks into a hidden enemy is lost.
 - A Bomber that walks into an enemy, seen or hidden, goes off and both are lost. An enemy that attacks it first, by hand or with an arrow, brings it down unhurt.
 - Bombers can take land like other units. A blast leaves the tile with its owner.
 - Attackers see walls and towers once the battle starts. A defender's unit shows itself when it fights and is hidden again when it moves. The defender sees every attacker.
-- Attackers win on holding 60% of the board or reaching the defence's flag, and see the whole picture. The defence wins after 15 rounds, or when no attacker is left.
+- Attackers win on holding half of the board or reaching the defence's flag, and see the whole picture. The defence wins after 15 rounds, or when no attacker is left.
 - The flag is free, must be planted on an empty tile below the top row, and never moves. Any attacker who steps onto it wins; seeing it is not enough, and it can't be shot. A defence that runs out of time gets one planted for it.
 - A Scout finds hidden units, traps and the flag in the eight tiles around it, and an attacking Archer the units and the flag within its range. A unit stays in sight until it moves. A trap shows only while a Scout is beside it. The defence is told what has been found.
 - The attackers get 2 action points for each 1 the defence gets (`POINTS_RATIO`).
@@ -375,5 +376,7 @@ Attackers are never sent traps, units or the flag until they are uncovered or sh
 - The board is 12 to 20 tiles wide depending on the number of attackers. A host can pick 8 to 24, and the armies and points are scaled to match.
 - When the attackers win, the board is cleared and they get the image blurred, with the photos numbered. Each opens the photos one at a time, cropped and turned as the defender left them, with their name on it. The server only sends a clear photo while that player is marked as having it open, so the defenders always see who is looking at which one, and who has opened it before. A board with no photos shows its built-in picture clearly.
 - Team vs team: up to five on each side. Defenders share one army, one budget and their action points, just as attackers do. Each extra defender adds 2 points to the attack and 1 to the defence (`EXTRA_DEFENDER`), and shares the same budget.
+- Everyone but the person who opens the room starts as a watcher. They ask to attack or defend, and the host lets them in or not, in the room or during a battle but not after it has ended. Watchers see what the attackers see during a battle and nobody's setup before it, can't read team chat, and get none of the photos after a win. Someone who has played in a battle can only return to the same side of it. Up to 10 can watch.
+- When a side has several players, each unit shows the face of whoever last used it to both sides, with their name for that side's latest turn, and the history names them too. Attackers are told this about a defender's unit only if they saw it act.
 - Defenders on a team see each other's photos in full, with the viewer's name across them.
 - A player away for 20 seconds hands their points to the team. Anyone away for 5 minutes leaves the room, and the battle ends if that leaves a side empty. Rooms are kept in memory, so a server restart ends them.

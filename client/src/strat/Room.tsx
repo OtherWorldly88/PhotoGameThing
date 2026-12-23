@@ -1,21 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
-import { EMOJIS } from '../../../shared/code.ts';
 import { numbered, type Box } from '../../../shared/strat/layout.ts';
-import { chatCommand } from '../../../shared/strat/room.ts';
 import type { StratMember, StratView } from '../../../shared/strat/room.ts';
 import { Face } from '../code/Face.tsx';
-import { play, setMusic, setSound, useMusicOn, useSoundOn, useThinkingMusic } from '../code/sound.ts';
+import { setMusic, setSound, useMusicOn, useSoundOn, useThinkingMusic } from '../code/sound.ts';
 import { CopyButton, Modal, Panel } from '../ui.tsx';
 import { Battle } from './Battle.tsx';
 import { Board } from './Board.tsx';
 import { HowTo, useHowTo } from './HowTo.tsx';
 import { Lobby } from './Lobby.tsx';
 import { act, defendersOwn, leave, send, useSecondsLeft } from './net.ts';
+import { Talk } from './Talk.tsx';
 import { TurnCall } from './TurnCall.tsx';
 import { useNews } from './news.ts';
 import { PhotoList } from './Photos.tsx';
 import { Prize } from './Prize.tsx';
 import { Prepare } from './Prepare.tsx';
+import { Requests, WatchBar } from './Watch.tsx';
 
 type Tab = 'game' | 'team' | 'chat';
 
@@ -29,7 +29,7 @@ export function Room({ view }: { view: StratView }) {
   // big boards start with tiles large enough to tap on a phone
   const zoom = zoomed ?? (window.innerWidth <= 760 && view.rules.board > 14);
   const [field, setField] = useState(false);
-  const prize = view.phase === 'over' && view.winner === 'attacker' && !!view.picture;
+  const prize = view.phase === 'over' && view.winner === 'attacker' && !!view.picture && view.side !== 'watcher';
   const [whole, setWhole] = useState(false);
   const help = useHowTo(view.side);
   const said = view.chat.filter((c) => c.by).at(-1)?.id ?? 0;
@@ -73,8 +73,10 @@ export function Room({ view }: { view: StratView }) {
           Leave
         </button>
       </header>
+      {view.host && <Requests view={view} />}
       <main className={`st-main tab-${tab} ${lobby ? 'lobby' : ''}`}>
         <div className="st-stage">
+          {view.side === 'watcher' && <WatchBar view={view} />}
           {lobby ? (
             <Lobby view={view} />
           ) : (
@@ -88,6 +90,16 @@ export function Room({ view }: { view: StratView }) {
                 )}
                 {prize && !field ? (
                   <Prize view={view} />
+                ) : view.phase === 'prep' && view.side === 'watcher' ? (
+                  <>
+                    <Board board={view.board!} rules={view.rules} picture={null} zoom={zoom} />
+                    <div className="st-bar" role="status">
+                      <span className="grow">
+                        <b>Both sides are setting up</b>
+                        <small>You'll see their units once the battle begins.</small>
+                      </span>
+                    </div>
+                  </>
                 ) : view.phase === 'prep' ? (
                   <Prepare view={view} zoom={zoom} />
                 ) : view.phase === 'battle' ? (
@@ -140,7 +152,7 @@ export function Room({ view }: { view: StratView }) {
         </nav>
       )}
       <TurnCall view={view} />
-      {help.open && <HowTo rules={view.rules} side={view.side} onClose={help.close} />}
+      {help.open && <HowTo rules={view.rules} side={view.side === 'watcher' ? 'attacker' : view.side} onClose={help.close} />}
     </div>
   );
 }
@@ -230,13 +242,14 @@ function Status({ view }: { view: StratView }) {
 
 function Ending({ view }: { view: StratView }) {
   const won = view.winner === view.side;
+  const watching = view.side === 'watcher';
   return (
     <section className={`st-status st-ending ${won ? 'won' : ''}`} role="status">
       <div className="st-turn">
-        <b>{!view.winner ? 'The battle is over' : won ? 'Victory!' : 'Defeat'}</b>
+        <b>{!view.winner ? 'The battle is over' : watching ? (view.winner === 'attacker' ? 'The attackers won' : 'The defence held') : won ? 'Victory!' : 'Defeat'}</b>
         <small>
           {view.why} The attackers ended with {view.land.held} of {view.land.total} tiles.
-          {view.winner === 'attacker' && view.rules.win.showPicture ? view.prize.length ? ' The photos are yours to open.' : view.photos.length ? ' The photos are theirs to open.' : ' The whole picture is theirs.' : ''}
+          {view.winner === 'attacker' && view.rules.win.showPicture ? watching ? '' : view.prize.length ? ' The photos are yours to open.' : view.photos.length ? ' The photos are theirs to open.' : ' The whole picture is theirs.' : ''}
         </small>
       </div>
       <span className="grow" />
@@ -260,6 +273,7 @@ function Team({ view }: { view: StratView }) {
   const photos = numbered<Box & { id: string }>(view.side === 'defender' ? view.photos : view.prize);
   const doing = (m: StratMember) => {
     if (!m.connected) return 'away';
+    if (m.side === 'watcher') return m.asking ? `asking to ${m.asking === 'attacker' ? 'attack' : 'defend'}` : 'watching';
     if (view.phase === 'prep') return m.ready ? 'ready' : 'setting up';
     if (m.viewing) {
       const now = photos.find((p) => p.id === m.viewing!.now);
@@ -274,7 +288,7 @@ function Team({ view }: { view: StratView }) {
     <Panel title="Players">
       <ul className="st-sides">
         {view.members.map((m) => (
-          <li key={m.id} className={`${m.side} ${m.connected ? '' : 'away'}`}>
+          <li key={m.id} className={`${m.side === 'watcher' ? 'watches' : m.side} ${m.connected ? '' : 'away'}`}>
             <Face avatar={m.avatar} size={40} />
             <span className="grow">
               <b>
@@ -332,6 +346,11 @@ function Remove({ view }: { view: StratView }) {
 function History({ view }: { view: StratView }) {
   const list = useRef<HTMLOListElement>(null);
   const last = view.log.at(-1)?.id;
+  // with one player on a side there is nobody to tell apart
+  const doer = (id?: string) => {
+    const m = view.members.find((x) => x.id === id);
+    return m && view.members.some((x) => x !== m && x.side === m.side) ? m : null;
+  };
   useEffect(() => {
     list.current?.scrollTo({ top: list.current.scrollHeight });
   }, [last]);
@@ -340,6 +359,7 @@ function History({ view }: { view: StratView }) {
       <ol className="st-log" ref={list}>
         {view.log.map((e) => (
           <li key={e.id} className={`l-${e.kind}`}>
+            {doer(e.by) && <b className={doer(e.by)!.side}>{doer(e.by)!.name}: </b>}
             {e.text}
           </li>
         ))}
@@ -378,88 +398,5 @@ function EndGame({ view }: { view: StratView }) {
         </Modal>
       )}
     </>
-  );
-}
-
-/** One chat window. Lines for your side only are marked, and the buttons, /t or /m choose who hears what you say next. */
-function Talk({ view }: { view: StratView }) {
-  const [text, setText] = useState('');
-  const [picking, setPicking] = useState(false);
-  const [team, setTeam] = useState(false);
-  const mates = view.members.filter((m) => m.side === view.side && m.id !== view.you).map((m) => m.name);
-  const box = useRef<HTMLInputElement>(null);
-  const list = useRef<HTMLDivElement>(null);
-  const last = view.chat.at(-1)?.id;
-  useEffect(() => {
-    list.current?.scrollTo({ top: list.current.scrollHeight });
-  }, [last]);
-  const to = (t: boolean, name: string, short: string) => (
-    <button
-      type="button"
-      aria-pressed={team === t}
-      className={`${team === t ? 'on' : ''} ${t ? view.side : ''}`}
-      title={`Or type ${short} before your message`}
-      onClick={() => {
-        setTeam(t);
-        box.current?.focus();
-      }}
-    >
-      {name} <small>{short}</small>
-    </button>
-  );
-  /** Takes a /t or /m off the front as soon as it is typed, and talks there from then on. */
-  const typed = (raw: string) => {
-    const c = chatCommand(raw);
-    if (c.team !== null) setTeam(c.team);
-    setText(c.text);
-  };
-  return (
-    <Panel title="Chat" className="cc-talk">
-      <div className="cc-lines" ref={list} role="log">
-        {view.chat.map((c) => (
-          <p key={c.id} className={c.by ? (c.team ? `st-team-line ${c.team}` : '') : 'sys'}>
-            {c.avatar && <Face avatar={c.avatar} size={36} />}
-            <span>
-              {c.team && <b className="st-team-tag">&lt;TEAM&gt; </b>}
-              {c.by && <b>{c.name}: </b>}
-              {EMOJIS.includes(c.text) ? <span className="cc-sticker">{c.text}</span> : c.text}
-            </span>
-          </p>
-        ))}
-      </div>
-      {picking && (
-        <div className="cc-stickers" role="group" aria-label="Emojis">
-          {EMOJIS.map((s) => (
-            <button key={s} type="button" onClick={() => setText((t) => (t + s).slice(0, 300))} aria-label={`Add ${s}`}>
-              {s}
-            </button>
-          ))}
-        </div>
-      )}
-      <div className="st-chats" role="group" aria-label="Who hears you">
-        {to(false, 'Main', '/m')}
-        {to(true, 'Team', '/t')}
-      </div>
-      <form
-        className={team ? `st-to-team ${view.side}` : ''}
-        onSubmit={(e) => {
-          e.preventDefault();
-          // a bare "/t" or "/m" only changes who hears you
-          const c = chatCommand(`${text} `);
-          const mine = c.team ?? team;
-          setTeam(mine);
-          setText('');
-          if (!c.text.trim()) return;
-          send({ t: 'chat', text: c.text.trim(), team: mine });
-          play('send');
-        }}
-      >
-        <button type="button" className="btn small ghost cc-emoji" aria-pressed={picking} aria-label="Emojis" onClick={() => setPicking(!picking)}>
-          😊
-        </button>
-        <input ref={box} value={text} onChange={(e) => typed(e.target.value)} maxLength={300} placeholder={!team ? 'Say something to everyone' : mates.length ? 'Only your team sees this' : 'No teammates yet'} aria-label={team ? 'Message to your team' : 'Message to everyone'} />
-        <button className="btn small">Send</button>
-      </form>
-    </Panel>
   );
 }

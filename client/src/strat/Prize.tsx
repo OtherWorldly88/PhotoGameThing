@@ -4,6 +4,7 @@ import type { StratMember, StratPrize, StratView } from '../../../shared/strat/r
 import { Modal } from '../ui.tsx';
 import { useMovie, useOpened, useVault } from './film.ts';
 import { send } from './net.ts';
+import { Talk } from './Talk.tsx';
 
 /** After the attackers win: the board is cleared. They get it blurred and open the photos one by one, while the defenders see who opens what. */
 export function Prize({ view }: { view: StratView }) {
@@ -52,7 +53,7 @@ function Winnings({ view }: { view: StratView }) {
         <span className="grow">
           <b>{photos.length === 1 ? 'The photo is yours to open' : `The ${photos.length} photos are yours to open`}</b>
           <small>
-            Tap one to see it clearly. Your name is on your copy, and {view.defenderNames.join(' and ')} can see which one you have open.
+            Tap one to see it clearly{view.solo ? '' : ' and talk about it'}. Your name is on your copy, and {view.defenderNames.join(' and ')} can see which one you have open.
           </small>
           <span className="st-opens">
             {photos.map((p) => (
@@ -65,12 +66,13 @@ function Winnings({ view }: { view: StratView }) {
         </span>
       </div>
       {photo && (
-        <Modal onClose={() => setOpen(null)} wide className="st-viewer one">
+        <Modal onClose={() => setOpen(null)} wide className={`st-viewer one ${view.solo ? '' : 'talking'}`}>
           <h2>Photo {photo.no}</h2>
           <div className="st-opened" style={{ '--ratio': photo.w / photo.h } as CSSProperties}>
             {/* shown only once the defenders have been told */}
             {told === photo.id ? <Opened key={photo.id} vault={vault} photo={photo} no={photo.no} /> : <p>Opening…</p>}
           </div>
+          {!view.solo && <Talk view={view} photo={photo.id} />}
         </Modal>
       )}
     </>
@@ -121,8 +123,12 @@ function WholeImage({ view }: { view: StratView }) {
         </span>
       </div>
       {open && (
-        <Modal onClose={() => setOpen(false)} wide className="st-viewer">
-          <img src={image} alt="The whole image" draggable={false} onContextMenu={(e) => e.preventDefault()} />
+        <Modal onClose={() => setOpen(false)} wide className={`st-viewer one ${view.solo ? '' : 'talking'}`}>
+          <h2>The whole image</h2>
+          <div className="st-opened" style={{ '--ratio': 1 } as CSSProperties}>
+            <img src={image} alt="The whole image" draggable={false} onContextMenu={(e) => e.preventDefault()} />
+          </div>
+          {!view.solo && <Talk view={view} beside />}
         </Modal>
       )}
     </>

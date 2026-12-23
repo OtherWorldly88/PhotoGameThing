@@ -1,7 +1,7 @@
 // What browsers and the server say to each other about a Stratehoe room.
 import type { Avatar } from '../types.ts';
 import type { Rules, Tune } from './config.ts';
-import type { Action, Board, Side } from './types.ts';
+import type { Action, Board, Seat, Side } from './types.ts';
 
 import type { Box, Look, Piece } from './layout.ts';
 import type { SeenLog } from './view.ts';
@@ -13,6 +13,8 @@ export const PICTURES = ['The haunted house', 'The living room', 'The gallery'];
 /** Photos one defender can add, and the most a room holds. */
 export const PHOTOS_EACH = 6;
 export const PHOTOS_MAX = 15;
+/** People who can watch one room at a time. */
+export const MAX_WATCHERS = 10;
 
 export interface StratSettings {
   turnSeconds: number;
@@ -29,7 +31,9 @@ export interface StratMember {
   avatar: Avatar;
   connected: boolean;
   host: boolean;
-  side: Side;
+  side: Seat;
+  /** a watcher who has asked the host to play on this side */
+  asking: Side | null;
   ready: boolean;
   /** their own action points this turn, when their side is playing and you may know */
   ap: number;
@@ -46,6 +50,8 @@ export interface StratChat {
   by: string | null;
   /** only this side can read it */
   team?: Side;
+  /** said by a winner while they had this photo open */
+  photo?: string;
 }
 /** A message that starts with /t is for the sender's team, and one with /m for everyone. Null if it says neither. */
 export function chatCommand(raw: string): { team: boolean | null; text: string } {
@@ -94,7 +100,10 @@ export interface StratFilm {
 export interface StratView {
   code: string;
   you: string;
-  side: Side;
+  side: Seat;
+  /** for a watcher: the sides they can ask to play on now, and whether the host has just said no */
+  canAsk: Side[];
+  turnedDown: boolean;
   host: boolean;
   /** who the computer plays in a practice game */
   solo: Side | null;
@@ -137,8 +146,10 @@ export type StratMsg =
   | { t: 'join'; code: string; name: string; avatar: Avatar; device?: string }
   | { t: 'resume'; code: string; token: string }
   | { t: 'leave' }
-  | { t: 'chat'; text: string; team?: boolean }
+  | { t: 'chat'; text: string; team?: boolean; photo?: string }
   | { t: 'setup'; settings: Partial<StratSettings> }
+  | { t: 'askJoin'; side: Side | null }
+  | { t: 'letIn'; id: string; yes: boolean }
   | { t: 'side'; id: string; side: Side }
   | { t: 'dropPhoto'; id: string }
   | { t: 'placePhoto'; id: string; box: Box; look?: Partial<Look> }

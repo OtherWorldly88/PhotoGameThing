@@ -7,11 +7,24 @@ import { inOwnTower, inRange, rangeOf } from '../../../shared/strat/structures.t
 import { reclaimable } from '../../../shared/strat/territory.ts';
 import type { Tile, Unit } from '../../../shared/strat/types.ts';
 import { play } from '../code/sound.ts';
-import { Board, type Burst, type Hint, type Menu } from './Board.tsx';
+import { Board, type Burst, type Hint, type Menu, type Mover } from './Board.tsx';
 import { act, defenders } from './net.ts';
 import { UnitArt } from './Pieces.tsx';
 
 const FORECAST: Record<Outcome, string> = { win: 'you win', both: 'both fall', lose: 'you lose', wound: 'wounds it' };
+
+/** Who last used each unit, for the sides that have more than one player. */
+function moversOf(view: StratView): Record<string, Mover> {
+  const out: Record<string, Mover> = {};
+  for (const u of view.board!.units) {
+    const m = u.moved && view.members.find((x) => x.id === u.moved!.by);
+    if (!m || view.members.filter((x) => x.side === u.side).length < 2) continue;
+    // the defenders go second, so on the attackers' turn their latest was the round before
+    const latest = u.side === 'defender' && view.turn === 'attacker' ? view.round - 1 : view.round;
+    out[u.id] = { name: m.name, avatar: m.avatar, fresh: u.moved!.round === latest };
+  }
+  return out;
+}
 
 /** The battle itself: pick a unit, see where it can go, and tap to do it. */
 export function Battle({ view, bursts, zoom, whole }: { view: StratView; bursts: Burst[]; zoom: boolean; whole: boolean }) {
@@ -84,6 +97,7 @@ export function Battle({ view, bursts, zoom, whole }: { view: StratView; bursts:
   };
 
   const names = Object.fromEntries(Object.entries(view.held).map(([u, by]) => [u, by === view.you ? 'You' : (view.members.find((m) => m.id === by)?.name ?? '')]));
+  const movers = moversOf(view);
   const step = target === null ? undefined : moves.find((s) => s.to === target);
   const hit = target === null ? undefined : hits.find((s) => s.target.at === target);
   const choose = (label: string, a: Parameters<typeof act>[0], main = false) => ({
@@ -116,7 +130,7 @@ export function Battle({ view, bursts, zoom, whole }: { view: StratView; bursts:
   const reach = useMemo(() => (archer ? inRange(board, archer, rules) : []), [archer, board, rules]);
   return (
     <>
-      <Board board={board} rules={rules} picture={view.picture} uncut={view.side === 'defender'} pack={view.pack} film={view.film} whole={whole} hints={hints} selected={target ?? unit?.at ?? null} heldBy={names} bursts={bursts} zoom={zoom} reach={reach} menu={menu} onTile={tap} />
+      <Board board={board} rules={rules} picture={view.picture} uncut={view.side === 'defender'} pack={view.pack} film={view.film} whole={whole} hints={hints} selected={target ?? unit?.at ?? null} heldBy={names} movers={movers} bursts={bursts} zoom={zoom} reach={reach} menu={menu} onTile={tap} />
       <Bar view={view} unit={unit} target={target} myTurn={myTurn} points={points} moves={moves} hits={hits} />
     </>
   );
@@ -146,7 +160,7 @@ function Bar({
     const range = rangeOf(board, unit, rules);
     const tower = inOwnTower(board, unit);
     const about = {
-      scout: "Crosses enemy land for 1 point a tile. Shows you every hidden unit and trap in the tiles around it, corners too. Can't take land or fight.",
+      scout: "Takes land. Shows you every hidden unit and trap in the tiles around it, corners too. Can't fight.",
       flag: 'It stays where it was planted.',
       knight: 'Takes land and fights whoever is next to it.',
       archer: `Takes land, and shoots ${range} tile${range > 1 ? 's' : ''} in any direction without being hurt: the ringed tiles are in its range${unit.side === 'attacker' ? ', and it uncovers any unit there' : ''}. It takes two arrows to fell a Knight.`,
@@ -160,7 +174,7 @@ function Bar({
             {inCamp(unit) ? `${k.name} in the camp` : `${k.name} at ${tileName(unit.at, board.size)}`}
           </b>
           <small>
-            {inCamp(unit) ? 'Marches in at the top of its column. ' : ''}{unit.hurt ? 'Wounded: one more arrow brings it down. ' : ''}Rank {k.rank}
+            {inCamp(unit) ? 'Marches in at the top of its column. ' : ''}{unit.attacks ? `It has attacked ${unit.attacks === 1 ? 'once' : `${unit.attacks} times`} this turn, so its next attack costs ${unit.attacks * rules.cost.again} more. ` : ''}{unit.hurt ? 'Wounded: one more arrow brings it down. ' : ''}Rank {k.rank}
             {tower ? ` (+${rules.tower.defence} when attacked, in a tower)` : ''}. {about}
             {!moves.length && !hits.length ? (points ? ' It has nowhere to go right now.' : ' No points left.') : ' Tap it again to let it go.'}
           </small>
@@ -172,13 +186,15 @@ function Bar({
     const t = board.tiles[target] as Tile | undefined; // none in the camp
     const u = unitAt(board, target);
     const holder = u && view.held[u.id] ? view.members.find((m) => m.id === view.held[u.id])?.name : null;
+    const watching = view.side === 'watcher';
     const bits = [
-      !t ? "The attackers' camp" : t.owner === view.side ? 'Your land' : 'Enemy land',
+      !t ? "The attackers' camp" : watching ? (t.owner === 'attacker' ? "The attackers' land" : "The defenders' land") : t.owner === view.side ? 'Your land' : 'Enemy land',
       t?.structure === 'wall' ? 'a wall: only a Bomber can bring it down' : t?.structure === 'tower' ? `a tower: +${rules.tower.defence} rank when attacked, and archers shoot ${rules.tower.range} tiles further and over walls, for whoever holds the tile` : '',
       t?.trap ? `a bomb trap${view.side === 'defender' ? (t.found ? ', which a Scout can see' : ', hidden from the attackers') : ''}` : '',
-      u?.kind === 'flag' ? (view.side === 'defender' ? 'your flag: you lose if an attacker reaches it' : 'their flag: reach it to win') : u ? `${u.side === view.side ? 'your' : 'their'} ${rules.units[u.kind].name}, rank ${rules.units[u.kind].rank}${u.hurt ? ', wounded: one more arrow brings it down' : ''}` : '',
+      u?.kind === 'flag' ? (view.side === 'defender' ? 'your flag: you lose if an attacker reaches it' : watching ? "the defenders' flag" : 'their flag: reach it to win') : u ? `${watching ? (u.side === 'attacker' ? "the attackers'" : "the defenders'") : u.side === view.side ? 'your' : 'their'} ${rules.units[u.kind].name}, rank ${rules.units[u.kind].rank}${u.hurt ? ', wounded: one more arrow brings it down' : ''}` : '',
       u?.side === 'defender' && view.side === 'defender' ? (u.seen ? 'the attackers can see it' : 'hidden from the attackers') : '',
       holder ? `${holder} is using it` : '',
+      u && moversOf(view)[u.id] ? `last moved by ${moversOf(view)[u.id].name}` : '',
     ];
     return (
       <div className="st-bar" role="status">

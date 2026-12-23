@@ -7,7 +7,7 @@ import { io, type Socket } from 'socket.io-client';
 import { botMove } from '../../server/strat/bots.ts';
 import { steps } from '../../shared/strat/movement.ts';
 import { chatCommand, type StratMsg, type StratView } from '../../shared/strat/room.ts';
-import type { Action } from '../../shared/strat/types.ts';
+import type { Action, Side } from '../../shared/strat/types.ts';
 
 const PORT = 3977;
 const URL_ = `http://localhost:${PORT}`;
@@ -45,6 +45,13 @@ async function until(what: () => unknown, label: string, ms = 5000) {
 }
 const avatar = 'fox' as const;
 
+/** Newcomers watch first: this one asks to play, and the host lets them. */
+async function letIn(dee: Player, p: Player, side: Side = 'attacker') {
+  p.send({ t: 'askJoin', side });
+  await until(() => dee.view.members.some((m) => m.id === p.view.you && m.asking === side), 'asked');
+  dee.send({ t: 'letIn', id: p.view.you, yes: true });
+  await until(() => p.view.side === side, 'let in');
+}
 async function room(...names: string[]) {
   const dee = new Player();
   dee.send({ t: 'create', name: 'Dee', avatar, device: 'dev-dee' });
@@ -54,6 +61,7 @@ async function room(...names: string[]) {
     const p = new Player();
     p.send({ t: 'join', code: dee.seat.code, name, avatar, device: `dev-${name}` });
     await until(() => p.view, `${name} joins`);
+    await letIn(dee, p);
     team.push(p);
   }
   await until(() => dee.view.members.length === names.length + 1, 'all here');
@@ -236,7 +244,9 @@ describe('playing online', () => {
     const back = new Player();
     back.send({ t: 'join', code: dee.seat.code, name: 'Evelyn', avatar, device: 'dev-Eve' });
     await until(() => back.view, 'back');
-    assert.equal(back.view.side, 'defender');
+    assert.equal(back.view.side, 'watcher');
+    assert.deepEqual(back.view.canAsk, ['defender']);
+    await letIn(dee, back, 'defender');
   });
 
   it('lets only the host end the game, before the battle or during it', async () => {
@@ -260,6 +270,59 @@ describe('playing online', () => {
     assert.deepEqual(chatCommand('/t go left'), { team: true, text: 'go left' });
     assert.deepEqual(chatCommand('/M hi all'), { team: false, text: 'hi all' });
     for (const text of ['hello', 'go /t left', '/tower', '/t']) assert.deepEqual(chatCommand(text), { team: null, text });
+  });
+
+  it('has newcomers watch, seeing nothing hidden, until the host lets them play', async () => {
+    const { dee, team } = await room('Ann');
+    const [ann] = team;
+    dee.send({ t: 'start' });
+    await until(() => ann.view.phase === 'prep', 'setting up');
+    const zed = new Player();
+    zed.send({ t: 'join', code: dee.seat.code, name: 'Zed', avatar, device: 'dev-Zed' });
+    await until(() => zed.view, 'Zed watches');
+    assert.deepEqual([zed.view.side, zed.view.canAsk], ['watcher', ['attacker']]);
+    dee.act({ t: 'suggest' });
+    ann.act({ t: 'suggest' });
+    await until(() => dee.view.board!.units.length && ann.view.board!.units.length, 'both sides set up');
+    await wait(80);
+    assert.equal(zed.view.board!.units.length, 0, 'nobody sees a setup');
+    const secret = dee.view.board!.units.map((u) => u.id);
+    ann.send({ t: 'chat', text: 'psst, go left', team: true });
+    dee.act({ t: 'ready', on: true });
+    ann.act({ t: 'ready', on: true });
+    await until(() => zed.view.phase === 'battle', 'a watcher holds nobody up');
+    assert.ok(zed.view.board!.units.length && zed.view.board!.units.every((u) => u.side === 'attacker'));
+    assert.deepEqual([zed.view.photos, zed.view.uploadUrl, zed.view.pack], [[], undefined, null]);
+    zed.act({ t: 'endTurn', on: true });
+    await until(() => zed.err, 'only players act');
+    zed.send({ t: 'chat', text: 'hello', team: true });
+    await until(() => dee.view.chat.some((c) => c.text === 'hello' && !c.team), 'a watcher talks to everyone');
+    zed.send({ t: 'letIn', id: zed.view.you, yes: true });
+    await until(() => zed.err, 'nobody lets themselves in');
+    zed.send({ t: 'askJoin', side: 'defender' });
+    await until(() => zed.err, 'one defender is enough');
+
+    zed.send({ t: 'askJoin', side: 'attacker' });
+    await until(() => dee.view.members.some((m) => m.asking), 'asked');
+    dee.send({ t: 'letIn', id: zed.view.you, yes: false });
+    await until(() => zed.view.turnedDown, 'not now');
+    assert.equal(zed.view.side, 'watcher');
+    const seen = zed.raw.join('\n');
+    assert.ok(!seen.includes('"trap":true') && !seen.includes('psst'));
+    for (const id of secret) assert.ok(!seen.includes(id));
+    await letIn(dee, zed);
+    const u = zed.view.board!.units[0];
+    zed.act({ t: 'hold', unit: u.id });
+    await until(() => ann.view.held[u.id] === zed.view.you, 'Zed plays');
+    // nobody joins for the photos once it is over
+    const late = new Player();
+    late.send({ t: 'join', code: dee.seat.code, name: 'Late', avatar, device: 'dev-late' });
+    await until(() => late.view, 'Late watches');
+    dee.send({ t: 'endGame' });
+    await until(() => late.view.phase === 'over', 'over');
+    assert.deepEqual(late.view.canAsk, []);
+    late.send({ t: 'askJoin', side: 'attacker' });
+    await until(() => late.err, 'too late');
   });
 
   it('keeps a seat, and the battle, through a dropped connection', async () => {
@@ -339,6 +402,13 @@ describe('playing online', () => {
     assert.ok((await middle(prize(red.id).still, 0.4)) > 100, 'clear once open');
     assert.equal((await get(prize(blue.id).still)).status, 404, 'but not the other one');
     assert.equal((await get(bob.view.prize[0].still)).status, 404, 'nor for anyone else');
+    // the chat beside the open photo is the room's own, and marks what is said about it
+    ann.send({ t: 'chat', text: 'lovely', photo: red.id });
+    await until(() => bob.view.chat.some((c) => c.text === 'lovely' && c.photo === red.id) && dee.view.chat.some((c) => c.photo === red.id), 'a comment on the photo');
+    ann.send({ t: 'chat', text: 'not open', photo: blue.id });
+    bob.send({ t: 'chat', text: 'nor mine', photo: red.id });
+    await until(() => dee.view.chat.some((c) => c.text === 'not open') && dee.view.chat.some((c) => c.text === 'nor mine'), 'said');
+    assert.equal(dee.view.chat.filter((c) => c.photo).length, 1, 'only for the photo they have open');
     ann.send({ t: 'viewing', id: blue.id });
     await until(() => annTo(dee)?.now === blue.id, 'on to the next');
     assert.equal((await get(prize(red.id).still)).status, 404);

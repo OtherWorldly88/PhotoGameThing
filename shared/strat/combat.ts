@@ -24,6 +24,9 @@ export function shoot(b: Board, u: Unit, target: Unit, r: Rules): Outcome {
   return target.hurt || d > 0 || (d === 0 && r.arrowsWinTies) ? 'win' : 'wound';
 }
 
+/** What a unit that has already attacked this turn pays on top. */
+export const againCost = (u: Unit, r: Rules) => (u.attacks ?? 0) * r.cost.again;
+
 export interface Strike {
   target: Unit;
   ranged: boolean;
@@ -41,6 +44,6 @@ export function strikes(b: Board, u: Unit, r: Rules): Strike[] {
       .map((at) => unitAt(b, at))
       .filter((e) => e !== undefined)
       .filter(known)
-      .map((target) => ({ target, ranged: true, cost: r.cost.ranged, outcome: shoot(b, u, target, r) }));
-  return b.units.filter((e) => known(e) && !inCamp(e) && isNext(u.at, e.at, b.size)).map((target) => ({ target, ranged: false, cost: r.cost.melee, outcome: fight(b, u, target, r) }));
+      .map((target) => ({ target, ranged: true, cost: r.cost.ranged + againCost(u, r), outcome: shoot(b, u, target, r) }));
+  return b.units.filter((e) => known(e) && !inCamp(e) && isNext(u.at, e.at, b.size)).map((target) => ({ target, ranged: false, cost: r.cost.melee + againCost(u, r), outcome: fight(b, u, target, r) }));
 }
