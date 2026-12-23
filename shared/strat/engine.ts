@@ -1,19 +1,18 @@
 // The referee: every move goes through act(), which either changes the game or says why not. It knows nothing about screens,
 // sockets or clocks, so tests, bots and the server all use it the same way.
-import { newBoard, onBoard, tileName, unitAt, unitById } from './board.ts';
+import { isCampSpot, newBoard, onBoard, tileName, unitAt, unitById } from './board.ts';
 import { fight, strikes, type Outcome } from './combat.ts';
-import type { Rules } from './config.ts';
+import type { Item, Rules } from './config.ts';
 import { NO_STEP, stepTo } from './movement.ts';
 import { dealPoints, pointsFor, spend, teamPoints, toShared } from './points.ts';
-import { arrange, clearDefence, clearTile, lineUp, place, suggestDefence } from './prep.ts';
+import { canAttack, clearDefence, clearTile, dismiss, dismissAll, place, recruit, suggestArmy, suggestDefence } from './prep.ts';
 import { blowUp } from './structures.ts';
 import { attackersHoldEnough, whyNotReclaim } from './territory.ts';
 import { springTrap } from './traps.ts';
-import type { Action, Actor, GameState, Here, LogEntry, LogKind, Side, Unit } from './types.ts';
+import type { Action, Actor, GameState, Here, Kind, LogEntry, LogKind, Side, Unit } from './types.ts';
 
 export function newGame(r: Rules): GameState {
   const board = newBoard(r);
-  lineUp(board, r);
   return {
     phase: 'prep',
     board,
@@ -44,10 +43,11 @@ function setOwner(g: GameState, at: number, side: Side) {
   g.landNo++;
 }
 
-/** Begins the battle once both sides are set. A defender who placed no units gets a suggested setup. */
+/** Begins the battle once both sides are set. A side that placed nobody useful gets a suggested setup. */
 export function beginBattle(g: GameState, r: Rules, here: Here) {
   if (g.phase !== 'prep') return;
   if (!g.board.units.some((u) => u.side === 'defender')) suggestDefence(g.board, r);
+  if (!canAttack(g.board, r)) suggestArmy(g.board, r);
   g.phase = 'battle';
   g.turn = 'attacker';
   g.round = 1;
@@ -135,7 +135,7 @@ export function act(g: GameState, me: Actor, a: Action, r: Rules, here: Here, no
       return null;
     case 'move':
     case 'attack': {
-      if (!onBoard(g.board, a.t === 'move' ? a.to : a.at)) return "That isn't a tile.";
+      if (!onBoard(g.board, a.t === 'move' ? a.to : a.at) && !(a.t === 'move' && isCampSpot(a.to, g.board.size))) return "That isn't a tile.";
       const u = mine(g, me, a.unit);
       if (typeof u === 'string') return u;
       const e = a.t === 'move' ? move(g, me, u, a.to, r) : strike(g, me, u, a.at, r);
@@ -205,6 +205,10 @@ function move(g: GameState, me: Actor, u: Unit, to: number, r: Rules): string | 
   if (typeof s === 'string') return NO_STEP[s];
   if (pointsFor(g, me) < s.cost) return s.cost > 1 ? `That step costs ${s.cost} action points.` : 'You have no action points left.';
   spend(g, me, s.cost);
+  if (isCampSpot(to, b.size)) {
+    u.at = to;
+    return null;
+  }
   const name = tileName(to, b.size);
 
   if (s.blast) {
@@ -253,7 +257,10 @@ function strike(g: GameState, me: Actor, u: Unit, at: number, r: Rules): string 
   if (s.outcome === 'win') {
     remove(g, s.target);
     note(g, `${who(u, r)} shot ${lower(who(s.target, r))} at ${name}.`, 'shot', at);
-  } else note(g, `${who(u, r)} shot at ${lower(who(s.target, r))} at ${name}, but the arrow did nothing.`, 'shot', at);
+  } else {
+    s.target.hurt = true;
+    note(g, `${who(u, r)} wounded ${lower(who(s.target, r))} at ${name}. One more arrow will bring it down.`, 'shot', at);
+  }
   return null;
 }
 
@@ -277,27 +284,28 @@ function actPrep(g: GameState, me: Actor, a: Action, r: Rules, here: Here): stri
   const b = g.board;
   if (a.t === 'ready') {
     if (me.side === 'defender' && a.on && !b.units.some((u) => u.side === 'defender')) return 'Place at least one unit first.';
+    if (me.side === 'attacker' && a.on && !canAttack(b, r)) return 'Pick at least one unit that can take land first.';
     g.ready = g.ready.filter((id) => id !== me.id);
     if (a.on === true) g.ready.push(me.id);
     settlePrep(g, r, here);
     return null;
   }
   if (g.ready.includes(me.id)) return 'You said you were ready. Take that back to change your setup.';
-  if (me.side === 'attacker') {
-    if (a.t !== 'arrange') return 'Wait for the battle to begin.';
-    return arrange(b, a.unit, a.to, r);
-  }
+  const attacking = me.side === 'attacker';
   switch (a.t) {
     case 'place':
-      return place(b, a.item, a.at, r);
+      return attacking ? recruit(b, a.item as Kind, a.at, r) : place(b, a.item as Item, a.at, r);
     case 'clear':
-      clearTile(b, a.at);
+      if (attacking) dismiss(b, a.at);
+      else clearTile(b, a.at);
       return null;
     case 'clearAll':
-      clearDefence(b);
+      if (attacking) dismissAll(b);
+      else clearDefence(b);
       return null;
     case 'suggest':
-      suggestDefence(b, r);
+      if (attacking) suggestArmy(b, r);
+      else suggestDefence(b, r);
       return null;
     default:
       return 'Wait for the battle to begin.';

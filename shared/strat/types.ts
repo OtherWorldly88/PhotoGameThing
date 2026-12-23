@@ -14,8 +14,10 @@ export interface Unit {
   id: string;
   side: Side;
   kind: Kind;
-  /** its tile, as row * size + column */
+  /** its tile, as row * size + column, or below 0 for an attacker still in the camp above the board */
   at: number;
+  /** hit by an arrow that could not bring it down. The next one will. */
+  hurt?: boolean;
   /** a defender's unit the attackers can currently see */
   seen: boolean;
 }
@@ -70,11 +72,10 @@ export interface Actor {
 
 export type Action =
   // setting up
-  | { t: 'place'; item: Item; at: number }
+  | { t: 'place'; item: Item | Kind; at: number }
   | { t: 'clear'; at: number }
   | { t: 'clearAll' }
   | { t: 'suggest' }
-  | { t: 'arrange'; unit: string; to: number }
   | { t: 'ready'; on: boolean }
   // the battle
   | { t: 'hold'; unit: string }

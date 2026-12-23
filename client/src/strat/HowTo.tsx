@@ -16,7 +16,7 @@ export function HowTo({ view, onClose }: { view: StratView; onClose: () => void 
       <p className="cc-now">
         <b>You are {side === 'attacker' ? 'attacking' : 'defending'}.</b>{' '}
         {side === 'attacker'
-          ? `You start at the top and work down. Hold ${view.land.need} of the ${view.land.total} tiles before round ${rules.win.rounds} ends.`
+          ? `You start in a camp above the board and work down. Take ${view.land.need} of the ${view.land.total} tiles before round ${rules.win.rounds} ends.`
           : `Keep them under ${view.land.need} of the ${view.land.total} tiles until round ${rules.win.rounds} ends.`}
       </p>
       <h3>Action points</h3>
@@ -24,6 +24,7 @@ export function HowTo({ view, onClose }: { view: StratView; onClose: () => void 
         <li>
           Moving one tile costs <b>{cost.move}</b>, or <b>{cost.enterEnemyLand}</b> onto enemy land, which takes it if the unit survives.
         </li>
+        <li>Attackers pick their army and set it up in a camp above the board. Each unit marches in at the top of its own column, for the same cost as a step.</li>
         <li>
           Shooting or striking costs <b>{cost.ranged}</b>. Defenders can reclaim an empty tile next to their land for <b>{cost.reclaim}</b>, from anywhere.
         </li>
@@ -38,7 +39,7 @@ export function HowTo({ view, onClose }: { view: StratView; onClose: () => void 
         </span>
         <UnitArt kind="archer" side={side} />
         <span>
-          <b>Archer, rank {units.archer.rank}.</b> Shoots {units.archer.range} tile away in a straight line and is never hurt doing it.{units.archer.rank < units.knight.rank && ' Its arrows can\'t bring down a Knight.'}
+          <b>Archer, rank {units.archer.rank}.</b> Shoots {units.archer.range} tile away in any direction, diagonals too, and is never hurt doing it.{units.archer.rank < units.knight.rank && ' A Knight takes two arrows: the first wounds it.'}
         </span>
         <UnitArt kind="scout" side="attacker" />
         <span>

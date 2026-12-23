@@ -2,7 +2,10 @@
 import type { Rules } from './config.ts';
 import type { Board, Side, Tile, Unit } from './types.ts';
 
-export const xOf = (at: number, size: number) => at % size;
+/** Rows of the camp above the board, where the attackers begin. They are numbered on upwards from the top row: -1, then -2. */
+export const CAMP_ROWS = 2;
+
+export const xOf = (at: number, size: number) => ((at % size) + size) % size;
 export const yOf = (at: number, size: number) => Math.floor(at / size);
 /** Columns are letters and rows are numbers counted from the attackers' edge, so A1 is the top left. */
 export const tileName = (at: number, size: number) => `${String.fromCharCode(65 + xOf(at, size))}${yOf(at, size) + 1}`;
@@ -27,20 +30,39 @@ export function neighbours(at: number, size: number): number[] {
 }
 export const isNext = (a: number, b: number, size: number) => neighbours(a, size).includes(b);
 
+export const inCamp = (u: Unit) => u.at < 0;
+export const isCampSpot = (at: unknown, size: number): at is number => Number.isInteger(at) && (at as number) < 0 && (at as number) >= -CAMP_ROWS * size;
+export const campSpots = (size: number) => Array.from({ length: CAMP_ROWS * size }, (_, i) => i - CAMP_ROWS * size);
+/** Where a unit could step to from where it is. From either row of the camp it can march in at the top of its own column. */
+export function within(b: Board, u: Unit): number[] {
+  if (!inCamp(u)) return neighbours(u.at, b.size);
+  const x = xOf(u.at, b.size);
+  const near = [u.at - b.size, u.at + b.size, ...(x > 0 ? [u.at - 1] : []), ...(x < b.size - 1 ? [u.at + 1] : [])];
+  return [x, ...near.filter((at) => isCampSpot(at, b.size))];
+}
+
 export const unitAt = (b: Board, at: number): Unit | undefined => b.units.find((u) => u.at === at);
 export const unitById = (b: Board, id: string): Unit | undefined => b.units.find((u) => u.id === id);
-export const isAttackerRow = (at: number, r: Pick<Rules, 'board' | 'attackerRows'>) => yOf(at, r.board) < r.attackerRows;
+/** Rows the defence must leave empty while setting up, so the way in can't be blocked before the battle starts. */
+export const isLanding = (at: number, r: Pick<Rules, 'board' | 'landingRows'>) => yOf(at, r.board) < r.landingRows;
 export const held = (b: Board, side: Side) => b.tiles.filter((t) => t.owner === side).length;
 
 export function newBoard(r: Rules): Board {
-  const tiles = Array.from({ length: r.board * r.board }, (_, at): Tile => ({ owner: isAttackerRow(at, r) ? 'attacker' : 'defender', structure: null, trap: false }));
+  const tiles = Array.from({ length: r.board * r.board }, (): Tile => ({ owner: 'defender', structure: null, trap: false }));
   return { size: r.board, tiles, units: [] };
 }
 
-/** Tiles an arrow can reach: straight along a row or column, never past a wall. */
+const DIAGONALS = [
+  [1, -1],
+  [1, 1],
+  [-1, 1],
+  [-1, -1],
+] as const;
+
+/** Tiles an arrow can reach: straight along a row, column or diagonal, never past a wall. */
 export function inSight(b: Board, from: number, range: number, unitsBlock: boolean): number[] {
   const out: number[] = [];
-  for (const d of STEPS)
+  for (const d of [...STEPS, ...DIAGONALS])
     for (let n = 1; n <= range; n++) {
       const at = step(from, b.size, d, n);
       if (at === null || b.tiles[at].structure === 'wall') break;

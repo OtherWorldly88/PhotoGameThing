@@ -1,17 +1,17 @@
 import { useEffect, useMemo, useState } from 'react';
-import { tileName, unitAt, unitById } from '../../../shared/strat/board.ts';
+import { inCamp, tileName, unitAt, unitById } from '../../../shared/strat/board.ts';
 import { strikes, type Outcome } from '../../../shared/strat/combat.ts';
 import { steps } from '../../../shared/strat/movement.ts';
 import type { StratView } from '../../../shared/strat/room.ts';
-import { rangeOf } from '../../../shared/strat/structures.ts';
+import { inOwnTower, rangeOf } from '../../../shared/strat/structures.ts';
 import { reclaimable } from '../../../shared/strat/territory.ts';
-import type { Unit } from '../../../shared/strat/types.ts';
+import type { Tile, Unit } from '../../../shared/strat/types.ts';
 import { play } from '../code/sound.ts';
-import { Board, type Burst, type Hint } from './Board.tsx';
+import { Board, type Burst, type Hint, type Menu } from './Board.tsx';
 import { act, defenders } from './net.ts';
 import { UnitArt } from './Pieces.tsx';
 
-const FORECAST: Record<Outcome, string> = { win: 'you win', both: 'both fall', lose: 'you lose', nothing: 'no effect' };
+const FORECAST: Record<Outcome, string> = { win: 'you win', both: 'both fall', lose: 'you lose', wound: 'wounds it' };
 
 /** The battle itself: pick a unit, see where it can go, and tap to do it. */
 export function Battle({ view, bursts, zoom, whole }: { view: StratView; bursts: Burst[]; zoom: boolean; whole: boolean }) {
@@ -84,10 +84,36 @@ export function Battle({ view, bursts, zoom, whole }: { view: StratView; bursts:
   };
 
   const names = Object.fromEntries(Object.entries(view.held).map(([u, by]) => [u, by === view.you ? 'You' : (view.members.find((m) => m.id === by)?.name ?? '')]));
+  const step = target === null ? undefined : moves.find((s) => s.to === target);
+  const hit = target === null ? undefined : hits.find((s) => s.target.at === target);
+  const choose = (label: string, a: Parameters<typeof act>[0], main = false) => ({
+    label,
+    main,
+    onClick: () => {
+      act(a);
+      setTarget(null);
+    },
+  });
+  const close = () => setTarget(null);
+  let menu: Menu | null = null;
+  if (unit && target !== null && (step || hit)) {
+    const enemy = unitAt(board, target);
+    const items: Menu['items'] = [];
+    if (hit) items.push(choose(`${hit.ranged ? 'Shoot' : 'Strike'} (${hit.cost}): ${FORECAST[hit.outcome]}`, { t: 'attack', unit: unit.id, at: target }, hit.outcome === 'win'));
+    if (step) items.push(choose(step.blast ? `Blow it all up (${step.cost})` : `Storm the tile (${step.cost})${step.outcome ? `: ${FORECAST[step.outcome]}` : ''}`, { t: 'move', unit: unit.id, to: target }));
+    const tower = enemy && board.tiles[target].structure === 'tower' && board.tiles[target].owner === enemy.side;
+    menu = {
+      at: target,
+      title: enemy ? `Their ${rules.units[enemy.kind].name}` : tileName(target, board.size),
+      about: enemy && `Rank ${rules.units[enemy.kind].rank}${tower ? ` +${rules.tower.defence} in a tower` : ''}, against your ${rules.units[unit.kind].rank}`,
+      items,
+      onClose: close,
+    };
+  } else if (!unit && target !== null && land.has(target)) menu = { at: target, title: tileName(target, board.size), items: [choose(`Reclaim (${rules.cost.reclaim})`, { t: 'reclaim', at: target }, true)], onClose: close };
   return (
     <>
-      <Board board={board} rules={rules} picture={view.picture} whole={whole} hints={hints} selected={target ?? unit?.at ?? null} heldBy={names} bursts={bursts} zoom={zoom} onTile={tap} />
-      <Bar view={view} unit={unit} target={target} myTurn={myTurn} points={points} moves={moves} hits={hits} canReclaim={target !== null && land.has(target)} onDone={() => setTarget(null)} onDrop={drop} />
+      <Board board={board} rules={rules} picture={view.picture} film={view.film} whole={whole} hints={hints} selected={target ?? unit?.at ?? null} heldBy={names} bursts={bursts} zoom={zoom} menu={menu} onTile={tap} />
+      <Bar view={view} unit={unit} target={target} myTurn={myTurn} points={points} moves={moves} hits={hits} />
     </>
   );
 }
@@ -100,9 +126,6 @@ function Bar({
   points,
   moves,
   hits,
-  canReclaim,
-  onDone,
-  onDrop,
 }: {
   view: StratView;
   unit?: Unit;
@@ -111,48 +134,17 @@ function Bar({
   points: number;
   moves: ReturnType<typeof steps>;
   hits: ReturnType<typeof strikes>;
-  canReclaim: boolean;
-  onDone: () => void;
-  onDrop: () => void;
 }) {
   const board = view.board!;
   const { rules } = view;
-  const go = (a: Parameters<typeof act>[0]) => () => {
-    act(a);
-    onDone();
-  };
-  const step = target === null ? undefined : moves.find((s) => s.to === target);
-  const hit = target === null ? undefined : hits.find((s) => s.target.at === target);
-  if (unit && target !== null && (step || hit)) {
-    const enemy = unitAt(board, target);
-    return (
-      <div className="st-bar" role="status">
-        {enemy && <UnitArt kind={enemy.kind} side={enemy.side} />}
-        <span className="grow">
-          <b>{enemy ? `Their ${rules.units[enemy.kind].name} at ${tileName(target, board.size)}` : tileName(target, board.size)}</b>
-          <small>Rank {enemy ? rules.units[enemy.kind].rank : 0}{enemy && board.tiles[target].structure === 'tower' && board.tiles[target].owner === enemy.side ? ` +${rules.tower.defence} in a tower` : ''}, against your {rules.units[unit.kind].name}'s {rules.units[unit.kind].rank}</small>
-        </span>
-        {hit && (
-          <button className={`btn small ${hit.outcome === 'win' ? 'primary' : ''}`} onClick={go({ t: 'attack', unit: unit.id, at: target })}>
-            {hit.ranged ? 'Shoot' : 'Strike'} ({hit.cost}): {FORECAST[hit.outcome]}
-          </button>
-        )}
-        {step && (
-          <button className="btn small" onClick={go({ t: 'move', unit: unit.id, to: target })}>
-            {step.blast ? `Blow it all up (${step.cost})` : `Storm the tile (${step.cost}): ${step.outcome ? FORECAST[step.outcome] : ''}`}
-          </button>
-        )}
-      </div>
-    );
-  }
   if (unit) {
     const k = rules.units[unit.kind];
     const range = rangeOf(board, unit, rules);
-    const tower = board.tiles[unit.at].structure === 'tower' && board.tiles[unit.at].owner === unit.side;
+    const tower = inOwnTower(board, unit);
     const about = {
       scout: "Crosses enemy land for 1 point a tile. Can't take land or fight.",
       knight: 'Takes land and fights whoever is next to it.',
-      archer: `Takes land, and shoots ${range} tile${range > 1 ? 's' : ''} in a straight line without being hurt.`,
+      archer: `Takes land, and shoots ${range} tile${range > 1 ? 's' : ''} in any direction without being hurt. It takes two arrows to fell a Knight.`,
       bomber: "Step it onto a wall or tower to destroy everything there. Can't start a fight.",
     }[unit.kind];
     return (
@@ -160,43 +152,35 @@ function Bar({
         <UnitArt kind={unit.kind} side={unit.side} />
         <span className="grow">
           <b>
-            {k.name} at {tileName(unit.at, board.size)}
+            {inCamp(unit) ? `${k.name} in the camp` : `${k.name} at ${tileName(unit.at, board.size)}`}
           </b>
           <small>
-            Rank {k.rank}
+            {inCamp(unit) ? 'Marches in at the top of its column. ' : ''}{unit.hurt ? 'Wounded: one more arrow brings it down. ' : ''}Rank {k.rank}
             {tower ? ` (+${rules.tower.defence} when attacked, in a tower)` : ''}. {about}
-            {!moves.length && !hits.length ? (points ? ' It has nowhere to go right now.' : ' No points left.') : ''}
+            {!moves.length && !hits.length ? (points ? ' It has nowhere to go right now.' : ' No points left.') : ' Tap it again to let it go.'}
           </small>
         </span>
-        <button className="btn small ghost" onClick={onDrop}>
-          Let go
-        </button>
       </div>
     );
   }
   if (target !== null) {
-    const t = board.tiles[target];
+    const t = board.tiles[target] as Tile | undefined; // none in the camp
     const u = unitAt(board, target);
     const holder = u && view.held[u.id] ? view.members.find((m) => m.id === view.held[u.id])?.name : null;
     const bits = [
-      t.owner === view.side ? 'Your land' : "Enemy land",
-      t.structure === 'wall' ? 'a wall: only a Bomber can bring it down' : t.structure === 'tower' ? `a tower: +${rules.tower.defence} rank when attacked, and archers shoot ${rules.tower.range} tiles further, for whoever holds the tile` : '',
-      t.trap ? 'a bomb trap' : '',
-      u ? `${u.side === view.side ? 'your' : 'their'} ${rules.units[u.kind].name}, rank ${rules.units[u.kind].rank}` : '',
+      !t ? "The attackers' camp" : t.owner === view.side ? 'Your land' : 'Enemy land',
+      t?.structure === 'wall' ? 'a wall: only a Bomber can bring it down' : t?.structure === 'tower' ? `a tower: +${rules.tower.defence} rank when attacked, and archers shoot ${rules.tower.range} tiles further, for whoever holds the tile` : '',
+      t?.trap ? 'a bomb trap' : '',
+      u ? `${u.side === view.side ? 'your' : 'their'} ${rules.units[u.kind].name}, rank ${rules.units[u.kind].rank}${u.hurt ? ', wounded: one more arrow brings it down' : ''}` : '',
       u?.side === 'defender' && view.side === 'defender' ? (u.seen ? 'the attackers can see it' : 'hidden from the attackers') : '',
       holder ? `${holder} is using it` : '',
     ];
     return (
       <div className="st-bar" role="status">
         <span className="grow">
-          <b>{tileName(target, board.size)}</b>
+          <b>{t ? tileName(target, board.size) : 'In the camp'}</b>
           <small>{bits.filter(Boolean).join('; ')}.</small>
         </span>
-        {canReclaim && (
-          <button className="btn small primary" onClick={go({ t: 'reclaim', at: target })}>
-            Reclaim ({rules.cost.reclaim})
-          </button>
-        )}
       </div>
     );
   }
@@ -209,7 +193,7 @@ function Bar({
             ? 'You can still tap any tile to see what is there.'
             : view.side === 'defender'
               ? `Or tap a marked tile to reclaim it. Moving costs ${rules.cost.move}, and stepping onto attackers' land ${rules.cost.enterEnemyLand}.`
-              : `A step costs ${rules.cost.move}, or ${rules.cost.enterEnemyLand} onto enemy land, which takes it if the unit survives.`}
+              : `Units in the camp march in at the top of their own column. A step costs ${rules.cost.move}, or ${rules.cost.enterEnemyLand} onto enemy land, which takes it if the unit survives.`}
         </small>
       </span>
     </div>

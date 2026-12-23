@@ -3,7 +3,7 @@ import type { CodeView, Mark } from '../../../shared/code.ts';
 import { thinkingMusic, type SongName } from './music.ts';
 
 // Every sound is made in the browser from simple tones, so there are no files to load or license.
-export type SoundName = 'pick' | 'done' | 'join' | 'chat' | 'send' | 'start' | 'tick' | 'round' | 'hurry' | 'win' | 'lose' | Mark;
+export type SoundName = 'pick' | 'done' | 'join' | 'chat' | 'send' | 'start' | 'tick' | 'round' | 'yourturn' | 'hurry' | 'win' | 'lose' | Mark;
 
 interface Note {
   /** seconds after the sound starts */
@@ -41,6 +41,13 @@ const SOUNDS: Record<SoundName, Note[]> = {
   round: [
     { at: 0, hz: 784, len: 0.3, vol: 0.5, wave: 'triangle' },
     { at: 0.16, hz: 587, len: 0.4, vol: 0.5, wave: 'triangle' },
+  ],
+  // a short horn call: it's your turn
+  yourturn: [
+    { at: 0, hz: 392, len: 0.16, vol: 0.6, wave: 'triangle' },
+    { at: 0.15, hz: 523, len: 0.16, vol: 0.6, wave: 'triangle' },
+    { at: 0.3, hz: 784, len: 0.5, vol: 0.65, wave: 'triangle' },
+    { at: 0.3, hz: 392, len: 0.5, vol: 0.14, wave: 'sawtooth' },
   ],
   hit: [
     { at: 0, hz: 659, len: 0.2, vol: 0.55, wave: 'triangle' },

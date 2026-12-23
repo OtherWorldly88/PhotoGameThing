@@ -58,7 +58,10 @@ export function stratehoe(io: Server, { allow, clientIp, page, taken }: Deps) {
   const presence = (room: StratRoom) => {
     const here = new Set([...seats.values()].filter((s) => s.room === room).map((s) => s.memberId));
     for (const m of room.members) {
-      if (m.connected && !here.has(m.id)) m.awaySince = Date.now();
+      if (m.connected && !here.has(m.id)) {
+        m.awaySince = Date.now();
+        if (m.viewing) m.viewing = 'seen';
+      }
       m.connected = here.has(m.id);
     }
     room.emptySince = here.size ? null : (room.emptySince ?? Date.now());
@@ -169,7 +172,7 @@ export function stratehoe(io: Server, { allow, clientIp, page, taken }: Deps) {
           chunks.push(c as Buffer);
         }
         const id = key('u');
-        if (!(await acceptUpload(id, Buffer.concat(chunks), { plain: true }))) return reply(415, "That file isn't a photo we can read.");
+        if (!(await acceptUpload(id, Buffer.concat(chunks), { plain: true, motion: true }))) return reply(415, "That file isn't a photo we can read.");
         // things may have moved on while the photo was coming in
         const late = rooms.get(room.code) === room ? room.whyNoPhoto(me) : 'That room has closed.';
         if (late) {
@@ -183,19 +186,21 @@ export function stratehoe(io: Server, { allow, clientIp, page, taken }: Deps) {
         send(room);
       }
     }
-    const im = url.pathname.match(/^\/img\/strat\/([A-Z]{4})\/(k[a-f0-9]+)\/(p[a-f0-9]+|[nx\d]+)\.webp$/);
+    const im = url.pathname.match(/^\/img\/strat\/([A-Z]{4})\/(k[a-f0-9]+)\/(p[a-f0-9]+|[nx\d]+|r[x\d]+|m[x\d]+)\.webp$/);
     if (!im) return false;
-    if (!allow(`img|${clientIp(req.headers, req.socket.remoteAddress)}`, 120, 10_000)) {
+    // a moving board comes in rows, so it needs more requests than a still one
+    const row = im[3][0] === 'r';
+    if (!allow(`${row ? 'film' : 'img'}|${clientIp(req.headers, req.socket.remoteAddress)}`, row ? 600 : 120, 10_000)) {
       res.writeHead(429).end();
       return true;
     }
     const from = rooms.get(im[1]);
-    const out = im[3][0] === 'p' ? from?.thumb(im[2], im[3]) : from?.picture(im[2]);
-    if (!out) {
+    const kind = im[3][0];
+    const body = await (kind === 'p' ? from?.thumb(im[2], im[3]) : row ? from?.filmRow(im[2], Number(im[3].split('x')[1])) : kind === 'm' ? from?.movie(im[2]) : from?.picture(im[2]));
+    if (!body) {
       res.writeHead(404, { 'Content-Type': 'text/plain' }).end('Not yours to see.');
       return true;
     }
-    const body = await out;
     res.writeHead(200, { 'Content-Type': 'image/webp', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' });
     res.end(body);
     return true;

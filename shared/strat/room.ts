@@ -3,7 +3,7 @@ import type { Avatar } from '../types.ts';
 import type { Rules, Tune } from './config.ts';
 import type { Action, Board, Side } from './types.ts';
 
-import type { Box, Fit, Piece } from './layout.ts';
+import type { Box, Look, Piece } from './layout.ts';
 import type { SeenLog } from './view.ts';
 
 /** Seconds for each turn. 0 is no timer. */
@@ -35,6 +35,8 @@ export interface StratMember {
   ap: number;
   passed: boolean;
   done: boolean;
+  /** after the attackers have won: whether this one has the image open, or has had. Only the defenders and they themselves are told. */
+  viewing?: 'now' | 'seen';
 }
 export interface StratChat {
   id: number;
@@ -48,8 +50,20 @@ export interface StratChat {
 export interface StratPhoto extends Piece {
   from: string;
   mine: boolean;
+  /** an animation, which plays on the board */
+  moves: boolean;
   /** a small copy, for arranging. Defenders only. */
   thumb: string;
+}
+
+/** The part of the board that moves, as far as this player may see it. */
+export interface StratFilm {
+  frames: number;
+  /** how long each frame shows */
+  ms: number;
+  tiles: number[];
+  /** by row of the board: a strip as wide as the board, with the frames one under the other */
+  rows: Record<number, string>;
 }
 
 export interface StratView {
@@ -74,6 +88,10 @@ export interface StratView {
   land: { held: number; need: number; total: number };
   /** the picture as this player may see it, or null when they may not see any yet */
   picture: string | null;
+  /** moving photos on the board, once they are ready. Null if nothing you can see moves. */
+  film: StratFilm | null;
+  /** the whole moving image, once the attackers have won it */
+  movie: string | null;
   /** the photos and where they lie, in order from bottom to top. Empty for attackers. */
   photos: StratPhoto[];
   uploadUrl?: string;
@@ -94,8 +112,10 @@ export type StratMsg =
   | { t: 'setup'; settings: Partial<StratSettings> }
   | { t: 'side'; id: string; side: Side }
   | { t: 'dropPhoto'; id: string }
-  | { t: 'placePhoto'; id: string; box: Box; fit?: Fit }
+  | { t: 'placePhoto'; id: string; box: Box; look?: Partial<Look> }
+  | { t: 'stackPhoto'; id: string; to: 'front' | 'back' }
   | { t: 'evenPhotos' }
+  | { t: 'viewing'; on: boolean }
   | { t: 'start' }
   | { t: 'again' }
   | { t: 'kick'; id: string }

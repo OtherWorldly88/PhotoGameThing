@@ -1,5 +1,5 @@
 // Where a unit may step, and what the step costs. Browsers use this to light up tiles; the server uses it to decide.
-import { neighbours, unitAt } from './board.ts';
+import { isCampSpot, unitAt, within } from './board.ts';
 import { fight, type Outcome } from './combat.ts';
 import type { Rules } from './config.ts';
 import { blocksWay } from './structures.ts';
@@ -24,7 +24,8 @@ export const NO_STEP: Record<NoStep, string> = {
 };
 
 export function stepTo(b: Board, u: Unit, to: number, r: Rules): Step | NoStep {
-  if (!neighbours(u.at, b.size).includes(to)) return 'far';
+  if (!within(b, u).includes(to)) return 'far';
+  if (isCampSpot(to, b.size)) return unitAt(b, to) ? 'friend' : { to, cost: r.cost.move, captures: false, blast: false };
   const tile = b.tiles[to];
   const blast = u.kind === 'bomber' && tile.structure !== null;
   if (blocksWay(b, to) && !blast) return 'wall';
@@ -38,7 +39,7 @@ export function stepTo(b: Board, u: Unit, to: number, r: Rules): Step | NoStep {
   return { to, cost: takes ? r.cost.enterEnemyLand : r.cost.move, captures: takes && !blast, blast, outcome: known && !blast ? fight(b, u, known, r) : undefined };
 }
 export function steps(b: Board, u: Unit, r: Rules): Step[] {
-  return neighbours(u.at, b.size)
+  return within(b, u)
     .map((to) => stepTo(b, u, to, r))
     .filter((s) => typeof s !== 'string');
 }
