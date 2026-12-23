@@ -345,6 +345,10 @@ Each defender can add up to 6 photos, 15 on a board. While setting up, defenders
 
 Animated GIFs and WebPs keep moving (the first 60 frames, at up to 480 pixels). When the battle starts, `server/strat/film.ts` makes one looping film of the board from them, at most 500 pixels wide and 40 frames. Players get it as strips, one for each row of the board, with every tile they may not see painted over in every frame and their name across the rest. Until it is ready, a few seconds, the first frame shows. After an attackers' win, a moving photo also moves when it is opened.
 
+### Loading ahead
+
+When the battle starts, each attacker's browser fetches the whole board in the background, with their name on it and locked tile by tile (`server/strat/sealed.ts`, AES-GCM). Winning a tile hands over that tile's key, so it shows at once with nothing more to fetch. Every tile is padded to the same length, so the locked copy says nothing about what is under it. During the battle the server also makes the blurred picture and the winners' copies of the photos. After a win browsers fetch those locked too, and get each key when that photo is opened. Until a locked copy has arrived, or on a page without https, pictures are fetched as they are needed. Moving tiles show their first frame at once and start moving when their strip arrives.
+
 ### Tutorial
 
 `HowTo.tsx` is a ten-page tutorial with a small board for each unit and rule, using the room's own numbers. It opens the first time someone plays each side, and from "How to play" on the front page and in the room.

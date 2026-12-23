@@ -116,7 +116,7 @@ export function Battle({ view, bursts, zoom, whole }: { view: StratView; bursts:
   const reach = useMemo(() => (archer ? inRange(board, archer, rules) : []), [archer, board, rules]);
   return (
     <>
-      <Board board={board} rules={rules} picture={view.picture} uncut={view.side === 'defender'} film={view.film} whole={whole} hints={hints} selected={target ?? unit?.at ?? null} heldBy={names} bursts={bursts} zoom={zoom} reach={reach} menu={menu} onTile={tap} />
+      <Board board={board} rules={rules} picture={view.picture} uncut={view.side === 'defender'} pack={view.pack} film={view.film} whole={whole} hints={hints} selected={target ?? unit?.at ?? null} heldBy={names} bursts={bursts} zoom={zoom} reach={reach} menu={menu} onTile={tap} />
       <Bar view={view} unit={unit} target={target} myTurn={myTurn} points={points} moves={moves} hits={hits} />
     </>
   );

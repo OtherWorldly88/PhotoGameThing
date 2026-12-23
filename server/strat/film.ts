@@ -30,7 +30,7 @@ type Laid = Piece & { src: PhotoSource };
 
 /** One at a time over the whole server: each holds all its frames in memory while it works. */
 let line: Promise<unknown> = Promise.resolve();
-function queued<T>(job: () => Promise<T>): Promise<T> {
+export function queued<T>(job: () => Promise<T>): Promise<T> {
   const p = line.then(job);
   line = p.catch(() => null);
   return p;

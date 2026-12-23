@@ -92,7 +92,7 @@ export function Room({ view }: { view: StratView }) {
                 ) : view.phase === 'battle' ? (
                   <Battle view={view} bursts={bursts} zoom={zoom} whole={whole} />
                 ) : (
-                  <Board board={view.board!} rules={view.rules} picture={view.picture} uncut={view.side === 'defender'} film={view.film} whole={whole || prize} zoom={zoom} />
+                  <Board board={view.board!} rules={view.rules} picture={view.picture} uncut={view.side === 'defender'} pack={view.pack} film={view.film} whole={whole || prize} zoom={zoom} />
                 )}
               </div>
               <div className="st-looks">

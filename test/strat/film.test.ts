@@ -5,12 +5,20 @@ import sharp from 'sharp';
 import { PLAIN } from '../../shared/strat/layout.ts';
 import { filmRow, filmWhole, makeFilm, type Film } from '../../server/strat/film.ts';
 import { StratRoom } from '../../server/strat/room.ts';
+import { createDecipheriv } from 'node:crypto';
 import { acceptUpload, hasMotion } from '../../server/photos.ts';
 
 /** A GIF that is a different plain colour in each frame. */
 export async function gif(colours: string[], delay: number, w = 120, h = 120) {
   const shots = await Promise.all(colours.map((background) => sharp({ create: { width: w, height: h, channels: 3, background } }).raw().toBuffer()));
   return sharp(Buffer.concat(shots), { raw: { width: w, height: h * colours.length, channels: 3, pageHeight: h } }).gif({ delay: colours.map(() => delay), loop: 0 }).toBuffer();
+}
+function unlock(sealed: Buffer, key: string, kind = 0) {
+  const nonce = Buffer.alloc(12);
+  nonce[0] = kind;
+  const d = createDecipheriv('aes-128-gcm', Buffer.from(key, 'base64'), nonce);
+  d.setAuthTag(sealed.subarray(-16));
+  return Buffer.concat([d.update(sealed.subarray(0, -16)), d.final()]);
 }
 const near = (a: number[], b: number[], by = 40) => a.every((v, i) => Math.abs(v - b[i]) <= by);
 const COVER = [77, 91, 52];
@@ -96,6 +104,7 @@ describe('a moving photo in a room', () => {
     for (const end = Date.now() + 20_000; !room.view(dee).film && Date.now() < end; await new Promise((r) => setTimeout(r, 30))) room.tick();
     const n = room.rules.board;
     assert.equal(room.view(dee).film!.tiles.length, n * n);
+    assert.equal(room.pack(dee.imgKey), null, 'only for attackers');
     assert.deepEqual([room.view(ann).film, room.view(ann).movie], [null, null], 'nothing uncovered, so no word that anything moves');
     assert.equal(room.filmRow(ann.imgKey, 0), null);
     assert.equal(room.movie(ann.imgKey), null);
@@ -117,7 +126,12 @@ describe('a moving photo in a room', () => {
     const { id, movie } = room.view(ann).prize[0];
     assert.match(movie!, /\/v[a-f0-9]+\.webp$/);
     assert.equal(room.opened(ann.imgKey, id, true), null, 'not open yet');
+    assert.equal(room.view(ann).prize[0].key, null);
+    assert.equal(room.sealed(dee.imgKey, id, false), null, 'only for winners');
     assert.equal(room.do(ann, { t: 'viewing', id }), null);
+    // the copy fetched ahead of time opens with the key, which only comes with opening the photo
+    const locked = (await room.sealed(ann.imgKey, id, true))!;
+    assert.ok(unlock(locked, room.view(ann).prize[0].key!, 1).equals((await room.opened(ann.imgKey, id, true))!));
     const clip = await pixels((await room.opened(ann.imgKey, id, true))!);
     assert.equal(clip.info.pages, 2);
     const h = clip.info.pageHeight!;
@@ -125,5 +139,40 @@ describe('a moving photo in a room', () => {
     // taken back: the animation goes with the photo
     assert.equal(room.do(dee, { t: 'dropPhoto', id: room.view(dee).photos[0].id }), null);
     assert.deepEqual([ann.viewing, room.view(ann).prize, room.opened(ann.imgKey, id, true)], [null, [], null]);
+  });
+});
+
+describe('a board sent ahead', () => {
+  it('opens one tile at a time, with keys only for the tiles that player holds', async () => {
+    const room = new StratRoom('ABCD', null);
+    const [dee, ann, bob] = ['Dee', 'Ann', 'Bob'].map((n, i) => room.add(n, null, `d${i}`));
+    assert.ok(typeof dee !== 'string' && typeof ann !== 'string' && typeof bob !== 'string');
+    await acceptUpload('s2', await sharp({ create: { width: 200, height: 200, channels: 3, background: '#e01010' } }).png().toBuffer(), { plain: true, motion: true });
+    room.addPhoto('s2', dee.id);
+    room.do(dee, { t: 'start' });
+    room.tick();
+    assert.equal(room.view(ann).pack, null, 'not while the photos can still be moved');
+    const g = room.game!;
+    g.phase = 'battle';
+    for (const end = Date.now() + 20_000; !(room.view(ann).pack && room.view(bob).pack) && Date.now() < end; await new Promise((r) => setTimeout(r, 30))) room.tick();
+    assert.deepEqual([room.view(ann).pack!.keys, room.view(dee).pack], [{}, null]);
+    const n = room.rules.board;
+    const bytes = (await room.pack(ann.imgKey))!;
+    const long = bytes.length / (n * n);
+    assert.ok(Number.isInteger(long), 'every tile is as long as the next');
+    const tile = (at: number) => bytes.subarray(at * long, (at + 1) * long);
+
+    g.board.tiles[5].owner = 'attacker';
+    const { keys } = room.view(ann).pack!;
+    assert.deepEqual(Object.keys(keys), ['5']);
+    const plain = unlock(tile(5), keys[5]);
+    const { at } = await pixels(plain.subarray(4, 4 + plain.readUInt32BE(0)));
+    assert.ok(at(3, 3)[0] > 150 && at(3, 3)[1] < 90, `the photo: ${at(3, 3)}`);
+    assert.throws(() => unlock(tile(6), keys[5]), 'one key does not open the next');
+    assert.throws(() => unlock(tile(5), room.view(bob).pack!.keys[5]), "nor another player's");
+
+    // a photo that is taken back takes the locked copies with it
+    room.do(dee, { t: 'dropPhoto', id: room.view(dee).photos[0].id });
+    assert.deepEqual([room.view(ann).pack, room.pack(ann.imgKey)], [null, null]);
   });
 });

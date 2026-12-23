@@ -3,8 +3,8 @@ import { useRef, type CSSProperties, type KeyboardEvent } from 'react';
 import { CAMP_ROWS, campSpots, inCamp, tileName, unitAt, xOf, yOf } from '../../../shared/strat/board.ts';
 import type { Rules } from '../../../shared/strat/config.ts';
 import type { Board as Grid, LogKind, Unit } from '../../../shared/strat/types.ts';
-import type { StratFilm } from '../../../shared/strat/room.ts';
-import { useFilm, usePlay, useStill } from './film.ts';
+import type { StratFilm, StratPack } from '../../../shared/strat/room.ts';
+import { useFilm, usePack, usePlay, useStill } from './film.ts';
 import { TowerArt, TrapArt, UnitArt, WallArt } from './Pieces.tsx';
 
 export type Mark = 'step' | 'take' | 'fight' | 'risk' | 'blast' | 'shoot' | 'reclaim' | 'place';
@@ -34,6 +34,7 @@ export function Board({
   board,
   rules,
   picture,
+  pack = null,
   uncut = false,
   film = null,
   whole = false,
@@ -51,6 +52,8 @@ export function Board({
   board: Grid;
   rules: Rules;
   picture: string | null;
+  /** the tiles sent ahead, locked until they are won */
+  pack?: StratPack | null;
   /** the picture has nothing painted over: the defenders' own copy */
   uncut?: boolean;
   /** the tiles that move */
@@ -75,7 +78,9 @@ export function Board({
   const { size, tiles, units } = board;
   const cell = 100 / size;
   const ground = useRef<HTMLDivElement>(null);
-  const still = useStill(picture, uncut ? null : tiles.flatMap((t, at) => (whole || t.owner === 'attacker' ? [at] : [])));
+  const won = usePack(pack, size);
+  // with the tiles already here, there is no picture to wait for
+  const still = useStill(won ? null : picture, uncut ? null : tiles.flatMap((t, at) => (whole || t.owner === 'attacker' ? [at] : [])));
   const reels = useFilm(film, size);
   usePlay(film, ground);
   // the camp is drawn as rows of its own above the board, for as long as anyone is in it
@@ -139,6 +144,14 @@ export function Board({
             const hint = hints[at];
             const open = whole || t.owner === 'attacker';
             const reel = open && film ? reels.get(yOf(at, size)) : undefined;
+            const src = won?.get(at);
+            const photo: CSSProperties | null = !open
+              ? null
+              : src
+                ? { backgroundImage: `url(${src})`, backgroundSize: '100% 100%' }
+                : !won && still && (!still.tiles || still.tiles.has(at))
+                  ? { backgroundImage: `url(${still.src})`, backgroundSize: `${size * 100}%`, backgroundPosition: edge(at) }
+                  : null;
             const about = [
               tileName(at, size),
               t.owner === 'attacker' ? "attackers' land" : "defender's land",
@@ -157,7 +170,7 @@ export function Board({
                 aria-label={about.filter(Boolean).join(', ')}
                 onClick={() => onTile?.(at)}
               >
-                {open && still && (!still.tiles || still.tiles.has(at)) && <span className="st-photo" style={{ backgroundImage: `url(${still.src})`, backgroundSize: `${size * 100}%`, backgroundPosition: edge(at) }} />}
+                {photo && <span className="st-photo" style={photo} />}
                 {reel?.tiles.has(at) && <span className="st-photo st-film" style={{ backgroundImage: `url(${reel.src})`, backgroundSize: `${size * 100}% ${film!.frames * 100}%`, backgroundPositionX: `${xOf(at, size) * (100 / (size - 1))}%` }} />}
                 {t.structure === 'wall' && <WallArt joins={{ up: wall(at - size), down: wall(at + size), side: (xOf(at, size) > 0 && wall(at - 1)) || (xOf(at, size) < size - 1 && wall(at + 1)) }} />}
                 {t.structure === 'tower' && <TowerArt side={t.owner} />}
