@@ -54,7 +54,7 @@ function Picture({ scene, rules, children }: { scene: Scene; rules: Rules; child
   return (
     <figure>
       <div inert>
-        <Board board={board} rules={rules} picture={art('strat_demo')} hints={hints} reach={reach} zoom={false} />
+        <Board board={board} rules={rules} picture={art('strat_demo')} uncut hints={hints} reach={reach} zoom={false} />
       </div>
       <figcaption>{children}</figcaption>
     </figure>

@@ -4,7 +4,7 @@ import { CAMP_ROWS, campSpots, inCamp, tileName, unitAt, xOf, yOf } from '../../
 import type { Rules } from '../../../shared/strat/config.ts';
 import type { Board as Grid, LogKind, Unit } from '../../../shared/strat/types.ts';
 import type { StratFilm } from '../../../shared/strat/room.ts';
-import { useFilm, usePlay } from './film.ts';
+import { useFilm, usePlay, useStill } from './film.ts';
 import { TowerArt, TrapArt, UnitArt, WallArt } from './Pieces.tsx';
 
 export type Mark = 'step' | 'take' | 'fight' | 'risk' | 'blast' | 'shoot' | 'reclaim' | 'place';
@@ -34,6 +34,7 @@ export function Board({
   board,
   rules,
   picture,
+  uncut = false,
   film = null,
   whole = false,
   hints = {},
@@ -50,6 +51,8 @@ export function Board({
   board: Grid;
   rules: Rules;
   picture: string | null;
+  /** the picture has nothing painted over: the defenders' own copy */
+  uncut?: boolean;
   /** the tiles that move */
   film?: StratFilm | null;
   /** lay the whole picture bare, for the defender's own look */
@@ -72,6 +75,7 @@ export function Board({
   const { size, tiles, units } = board;
   const cell = 100 / size;
   const ground = useRef<HTMLDivElement>(null);
+  const still = useStill(picture, uncut ? null : tiles.flatMap((t, at) => (whole || t.owner === 'attacker' ? [at] : [])));
   const reels = useFilm(film, size);
   usePlay(film, ground);
   // the camp is drawn as rows of its own above the board, for as long as anyone is in it
@@ -152,7 +156,7 @@ export function Board({
                 aria-label={about.filter(Boolean).join(', ')}
                 onClick={() => onTile?.(at)}
               >
-                {open && picture && <span className="st-photo" style={{ backgroundImage: `url(${picture})`, backgroundSize: `${size * 100}%`, backgroundPosition: edge(at) }} />}
+                {open && still && (!still.tiles || still.tiles.has(at)) && <span className="st-photo" style={{ backgroundImage: `url(${still.src})`, backgroundSize: `${size * 100}%`, backgroundPosition: edge(at) }} />}
                 {reel?.tiles.has(at) && <span className="st-photo st-film" style={{ backgroundImage: `url(${reel.src})`, backgroundSize: `${size * 100}% ${film!.frames * 100}%`, backgroundPositionX: `${xOf(at, size) * (100 / (size - 1))}%` }} />}
                 {t.structure === 'wall' && <WallArt />}
                 {t.structure === 'tower' && <TowerArt side={t.owner} />}

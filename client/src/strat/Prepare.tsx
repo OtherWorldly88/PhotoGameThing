@@ -76,7 +76,7 @@ function Fortify({ view, zoom, whole }: { view: StratView; zoom: boolean; whole:
     <>
       {tabs}
       <Tools<Item> items={ITEMS} tool={tool} have={have} most={rules.limits} price={rules.price} left={left} locked={locked} art={(i) => ITEM_ART[i]()} onPick={setTool} />
-      <Board board={board} rules={rules} picture={view.picture} whole={whole} zoom={zoom} landing={rules.landingRows} onTile={tap} />
+      <Board board={board} rules={rules} picture={view.picture} uncut={view.side === 'defender'} whole={whole} zoom={zoom} landing={rules.landingRows} onTile={tap} />
       <div className="st-bar">
         <span className="grow">
           <b>{hasFlag(board) ? `${left} left to spend` : 'Plant your flag'}</b>

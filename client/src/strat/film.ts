@@ -1,14 +1,65 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { StratFilm } from '../../../shared/strat/room.ts';
 
-/** Fetches a picture in full before it is shown, so what is on screen never blinks while the next one loads. */
+/** Fetches and decodes a picture in full before it is shown, so what is on screen never blinks while the next one loads. */
 async function whole(url: string, stop: AbortSignal): Promise<string | null> {
-  try {
-    const r = await fetch(url, { signal: stop });
-    return r.ok && !stop.aborted ? URL.createObjectURL(await r.blob()) : null;
-  } catch {
-    return null;
+  for (let tries = 0; tries < 4 && !stop.aborted; tries++) {
+    if (tries) await new Promise((r) => setTimeout(r, 800 * tries));
+    try {
+      const r = await fetch(url, { signal: stop });
+      // busy: worth another go. Anything else won't change by asking again.
+      if (r.status === 429 || r.status >= 500) continue;
+      if (!r.ok) return null;
+      const src = URL.createObjectURL(await r.blob());
+      const img = new Image();
+      img.src = src;
+      await img.decode().catch(() => null);
+      return src;
+    } catch {
+      /* the connection dropped, or a newer picture has taken over */
+    }
   }
+  return null;
+}
+
+interface Still {
+  src: string;
+  /** the tiles this copy shows, or null for all of them. One won since then waits for the next copy. */
+  tiles: Set<number> | null;
+}
+/** The newest picture that has arrived. The one before it stays up until then. `open` is what it will show, or null for everything. */
+export function useStill(url: string | null, open: number[] | null): Still | null {
+  const [still, setStill] = useState<Still | null>(null);
+  const now = useRef<{ copy: Still | null; asked: number; shown: number }>({ copy: null, asked: 0, shown: 0 });
+  useEffect(() => {
+    const s = now.current;
+    const mine = ++s.asked;
+    const put = (copy: Still | null) => {
+      const old = s.copy;
+      s.shown = mine;
+      s.copy = copy;
+      setStill(copy);
+      if (old) setTimeout(() => URL.revokeObjectURL(old.src), 1000);
+    };
+    if (!url) return put(null);
+    const tiles = open && new Set(open);
+    // older ones are let finish, so a quick run of moves still shows each step as it lands
+    void whole(url, new AbortController().signal).then((src) => {
+      if (src && mine > s.shown) put({ src, tiles });
+      else if (src) URL.revokeObjectURL(src);
+    });
+    // `open` changes only together with the address
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [url]);
+  useEffect(() => {
+    const s = now.current;
+    return () => {
+      s.shown = Infinity;
+      if (s.copy) URL.revokeObjectURL(s.copy.src);
+      s.copy = null;
+    };
+  }, []);
+  return still;
 }
 
 interface Row {
