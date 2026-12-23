@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { EMOJIS, hostPlays, lettersOf, slotsOf, stillPossible, type Clues, type CodeChat, type CodePrize, type CodeView, type Mark } from '../../../shared/code.ts';
+import { Online } from '../Online.tsx';
 import { Modal, Panel } from '../ui.tsx';
 import { Face } from './Face.tsx';
 import { HowTo, useHowTo } from './HowTo.tsx';
@@ -15,6 +16,8 @@ const TABS: { id: Tab; name: string; icon: string }[] = [
   { id: 'people', name: 'Here', icon: '👥' },
   { id: 'prize', name: 'Prize', icon: '🎁' },
 ];
+
+const asked = () => play('join');
 
 export function Room({ view }: { view: CodeView }) {
   useGameSounds(view);
@@ -69,6 +72,7 @@ export function Room({ view }: { view: CodeView }) {
           </>
         )}
         <span className="grow" />
+        <Online room="code" code={view.code} onLeave={leave} onAsked={asked} />
         <button className="btn tiny" onClick={howTo.show}>
           <span className="cc-long">How to play</span>
           <span className="cc-short">Help</span>

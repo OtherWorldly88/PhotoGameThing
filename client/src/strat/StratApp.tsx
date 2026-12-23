@@ -5,6 +5,7 @@ import { dismiss, hasSeat, send, useStrat } from './net.ts';
 import { rulesFor } from '../../../shared/strat/config.ts';
 import { HowTo } from './HowTo.tsx';
 import { Room } from './Room.tsx';
+import { Online } from '../Online.tsx';
 import { isAdult, loadProfile, saveProfile, setAdult as rememberAdult } from '../profile.ts';
 
 export function StratApp() {
@@ -26,8 +27,8 @@ export function StratApp() {
   );
 }
 
-/** Set once a room link has been followed on this page load, so leaving the room doesn't walk you straight back in. */
-let walkedIn = false;
+/** Set once a room link has been followed, on this page load or before a reload, so leaving the room doesn't walk you straight back in. */
+let walkedIn = hasSeat();
 /** Whether this page was opened by someone who had already stepped inside the funhouse in this tab. */
 const cameInKnown = isAdult() && !!loadProfile().name.trim();
 
@@ -85,6 +86,7 @@ function Front({ gone }: { gone: string | null }) {
               </button>
               <p className="small muted">{ready ? "You'll watch first. Ask the host when you want to play." : 'Tick the box and type a name to join.'}</p>
             </Panel>
+            {ready && <Online name={name.trim()} avatar={avatar} />}
           </div>
         </div>
       </div>
@@ -141,6 +143,7 @@ function Front({ gone }: { gone: string | null }) {
           How to play
         </button>
         {help && <HowTo rules={rulesFor(1)} side="attacker" onClose={() => setHelp(false)} />}
+        {ready && <Online name={name.trim()} avatar={avatar} />}
         <a className="cc-other" href="/">
           Back to MeoW's Funhouse
         </a>

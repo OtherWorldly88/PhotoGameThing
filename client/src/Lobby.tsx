@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { FLOOR_POINTS, GAGS, type GameView, type RoomSetup, type Speed } from '../../shared/types.ts';
 import { leaveSeat, send } from './net.ts';
+import { Online } from './Online.tsx';
 import { AvatarImg, CopyButton, Panel, art } from './ui.tsx';
 import { PhotoUploads } from './Uploads.tsx';
 
@@ -21,6 +22,7 @@ export function Lobby({ view }: { view: GameView }) {
         <span className="pill amber">Party code {view.code}</span>
         <CopyButton text={`${location.origin}/?code=${view.code}`} label="Copy invite link" className="btn tiny" />
         <span className="grow" />
+        <Online room="house" code={view.code} onLeave={leaveSeat} />
         <span className="muted">{isHost ? `Hosting as ${view.hostName}` : leader ? `${isLeader ? 'You start' : `${leader.name} starts`} this party · bot homeowner` : `Hosted by ${view.hostName}`}</span>
         <button className="btn small ghost" onClick={leaveSeat}>
           Leave

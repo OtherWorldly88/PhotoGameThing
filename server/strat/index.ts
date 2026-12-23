@@ -3,7 +3,8 @@ import { randomInt } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Server, Socket } from 'socket.io';
-import type { StratMsg } from '../../shared/strat/room.ts';
+import { MAX_WATCHERS, type StratMsg } from '../../shared/strat/room.ts';
+import type { RoomSource } from '../online.ts';
 import { acceptUpload, dropUpload } from '../photos.ts';
 import { BOT_MS, key, StratRoom, type Member } from './room.ts';
 
@@ -145,6 +146,27 @@ export function stratehoe(io: Server, { allow, clientIp, page, taken }: Deps) {
 
   /** Whether a room with this code is open (practice rooms can't be joined, so they don't count). */
   handle.has = (code: string) => !!rooms.get(code) && !rooms.get(code)!.solo;
+  /** For the list of who is online. */
+  handle.online = {
+    open: () =>
+      [...rooms.values()].map((r) => {
+        const host = r.member(r.hostId);
+        const phase = r.game?.phase;
+        return {
+          code: r.code,
+          people: r.members.filter((m) => m.connected).map((m) => ({ name: m.name, avatar: m.avatar, ...(m === host && !r.solo ? { host: true } : {}) })),
+          host: host?.name ?? '',
+          state: !phase ? 'setup' : phase === 'over' ? 'over' : 'playing',
+          closed: r.solo ? 'Practising alone' : r.members.filter((m) => m.side === 'watcher').length >= MAX_WATCHERS ? 'Full' : host?.connected ? null : 'The host is away',
+        };
+      }),
+    seat: (code, token) => {
+      const r = rooms.get(code);
+      const m = r?.members.find((x) => x.token === token);
+      return m ? { host: m.id === r!.hostId } : null;
+    },
+    bars: (code, device) => !!rooms.get(code)?.banned.has(device),
+  } satisfies RoomSource;
   return handle;
 
   async function handle(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {

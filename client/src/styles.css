@@ -949,3 +949,26 @@ body.board-open .side { padding-bottom: 190px; }
 .fh-strat { background-image: url(/art/strat_land.webp); }
 .fh-games:has(> :nth-child(3)) { grid-template-columns: repeat(3, 1fr); }
 @media (max-width: 860px) { .fh-games:has(> :nth-child(3)) { grid-template-columns: 1fr; } }
+
+/* who's online, and asking to join a room */
+.on-button i { width: 9px; height: 9px; margin-right: 5px; border-radius: 50%; background: #3fae6c; border: 1.5px solid var(--ink); display: inline-block; }
+.on-button { white-space: nowrap; flex: none; }
+.on-modal { width: min(560px, 96vw); }
+.on-modal h2 { margin: 0 30px 10px 0; }
+.on-list { display: flex; flex-direction: column; gap: 10px; }
+.on-panel .on-list { max-height: 340px; overflow: auto; }
+.on-list section { padding: 8px 10px; background: var(--parch-2); border: 2px solid var(--ink); border-radius: 12px; }
+.on-list section.mine { background: #ffe9ae; }
+.on-list header { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.on-list header small { margin-left: 8px; }
+.on-list small { color: var(--ink-soft); font-size: 13px; }
+.on-ask { display: inline-flex; align-items: center; gap: 8px; }
+.on-list ul { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 6px 0 0; padding: 0; }
+.on-list li { display: flex; align-items: center; gap: 6px; min-width: 0; overflow-wrap: anywhere; }
+.on-list li > * { min-width: 0; }
+.on-pops { position: fixed; top: 8px; left: 50%; transform: translateX(-50%); z-index: 95; display: flex; flex-direction: column; gap: 6px; width: min(560px, calc(100vw - 16px)); max-height: 45vh; overflow: auto; box-sizing: border-box; padding: 8px 12px; background: linear-gradient(120deg, #ffe9ae, var(--parch) 70%); color: var(--ink); border: 3px solid var(--ink); border-radius: 14px; box-shadow: 0 6px 18px rgb(0 0 0 / .4); }
+.on-pops > div { display: flex; align-items: center; gap: 8px; }
+.on-pops .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.on-pops .btn { flex: none; }
+.on-word { margin-right: 4px; }
+@media (max-width: 760px) { .cc-bar .on-word { display: none; } }

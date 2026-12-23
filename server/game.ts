@@ -179,6 +179,9 @@ function rolesFor(guests: number, mode: 'lite' | 'advanced' = 'advanced'): { gre
   return { greedy, coop };
 }
 
+/** the most guests one party holds */
+export const MAX_GUESTS = 13;
+
 export class Game {
   code: string;
   hostToken = uid('h');
@@ -954,7 +957,7 @@ export class Game {
   addPlayer(name: string, avatar: Avatar | null, isBot = false, who: { device?: string | null; ip?: string | null } = {}): Player | string {
     if (this.phase !== 'lobby') return 'The party has already started.';
     if (who.device && this.bannedIds.has(`d:${who.device}`)) return 'The host removed you from this party.';
-    if (this.players.length >= 13) return 'The house is full (13 guests).';
+    if (this.players.length >= MAX_GUESTS) return `The house is full (${MAX_GUESTS} guests).`;
     const clean = name.trim().slice(0, 18) || 'Guest';
     let finalName = clean;
     let n = 2;

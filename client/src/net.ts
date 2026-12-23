@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
+import { deviceId } from './profile.ts';
 import type { ClientMsg, GameView } from '../../shared/types.ts';
 
 // Each browser tab is its own seat, so you can test with several tabs.
@@ -75,17 +76,6 @@ function connect() {
     emit();
   });
   return socket;
-}
-
-/** This browser's own id. A host who removes someone blocks it, so they can't just rejoin. */
-function deviceId() {
-  try {
-    let d = localStorage.getItem('bcd-device');
-    if (!d) localStorage.setItem('bcd-device', (d = Math.random().toString(36).slice(2) + Date.now().toString(36)));
-    return d;
-  } catch {
-    return undefined;
-  }
 }
 
 export function send(m: ClientMsg) {
