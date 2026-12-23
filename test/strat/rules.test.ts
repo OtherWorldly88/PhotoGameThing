@@ -238,7 +238,7 @@ describe('moving and capturing', () => {
 describe('reclaiming', () => {
   it('costs 2, needs an empty tile touching defender land, and can be chained', () => {
     const { g, r, add, defend, here } = battle();
-    add('attacker', 'scout', at(3, 6));
+    add('attacker', 'knight', at(3, 6));
     defend();
     assert.ok(act(g, D, { t: 'reclaim', at: at(3, 6) }, r, here), 'occupied');
     assert.ok(act(g, D, { t: 'reclaim', at: at(4, 7) }, r, here), 'not touching');
@@ -402,7 +402,7 @@ describe('archers, towers and walls', () => {
   it('spends a point on a shot and shows the shooter', () => {
     const { g, r, add, defend, here } = battle();
     const a = add('defender', 'archer', at(3, 5));
-    const s = add('attacker', 'scout', at(3, 6));
+    const s = add('attacker', 'bomber', at(3, 6));
     defend();
     ok(act(g, D, { t: 'attack', unit: a.id, at: s.at }, r, here));
     assert.ok(!g.board.units.includes(s) && a.seen);
@@ -700,7 +700,44 @@ describe('Scouts', () => {
     const told = logFor(g, 'attacker').map((e) => e.text).join(' ');
     assert.match(told, /spotted a defending Knight at E5/);
     assert.match(told, /spotted a bomb trap at C5/);
-    assert.ok(logFor(g, 'defender').some((e) => e.kind === 'spot'), 'the defence knows it has been found');
+    assert.ok(!logFor(g, 'defender').some((e) => e.kind === 'spot'), 'the defence is not told');
+  });
+  it('are hidden from the defence, with everything they do and find', () => {
+    const { g, r, scout, near, here } = lookout();
+    const all = () => JSON.stringify([boardFor(g, 'defender'), logFor(g, 'defender'), turnView(g, 'defender')]);
+    const before = all();
+    assert.ok(!before.includes(scout.id) && !before.includes('"scout"'));
+    ok(act(g, A, { t: 'move', unit: scout.id, to: at(3, 4) }, r, here));
+    assert.ok(near.seen);
+    assert.equal(all(), before);
+    g.phase = 'over';
+    assert.ok(boardFor(g, 'defender').units.some((u) => u.id === scout.id), 'shown once the battle is over');
+  });
+  it('stay hidden when the defence shoots at, walks into or reclaims their tile', () => {
+    const { g, r, add, defend, here } = battle();
+    const s = add('attacker', 'scout', at(3, 6));
+    const archer = add('defender', 'archer', at(3, 4));
+    const knight = add('defender', 'knight', at(2, 5));
+    defend();
+    assert.equal(act(g, D, { t: 'attack', unit: archer.id, at: s.at }, r, here), act(g, D, { t: 'attack', unit: archer.id, at: at(2, 6) }, r, here));
+    ok(act(g, D, { t: 'reclaim', at: s.at }, r, here));
+    assert.ok(g.board.units.includes(s));
+    s.at = at(2, 6);
+    const step = stepTo(g.board, knight, s.at, r);
+    assert.ok(typeof step !== 'string' && step.outcome === undefined, 'nothing warns of it');
+    ok(act(g, D, { t: 'move', unit: knight.id, to: s.at }, r, here));
+    assert.ok(!g.board.units.includes(s) && knight.at === at(2, 6));
+    assert.match(logFor(g, 'defender').map((e) => e.text).join(' '), /defeated .*Scout/);
+  });
+  it('do not hide what an Archer has seen as well', () => {
+    const { g, r, add, scout, near, here } = lookout();
+    ok(act(g, A, { t: 'move', unit: scout.id, to: at(3, 4) }, r, here));
+    const mine = () => boardFor(g, 'defender').units.find((u) => u.id === near.id)!;
+    assert.equal(mine().seen, false);
+    const a = add('attacker', 'archer', at(4, 5));
+    ok(act(g, A, { t: 'move', unit: a.id, to: at(4, 4) }, r, here));
+    assert.equal(mine().seen, true);
+    assert.ok(logFor(g, 'defender').some((e) => e.kind === 'spot'));
   });
   it('find the flag, and a unit that moves in beside them, but lose one that moves away', () => {
     const { g, r, add, scout, near, far, defend, here } = lookout();

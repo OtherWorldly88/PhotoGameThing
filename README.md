@@ -351,18 +351,19 @@ Animated GIFs and WebPs keep moving (the first 60 frames, at up to 480 pixels). 
 
 ### Hidden information
 
-Attackers are never sent traps, units or the flag until they are uncovered or show themselves, nor the defence's points, or how many photos there are and where they lie. Neither side is sent the other's team chat. A hidden move sends them no message at all. Covered tiles are painted out of the picture on the server before it is sent.
+Attackers are never sent traps, units or the flag until they are uncovered or show themselves, nor the defence's points, or how many photos there are and where they lie. The defence is never sent the Scouts, what they find, or the attackers' points, which would give their moves away. Neither side is sent the other's team chat. A hidden move sends them no message at all. Covered tiles are painted out of the picture on the server before it is sent.
 
 ### Assumptions to confirm
 
 - Ranks: Knight 3, Archer 2, Scout 1, Bomber 0. Equal ranks both fall, and an arrow that equals its target's rank still fells it. A weaker arrow wounds, and the next arrow from anyone brings the target down, so a Knight takes two. A tower adds 1 when attacked.
 - Movement goes up, down, left and right only. Arrows also go diagonally. Walls stop arrows; units and scenery do not.
 - A trap destroys any attacker. Scouts and Bombers can't start a fight and are lost if they walk into a hidden enemy.
+- The attackers' Scouts are never shown to the defence. A defender's unit that walks into one fights it, but nobody can shoot at one or aim for it. A Scout holds no land, so the defence can reclaim the tile it stands on.
 - Bombers can take land like other units. A blast leaves the tile with its owner.
-- Attackers see walls and towers once the battle starts. A defender's unit shows itself when it fights and is hidden again when it moves. The defender sees every attacker.
+- Attackers see walls and towers once the battle starts. A defender's unit shows itself when it fights and is hidden again when it moves. The defender sees every attacker except the Scouts.
 - Attackers win on holding 60% of the board or reaching the defence's flag, and see the whole picture. The defence wins after 15 rounds, or when no attacker is left.
 - The flag is free, must be planted on an empty tile below the top row, and never moves. Any attacker who steps onto it wins; seeing it is not enough, and it can't be shot. A defence that runs out of time gets one planted for it.
-- A Scout finds hidden units, traps and the flag in the eight tiles around it, and an attacking Archer the units and the flag within its range. A unit stays in sight until it moves. A trap shows only while a Scout is beside it. The defence is told what has been found.
+- A Scout finds hidden units, traps and the flag in the eight tiles around it, and an attacking Archer the units and the flag within its range. A unit stays in sight until it moves. A trap shows only while a Scout is beside it. The defence is told only what an Archer has found.
 - The attackers get 2 action points for each 1 the defence gets (`POINTS_RATIO`).
 - The host can end the game at any time. Before the battle everyone goes back to the room; during it the battle stops with no winner.
 - Taking a tile back costs the defence 2 points from afar, or 1 by moving a unit onto it.

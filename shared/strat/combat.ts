@@ -1,5 +1,5 @@
 // Who wins a fight. There is no luck: the higher rank wins and equal ranks both fall.
-import { inCamp, inSight, isNext, unitAt } from './board.ts';
+import { inCamp, inSight, isHiddenScout, isNext, unitAt } from './board.ts';
 import type { Rules } from './config.ts';
 import { defenceBonus, rangeOf } from './structures.ts';
 import type { Board, Unit } from './types.ts';
@@ -29,11 +29,11 @@ export interface Strike {
   cost: number;
   outcome: Outcome;
 }
-/** Enemies this unit can attack from where it stands. Attackers only ever get the ones they can see. */
+/** Enemies this unit can attack from where it stands. Neither side ever gets one it can't see. */
 export function strikes(b: Board, u: Unit, r: Rules): Strike[] {
   if (!r.units[u.kind].fights || inCamp(u)) return [];
   // the flag has to be reached: it can't be shot or struck down
-  const known = (e: Unit) => e.kind !== 'flag' && e.side !== u.side && (e.side === 'attacker' || e.seen);
+  const known = (e: Unit) => e.kind !== 'flag' && e.side !== u.side && (e.side === 'attacker' ? !isHiddenScout(e) : e.seen);
   const range = rangeOf(b, u, r);
   if (range)
     return inSight(b, u.at, range, r.unitsBlockArrows)

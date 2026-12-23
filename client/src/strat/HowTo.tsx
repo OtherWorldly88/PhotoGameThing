@@ -171,7 +171,7 @@ function lessons(rules: Rules, side: Side): Lesson[] {
             <b>Strike</b> an enemy beside you and your unit stays where it is. <b>Storm</b> its tile and your unit moves in if it wins. The board tells you how a fight will end before you choose.
           </p>
           <p>Defending units are hidden until they fight, or a Scout or Archer uncovers them. They then stay in sight until they move.</p>
-          {yours('An empty looking tile may not be empty. Send the right unit first.', 'You see every attacker, but they see your units only once they give themselves away.')}
+          {yours('An empty looking tile may not be empty. Send the right unit first.', 'You see every attacker except Scouts, but they see your units only once they give themselves away.')}
         </>
       ),
       scene: { units: [['attacker', 'knight', at(2, 1)], ['defender', 'archer', at(2, 2)], ['defender', 'knight', at(1, 3)]], hints: { [at(2, 2)]: mark('fight', cost.melee) } },
@@ -200,7 +200,7 @@ function lessons(rules: Rules, side: Side): Lesson[] {
             Shoots {plural(units.archer.range, 'tile')} in every direction, diagonals too, and is never hurt by shooting. Pick one and the ringed tiles show how far it reaches.
           </p>
           <ul>
-            <li>One arrow brings down an Archer, Scout or Bomber. A Knight takes two: the first only wounds it.</li>
+            <li>One arrow brings down an Archer or a Bomber. A Knight takes two: the first only wounds it.</li>
             <li>On a tower your side holds, it shoots {units.archer.range + tower.range} tiles.</li>
             <li>An attacking Archer uncovers any hidden unit in its range, but not traps. Arrows don't pass walls.</li>
           </ul>
@@ -220,11 +220,14 @@ function lessons(rules: Rules, side: Side): Lesson[] {
             The attackers' eyes. It finds every hidden unit and trap within {plural(units.scout.sight, 'tile')} of it, corners included, and the <b>flag</b> too. The whole team sees what it finds. Units stay in sight until they move, but a trap shows only while a Scout is beside it.
           </p>
           <ul>
+            <li>
+              The defenders never see it, or hear what it has found. A unit of theirs that walks into it brings it down.
+            </li>
             <li>It crosses enemy land for {cost.move} point a tile.</li>
             <li>It can't take land or fight, and is lost if it walks into a hidden enemy or a trap.</li>
             <li>It can reach the flag, and that wins the battle.</li>
           </ul>
-          {yours('Move it a tile at a time and look before you step. Remember where the traps were when it moves on.', 'You are told when a Scout spots something. Shoot it, or move the unit it found to hide it again.')}
+          {yours('Move it a tile at a time and look before you step. Remember where the traps were when it moves on.', 'Scouts are hidden from you, so you can neither see nor shoot them. If attackers act as if they know where you are, move your units and send a Knight to sweep the tiles around.')}
         </>
       ),
       scene: { units: [['attacker', 'scout', at(2, 2)], ['defender', 'archer', at(3, 3)]], traps: [at(1, 3)], reach: around(at(2, 2), N, units.scout.sight) },

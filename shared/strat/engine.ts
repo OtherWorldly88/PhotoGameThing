@@ -1,6 +1,6 @@
 // The referee: every move goes through act(), which either changes the game or says why not. It knows nothing about screens,
 // sockets or clocks, so tests, bots and the server all use it the same way.
-import { isCampSpot, newBoard, onBoard, tileName, unitAt, unitById } from './board.ts';
+import { isCampSpot, isHiddenScout, newBoard, onBoard, tileName, unitAt, unitById } from './board.ts';
 import { fight, strikes, type Outcome } from './combat.ts';
 import type { Item, Rules } from './config.ts';
 import { NO_STEP, stepTo } from './movement.ts';
@@ -242,21 +242,24 @@ function move(g: GameState, me: Actor, u: Unit, to: number, r: Rules): string | 
     if (out !== 'win') return null;
   }
   // a defender's unit is lost from sight as it moves, unless it has just fought
-  if (u.side === 'defender' && r.hideAgainOnMove) u.seen = !!enemy;
+  if (u.side === 'defender' && r.hideAgainOnMove) {
+    u.seen = !!enemy;
+    delete u.spied;
+  }
   u.at = to;
   if (s.captures) {
     setOwner(g, to, u.side);
     note(g, u.side === 'attacker' ? `${who(u, r)} took ${name}.` : `The defence took back ${name}.`, u.side === 'attacker' ? 'capture' : 'reclaim', to);
-  } else note(g, `${who(u, r)} moved to ${name}.`, 'move', to, u.side === 'attacker' || enemy ? 'all' : 'defender');
+  } else note(g, `${who(u, r)} moved to ${name}.`, 'move', to, enemy ? 'all' : isHiddenScout(u) ? 'attacker' : u.side === 'attacker' ? 'all' : 'defender');
   return null;
 }
 
-/** Tells everyone what the attackers have just uncovered. The defence hears it too, so it knows what is no longer a secret. */
+/** Tells the attackers what they have just uncovered. The defence hears only of what an Archer saw. */
 function reveal(g: GameState, r: Rules) {
   if (g.phase !== 'battle') return;
   const { units, traps } = uncover(g.board, r);
-  for (const { unit: u, by } of units) note(g, `${by.kind === 'archer' ? 'An Archer' : `A ${r.units[by.kind].name}`} spotted ${u.kind === 'flag' ? 'the FLAG' : `a defending ${r.units[u.kind].name}`} at ${tileName(u.at, g.board.size)}.`, 'spot', u.at);
-  for (const at of traps) note(g, `A Scout spotted a bomb trap at ${tileName(at, g.board.size)}.`, 'spot', at);
+  for (const { unit: u, by, to } of units) note(g, `${by.kind === 'archer' ? 'An Archer' : `A ${r.units[by.kind].name}`} spotted ${u.kind === 'flag' ? 'the FLAG' : `a defending ${r.units[u.kind].name}`} at ${tileName(u.at, g.board.size)}.`, 'spot', u.at, to);
+  for (const at of traps) note(g, `A Scout spotted a bomb trap at ${tileName(at, g.board.size)}.`, 'spot', at, 'attacker');
 }
 
 function strike(g: GameState, me: Actor, u: Unit, at: number, r: Rules): string | null {
@@ -268,8 +271,7 @@ function strike(g: GameState, me: Actor, u: Unit, at: number, r: Rules): string 
     settleFight(g, u, s.target, s.outcome, r, at);
     return null;
   }
-  u.seen = true;
-  s.target.seen = true;
+  show(u, s.target);
   const name = tileName(at, g.board.size);
   if (s.outcome === 'win') {
     remove(g, s.target);
@@ -281,13 +283,20 @@ function strike(g: GameState, me: Actor, u: Unit, at: number, r: Rules): string 
   return null;
 }
 
+/** After a fight or a shot, both sides know who was there. */
+function show(...units: Unit[]) {
+  for (const u of units) {
+    u.seen = true;
+    delete u.spied;
+  }
+}
+
 const lower = (s: string) => s[0].toLowerCase() + s.slice(1);
 
 /** Works out a fight, removes whoever fell and shows whoever is left. `known` is the outcome if it was already worked out. */
 function settleFight(g: GameState, u: Unit, enemy: Unit, known: Outcome | undefined, r: Rules, at: number): Outcome {
   const out = known ?? fight(g.board, u, enemy, r);
-  u.seen = true;
-  enemy.seen = true;
+  show(u, enemy);
   const [a, d, name] = [who(u, r), lower(who(enemy, r)), tileName(at, g.board.size)];
   if (out === 'win' || out === 'both') remove(g, enemy);
   if (out === 'lose' || out === 'both') remove(g, u);
