@@ -52,7 +52,7 @@
 @keyframes stReveal { from { opacity: 0; transform: scale(1.12); } }
 .st-tile > .st-art { position: absolute; inset: 0; }
 .st-trap { position: absolute; left: 4%; bottom: 2%; width: 44%; height: 44%; z-index: 1; }
-/* one a Scout has found is no secret any more */
+/* one a Scout can see right now */
 .st-trap.found { left: 10%; bottom: 8%; width: 80%; height: 80%; } .st-trap.found::before { content: ''; position: absolute; inset: -6%; border: 2px dashed #ff5a3c; border-radius: 50%; background: rgb(255 80 50 / .28); }
 .st-row, .st-col { position: absolute; z-index: 2; font-size: clamp(8px, 1.1vw, 12px); font-weight: 700; line-height: 1; color: #fff7e0; text-shadow: 0 0 3px #1c140c, 0 0 3px #1c140c; pointer-events: none; }
 .st-row { left: 3px; top: 3px; } .st-col { right: 3px; bottom: 3px; }

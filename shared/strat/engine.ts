@@ -8,7 +8,7 @@ import { dealPoints, pointsFor, spend, teamPoints, toShared } from './points.ts'
 import { canAttack, clearDefence, clearTile, dismiss, dismissAll, hasFlag, hasGuard, place, plantFlag, recruit, suggestArmy, suggestDefence } from './prep.ts';
 import { blowUp } from './structures.ts';
 import { attackersHoldEnough, whyNotReclaim } from './territory.ts';
-import { scoutAround, springTrap } from './traps.ts';
+import { springTrap, uncover } from './traps.ts';
 import type { Action, Actor, GameState, Here, Soldier, LogEntry, LogKind, Side, Unit } from './types.ts';
 
 export function newGame(r: Rules): GameState {
@@ -141,7 +141,7 @@ export function act(g: GameState, me: Actor, a: Action, r: Rules, here: Here, no
       if (typeof u === 'string') return u;
       const e = a.t === 'move' ? move(g, me, u, a.to, r) : strike(g, me, u, a.at, r);
       if (e) return e;
-      if (a.t === 'move') reveal(g, r);
+      reveal(g, r);
       letGo(g, me.id);
       delete g.held[u.id];
       busyAgain(g, me);
@@ -251,11 +251,11 @@ function move(g: GameState, me: Actor, u: Unit, to: number, r: Rules): string | 
   return null;
 }
 
-/** Tells everyone what the Scouts have just found. The defence hears it too, so it knows what is no longer a secret. */
+/** Tells everyone what the attackers have just uncovered. The defence hears it too, so it knows what is no longer a secret. */
 function reveal(g: GameState, r: Rules) {
   if (g.phase !== 'battle') return;
-  const { units, traps } = scoutAround(g.board, r);
-  for (const u of units) note(g, `A Scout spotted ${u.kind === 'flag' ? 'the FLAG' : `a defending ${r.units[u.kind].name}`} at ${tileName(u.at, g.board.size)}.`, 'spot', u.at);
+  const { units, traps } = uncover(g.board, r);
+  for (const { unit: u, by } of units) note(g, `${by.kind === 'archer' ? 'An Archer' : `A ${r.units[by.kind].name}`} spotted ${u.kind === 'flag' ? 'the FLAG' : `a defending ${r.units[u.kind].name}`} at ${tileName(u.at, g.board.size)}.`, 'spot', u.at);
   for (const at of traps) note(g, `A Scout spotted a bomb trap at ${tileName(at, g.board.size)}.`, 'spot', at);
 }
 

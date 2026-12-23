@@ -12,7 +12,7 @@ export interface Tile {
   structure: Structure | null;
   /** a live bomb trap. Never sent to attackers. */
   trap: boolean;
-  /** a trap that a Scout has found, so the attackers know of it */
+  /** a trap with a Scout beside it, so the attackers can see it */
   found?: boolean;
 }
 export interface Unit {

@@ -112,14 +112,14 @@ function lessons(rules: Rules, side: Side): Lesson[] {
         </>
       ),
       scene: { units: [['attacker', 'knight', at(1, 1)], ['attacker', 'archer', at(3, 1)], ['defender', 'knight', at(2, 3)], ['defender', 'flag', at(3, 4)]] },
-      caption: 'The top two rows are taken, so their piece of the image shows. The flag is hidden from attackers until a Scout finds it.',
+      caption: 'The top two rows are taken, so their piece of the image shows. The flag is hidden from attackers until a Scout or Archer uncovers it.',
     },
     {
       name: 'Your turn',
       title: 'Spending action points',
       text: (
         <>
-          <p>Sides take turns. Each turn your side gets action points, shared out between teammates. Tap a unit, then tap a marked tile. The number on a tile is what it costs.</p>
+          <p>Sides take turns. Each turn your side gets action points, shared out between teammates: {rules.attackerAp} for the attackers and {rules.defenderAp} for the defenders here. Tap a unit, then tap a marked tile. The number on a tile is what it costs.</p>
           <table className="st-costs">
             <thead>
               <tr>
@@ -170,7 +170,7 @@ function lessons(rules: Rules, side: Side): Lesson[] {
           <p>
             <b>Strike</b> an enemy beside you and your unit stays where it is. <b>Storm</b> its tile and your unit moves in if it wins. The board tells you how a fight will end before you choose.
           </p>
-          <p>Defending units are hidden until they fight or a Scout finds them, and they slip out of sight again when they move.</p>
+          <p>Defending units are hidden until they fight, or a Scout or Archer uncovers them. They then stay in sight until they move.</p>
           {yours('An empty looking tile may not be empty. Send the right unit first.', 'You see every attacker, but they see your units only once they give themselves away.')}
         </>
       ),
@@ -202,9 +202,9 @@ function lessons(rules: Rules, side: Side): Lesson[] {
           <ul>
             <li>One arrow brings down an Archer, Scout or Bomber. A Knight takes two: the first only wounds it.</li>
             <li>On a tower your side holds, it shoots {units.archer.range + tower.range} tiles.</li>
-            <li>Arrows don't pass walls, and you can only shoot what you can see.</li>
+            <li>An attacking Archer uncovers any hidden unit in its range, but not traps. Arrows don't pass walls.</li>
           </ul>
-          {yours('Bring a Scout: it shows your Archers what to shoot. Take a tower and put an Archer on it.', 'Put Archers on towers, with a Knight in front to protect them.')}
+          {yours('Step up beside unknown land and see who is there, then shoot. Take a tower and put an Archer on it.', 'Put Archers on towers, with a Knight in front to protect them.')}
         </>
       ),
       scene: { units: [['attacker', 'archer', at(2, 1)], ['defender', 'knight', at(3, 2)]], hints: { [at(3, 2)]: mark('shoot', cost.ranged) }, reach: inSight({ size: N, tiles: Array.from({ length: N * N }, () => ({ owner: 'defender', structure: null, trap: false })), units: [] }, at(2, 1), units.archer.range, false) },
@@ -217,14 +217,14 @@ function lessons(rules: Rules, side: Side): Lesson[] {
       text: (
         <>
           <p>
-            The attackers' eyes. It finds every hidden unit and trap within {plural(units.scout.sight, 'tile')} of it, corners included, and the <b>flag</b> too. What it finds is shown to the whole team.
+            The attackers' eyes. It finds every hidden unit and trap within {plural(units.scout.sight, 'tile')} of it, corners included, and the <b>flag</b> too. The whole team sees what it finds. Units stay in sight until they move, but a trap shows only while a Scout is beside it.
           </p>
           <ul>
             <li>It crosses enemy land for {cost.move} point a tile.</li>
             <li>It can't take land or fight, and is lost if it walks into a hidden enemy or a trap.</li>
             <li>It can reach the flag, and that wins the battle.</li>
           </ul>
-          {yours('Move it a tile at a time and look before you step. Traps it finds stay marked.', 'You are told when a Scout spots something. Shoot it, or move the unit it found out of its reach.')}
+          {yours('Move it a tile at a time and look before you step. Remember where the traps were when it moves on.', 'You are told when a Scout spots something. Shoot it, or move the unit it found to hide it again.')}
         </>
       ),
       scene: { units: [['attacker', 'scout', at(2, 2)], ['defender', 'archer', at(3, 3)]], traps: [at(1, 3)], reach: around(at(2, 2), N, units.scout.sight) },
@@ -252,7 +252,7 @@ function lessons(rules: Rules, side: Side): Lesson[] {
         <>
           <p>The defenders plant it anywhere but the top row before the battle, on a tile of its own. It never moves.</p>
           <p>The moment any attacker steps onto its tile, the attackers win. It can't be shot or struck, only reached.</p>
-          {yours('You never see it until a Scout gets next to it. Thick defences may be guarding it, or may be there to fool you.', 'A ring of traps gives it away once a Scout finds them. Knights beside it and walls in front buy you time.')}
+          {yours('You never see it until a Scout or Archer uncovers it. Thick defences may be guarding it, or may be there to fool you.', 'A ring of traps gives it away once a Scout finds them. Knights beside it and walls in front buy you time.')}
         </>
       ),
       scene: { taken: 1, units: [['defender', 'flag', at(2, 4)], ['defender', 'knight', at(1, 4)], ['defender', 'archer', at(3, 3)], ['attacker', 'knight', at(2, 1)]], walls: [at(2, 3)], traps: [at(3, 4)] },
@@ -278,7 +278,7 @@ function lessons(rules: Rules, side: Side): Lesson[] {
           <div className="st-title">
             <TrapArt />
             <p>
-              <b>Bomb trap.</b> Hidden until a Scout finds it. Destroys the first attacker to step on it, and is then gone. Defenders walk over it safely.
+              <b>Bomb trap.</b> Hidden unless a Scout is beside it. Destroys the first attacker to step on it, and is then gone. Defenders walk over it safely.
             </p>
           </div>
           {yours('You see walls and towers from the start, but not traps.', 'You place all of these before the battle, from one budget with your units.')}

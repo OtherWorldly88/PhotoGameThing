@@ -351,7 +351,7 @@ Animated GIFs and WebPs keep moving (the first 60 frames, at up to 480 pixels). 
 
 ### Hidden information
 
-Attackers are never sent traps, units or the flag until a Scout finds them or they show themselves, nor the defence's points, or how many photos there are and where they lie. Neither side is sent the other's team chat. A hidden move sends them no message at all. Covered tiles are painted out of the picture on the server before it is sent.
+Attackers are never sent traps, units or the flag until they are uncovered or show themselves, nor the defence's points, or how many photos there are and where they lie. Neither side is sent the other's team chat. A hidden move sends them no message at all. Covered tiles are painted out of the picture on the server before it is sent.
 
 ### Assumptions to confirm
 
@@ -362,11 +362,13 @@ Attackers are never sent traps, units or the flag until a Scout finds them or th
 - Attackers see walls and towers once the battle starts. A defender's unit shows itself when it fights and is hidden again when it moves. The defender sees every attacker.
 - Attackers win on holding 60% of the board or reaching the defence's flag, and see the whole picture. The defence wins after 15 rounds, or when no attacker is left.
 - The flag is free, must be planted on an empty tile below the top row, and never moves. Any attacker who steps onto it wins; seeing it is not enough, and it can't be shot. A defence that runs out of time gets one planted for it.
-- A Scout finds hidden units, traps and the flag in the eight tiles around it, whenever anyone moves. A found trap stays marked; a found unit is hidden again once it moves out of reach. The defence is told what has been found.
+- A Scout finds hidden units, traps and the flag in the eight tiles around it, and an attacking Archer the units and the flag within its range. A unit stays in sight until it moves. A trap shows only while a Scout is beside it. The defence is told what has been found.
+- The attackers get 2 action points for each 1 the defence gets (`POINTS_RATIO`).
+- The host can end the game at any time. Before the battle everyone goes back to the room; during it the battle stops with no winner.
 - Taking a tile back costs the defence 2 points from afar, or 1 by moving a unit onto it.
 - Both sides set up at the same time, unseen by each other. Attackers start off the board, so the whole picture begins covered. They pick their army from a budget of their own and set it up in two camp rows above it, unseen by the defence until the battle, and each unit marches in at the top of its own column for the cost of a step. Shifting along the camp costs 1. The defence must leave that row empty while setting up (`landingRows`), but can move there afterwards.
 - The board is 12 to 20 tiles wide depending on the number of attackers. A host can pick 8 to 24, and the armies and points are scaled to match.
 - When the attackers win, the board is cleared and they can open the image, with their name on it. The defenders see who has it open and who has viewed it.
-- Team vs team: up to five on each side. Defenders share one army, one budget and their action points, just as attackers do. Each extra defender adds 3 points to the defence and 5 to the attack, and takes 4 off the defence's budget (`EXTRA_DEFENDER`).
+- Team vs team: up to five on each side. Defenders share one army, one budget and their action points, just as attackers do. Each extra defender adds 2 points to the attack and 1 to the defence, and takes 2 off the defence's budget (`EXTRA_DEFENDER`).
 - Defenders on a team see each other's photos in full, with the viewer's name across them.
 - A player away for 20 seconds hands their points to the team. Anyone away for 5 minutes leaves the room, and the battle ends if that leaves a side empty. Rooms are kept in memory, so a server restart ends them.

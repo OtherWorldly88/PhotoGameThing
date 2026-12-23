@@ -398,6 +398,16 @@ export class StratRoom {
           this.syncClock();
         }
         return null;
+      case 'endGame':
+        if (!host) return 'Only the host can end the game.';
+        if (!this.game || this.game.phase === 'over') return 'There is no game to end.';
+        if (this.game.phase === 'prep' && !this.solo) {
+          this.game = null;
+          this.needDefender();
+          this.say(`${me.name} stopped the game before the battle.`);
+        } else finish(this.game, null, `${me.name} ended the game.`);
+        this.syncClock();
+        return null;
       case 'kick': {
         if (!host) return 'Only the host can remove people.';
         const who = this.member(m.id);

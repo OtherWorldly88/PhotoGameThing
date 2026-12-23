@@ -587,6 +587,17 @@ describe('several defenders', () => {
   });
 });
 
+describe('action points', () => {
+  it('come two for the attackers to one for the defence, at every size', () => {
+    for (let n = 1; n <= 5; n++)
+      for (let d = 1; d <= 5; d++)
+        for (const board of [undefined, 8, 24]) {
+          const r = rulesFor(n, d, { board });
+          assert.ok(Math.abs(r.attackerAp - 2 * r.defenderAp) <= 1, `${n} against ${d}: ${r.attackerAp} to ${r.defenderAp}`);
+        }
+  });
+});
+
 describe('winning', () => {
   it('takes 60% of the land', () => assert.equal(tilesToWin(newBoard(rulesFor(1)), rulesFor(1)), Math.ceil(144 * 0.6)));
   it('goes to the attackers when they hold enough land', () => {
@@ -702,6 +713,25 @@ describe('Scouts', () => {
     assert.ok(far.seen);
     ok(act(g, D, { t: 'move', unit: near.id, to: at(5, 3) }, r, here));
     assert.ok(!near.seen);
+  });
+  it('show a trap only while they are beside it', () => {
+    const { g, r, scout, near, here } = lookout();
+    const traps = () => boardFor(g, 'attacker').tiles.flatMap((t, i) => (t.trap ? [i] : []));
+    ok(act(g, A, { t: 'move', unit: scout.id, to: at(3, 4) }, r, here));
+    assert.deepEqual(traps(), [at(2, 3)]);
+    ok(act(g, A, { t: 'move', unit: scout.id, to: at(3, 5) }, r, here));
+    assert.deepEqual(traps(), []);
+    assert.ok(boardFor(g, 'attacker').units.some((u) => u.at === near.at), 'but a unit stays in sight until it moves');
+  });
+  it('are not alone: Archers uncover the units they could shoot, but no traps', () => {
+    const { g, r, add, here } = battle();
+    const a = add('attacker', 'archer', at(3, 6));
+    const [corner, far] = [add('defender', 'knight', at(4, 4)), add('defender', 'knight', at(3, 3))];
+    g.board.tiles[at(2, 4)].trap = true;
+    ok(act(g, A, { t: 'move', unit: a.id, to: at(3, 5) }, r, here));
+    assert.deepEqual([corner.seen, far.seen], [true, false]);
+    assert.ok(boardFor(g, 'attacker').tiles.every((t) => !t.trap));
+    assert.match(logFor(g, 'attacker').at(-1)!.text, /An Archer spotted a defending Knight/);
   });
   it('mark a trap for the whole team, which still goes off', () => {
     const { g, r, add, scout, here } = lookout();

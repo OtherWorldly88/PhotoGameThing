@@ -66,6 +66,7 @@ export function Room({ view }: { view: StratView }) {
         <button className="btn tiny ghost" aria-pressed={musicOn} onClick={() => setMusic(!musicOn)}>
           {musicOn ? 'Music on' : 'Music off'}
         </button>
+        {view.host && (view.phase === 'prep' || view.phase === 'battle') && <EndGame view={view} />}
         <button className="btn tiny ghost" onClick={leave}>
           Leave
         </button>
@@ -338,6 +339,39 @@ function History({ view }: { view: StratView }) {
         ))}
       </ol>
     </Panel>
+  );
+}
+
+/** Lets the host stop the game for everyone, once they have said they mean it. */
+function EndGame({ view }: { view: StratView }) {
+  const [asking, setAsking] = useState(false);
+  const back = view.phase === 'prep' && !view.solo;
+  return (
+    <>
+      <button className="btn tiny" onClick={() => setAsking(true)}>
+        End game
+      </button>
+      {asking && (
+        <Modal onClose={() => setAsking(false)}>
+          <h2>End the game{view.solo ? '' : ' for everyone'}?</h2>
+          <p>{back ? 'Everyone goes back to the room, and what has been set up is lost.' : 'The battle stops with no winner, and no more of the image is uncovered.'}</p>
+          <div className="row wrap">
+            <button className="btn" autoFocus onClick={() => setAsking(false)}>
+              Keep playing
+            </button>
+            <button
+              className="btn primary"
+              onClick={() => {
+                send({ t: 'endGame' });
+                setAsking(false);
+              }}
+            >
+              End game
+            </button>
+          </div>
+        </Modal>
+      )}
+    </>
   );
 }
 

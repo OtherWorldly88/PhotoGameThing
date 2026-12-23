@@ -138,7 +138,7 @@ export function Board({
               tileName(at, size),
               t.owner === 'attacker' ? "attackers' land" : "defender's land",
               t.structure,
-              t.trap && (t.found ? 'bomb trap, found by a Scout' : 'bomb trap'),
+              t.trap && (t.found ? 'bomb trap, seen by a Scout' : 'bomb trap'),
               u && `${u.side === 'attacker' ? "attackers'" : "defender's"} ${rules.units[u.kind].name}${u.hurt ? ', wounded' : ''}`,
               hint?.label,
             ];
