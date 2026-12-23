@@ -355,7 +355,7 @@ When the battle starts, each attacker's browser fetches the whole board in the b
 
 ### Hidden information
 
-Attackers are never sent traps, units or the flag until they are uncovered or show themselves, nor the defence's points, or how many photos there are and where they lie. Neither side is sent the other's team chat. A hidden move sends them no message at all. Covered tiles are painted out of the picture on the server before it is sent.
+Attackers are never sent traps, units or the flag until they are uncovered or show themselves, nor the defence's points, or how many photos there are and where they lie. Main and team chat share one window: `/t` or the Team button talks to your side only, `/m` or Main to everyone, and team lines are marked `<TEAM>`. Neither side is sent the other's team lines. A hidden move sends them no message at all. Covered tiles are painted out of the picture on the server before it is sent.
 
 ### Assumptions to confirm
 

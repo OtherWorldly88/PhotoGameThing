@@ -197,8 +197,12 @@ button.st-won:hover, button.st-won:focus-visible, .st-won.watched { border: 4px 
 .st-chats { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .st-chats button { padding: 6px 8px; border: 3px solid var(--ink); border-radius: 10px; background: var(--parch-2); color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
 .st-chats button.on { background: var(--gold); } .st-chats button.on.attacker { background: var(--red); color: #fff; } .st-chats button.on.defender { background: var(--blue); color: #fff; }
-.st-chats b { display: inline-block; min-width: 1.3em; margin-left: 6px; border-radius: 9px; background: var(--red); color: #fff; font-size: 13px; }
-.st-team-lines { border-left: 5px solid var(--red); padding-left: 8px; } .st-team-lines.defender { border-left-color: var(--blue); }
+.st-chats small { opacity: .75; font-weight: 500; }
+.st-chats button.on small { opacity: .95; }
+.cc-talk .st-team-line { margin-left: -4px; padding-left: 6px; border-left: 4px solid var(--red); border-radius: 4px; background: rgb(168 50 31 / .09); }
+.cc-talk .st-team-line.defender { border-left-color: var(--blue); background: rgb(47 93 160 / .1); }
+.st-team-tag { color: var(--red); } .defender > span > .st-team-tag { color: var(--blue); }
+.st-to-team input { border-color: var(--red); } .st-to-team.defender input { border-color: var(--blue); }
 
 @media (max-width: 980px) {
   .st-main { grid-template-columns: minmax(0, 1fr); }

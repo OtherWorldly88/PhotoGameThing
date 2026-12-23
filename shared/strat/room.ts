@@ -47,6 +47,11 @@ export interface StratChat {
   /** only this side can read it */
   team?: Side;
 }
+/** A message that starts with /t is for the sender's team, and one with /m for everyone. Null if it says neither. */
+export function chatCommand(raw: string): { team: boolean | null; text: string } {
+  const m = raw.match(/^\s*\/([tm])\s/i);
+  return m ? { team: m[1].toLowerCase() === 't', text: raw.slice(m[0].length) } : { team: null, text: raw };
+}
 export interface StratPhoto extends Piece {
   from: string;
   mine: boolean;
