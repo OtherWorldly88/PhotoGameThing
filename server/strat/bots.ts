@@ -45,7 +45,7 @@ function attackStep(b: Board, u: Unit, s: Step, r: Rules): number {
     const near = (from: number) => Math.min(...goals.map((g) => away(from, g, b.size)));
     return near(s.to) < near(u.at) ? 4.5 - near(s.to) * 0.2 - inTowerSight : 0;
   }
-  const forward = yOf(u.at, b.size) - yOf(s.to, b.size);
+  const forward = yOf(s.to, b.size) - yOf(u.at, b.size);
   if (u.kind === 'scout') return b.tiles[s.to].owner === 'defender' && forward >= 0 ? 3.5 : forward > 0 ? 2 : 0;
   if (s.captures) return 5 + (u.kind === 'knight' ? 0.5 : 0) - inTowerSight;
   // otherwise walk towards land still to be taken

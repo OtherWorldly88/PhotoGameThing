@@ -8,7 +8,7 @@ import { reclaimable } from '../../../shared/strat/territory.ts';
 import type { Unit } from '../../../shared/strat/types.ts';
 import { play } from '../code/sound.ts';
 import { Board, type Burst, type Hint } from './Board.tsx';
-import { act } from './net.ts';
+import { act, defenders } from './net.ts';
 import { UnitArt } from './Pieces.tsx';
 
 const FORECAST: Record<Outcome, string> = { win: 'you win', both: 'both fall', lose: 'you lose', nothing: 'no effect' };
@@ -19,7 +19,7 @@ export function Battle({ view, bursts, zoom, whole }: { view: StratView; bursts:
   const { rules } = view;
   const me = view.members.find((m) => m.id === view.you)!;
   const myTurn = view.phase === 'battle' && view.turn === view.side;
-  const points = view.side === 'defender' ? (view.ap.defender ?? 0) : me.ap + view.ap.shared;
+  const points = myTurn ? me.ap + view.ap.shared : 0;
   const [sel, setSel] = useState<string | null>(null);
   const [target, setTarget] = useState<number | null>(null);
   const unit = sel ? unitById(board, sel) : undefined;
@@ -45,7 +45,7 @@ export function Battle({ view, bursts, zoom, whole }: { view: StratView; bursts:
   }
 
   const drop = () => {
-    if (sel && view.side === 'attacker') act({ t: 'letGo' });
+    if (sel) act({ t: 'letGo' });
     setSel(null);
     setTarget(null);
   };
@@ -60,7 +60,7 @@ export function Battle({ view, bursts, zoom, whole }: { view: StratView; bursts:
       play('pick');
       setSel(here.id);
       setTarget(null);
-      if (view.side === 'attacker') act({ t: 'hold', unit: here.id });
+      act({ t: 'hold', unit: here.id });
       return;
     }
     const step = moves.find((s) => s.to === at);
@@ -203,7 +203,7 @@ function Bar({
   return (
     <div className="st-bar" role="status">
       <span className="grow">
-        <b>{myTurn ? 'Tap one of your units' : view.turn === 'defender' ? `Waiting for ${view.defenderName}` : 'Waiting for the attackers'}</b>
+        <b>{myTurn ? 'Tap one of your units' : view.turn === 'defender' ? `Waiting for ${defenders(view)}` : 'Waiting for the attackers'}</b>
         <small>
           {!myTurn
             ? 'You can still tap any tile to see what is there.'

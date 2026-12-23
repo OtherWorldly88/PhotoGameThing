@@ -3,13 +3,14 @@ import { EMOJIS } from '../../../shared/code.ts';
 import type { StratMember, StratView } from '../../../shared/strat/room.ts';
 import { Face } from '../code/Face.tsx';
 import { play, setMusic, setSound, useMusicOn, useSoundOn, useThinkingMusic } from '../code/sound.ts';
-import { CopyButton, Panel } from '../ui.tsx';
+import { CopyButton, Modal, Panel } from '../ui.tsx';
 import { Battle } from './Battle.tsx';
 import { Board } from './Board.tsx';
 import { HowTo } from './HowTo.tsx';
 import { Lobby } from './Lobby.tsx';
-import { act, leave, send, useSecondsLeft } from './net.ts';
+import { act, defendersOwn, leave, send, useSecondsLeft } from './net.ts';
 import { useNews } from './news.ts';
+import { PhotoList } from './Photos.tsx';
 import { Prepare } from './Prepare.tsx';
 
 type Tab = 'game' | 'team' | 'chat';
@@ -103,16 +104,12 @@ export function Room({ view }: { view: StratView }) {
                 <button className="btn tiny ghost" aria-pressed={zoom} onClick={() => setZoom(!zoom)}>
                   {zoom ? 'Fit the board' : 'Bigger tiles'}
                 </button>
-                {view.side === 'defender' && (
+                {view.side === 'defender' && view.phase !== 'prep' && (
                   <button className="btn tiny ghost" aria-pressed={whole} onClick={() => setWhole(!whole)}>
                     {whole ? 'Cover the picture' : 'Look at the whole picture'}
                   </button>
                 )}
-                {view.ownPhoto && (
-                  <button className="btn tiny ghost" onClick={() => send({ t: 'dropPhoto' })} title="One of the game's own pictures takes its place">
-                    Take my photo back
-                  </button>
-                )}
+                {view.phase !== 'prep' && view.photos.some((p) => p.mine) && <TakeBack view={view} />}
               </div>
             </>
           )}
@@ -144,18 +141,36 @@ export function Room({ view }: { view: StratView }) {
   );
 }
 
+/** Pulls this player's photos off the board, one or all, at any moment. */
+function TakeBack({ view }: { view: StratView }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button className="btn tiny ghost" onClick={() => setOpen(true)}>
+        Take a photo back
+      </button>
+      {open && (
+        <Modal onClose={() => setOpen(false)}>
+          <h2>Take a photo back</h2>
+          <p>It comes off the board for everyone at once, and whatever lies under it shows instead.</p>
+          <PhotoList view={{ ...view, photos: view.photos.filter((p) => p.mine) }} />
+        </Modal>
+      )}
+    </>
+  );
+}
+
 /** Whose turn it is, the clock, the points, how much land is held, and the buttons that end a turn. */
 function Status({ view }: { view: StratView }) {
   const left = useSecondsLeft();
   const me = view.members.find((m) => m.id === view.you)!;
   const myTurn = view.phase === 'battle' && view.turn === view.side;
-  const attacking = view.side === 'attacker';
-  const waiting = view.members.filter((m) => m.side === 'attacker' && m.connected && m.id !== view.you && !m.done && !m.passed);
-  const alone = view.members.filter((m) => m.side === 'attacker' && m.connected).length <= 1;
+  const waiting = view.members.filter((m) => m.side === view.side && m.connected && m.id !== view.you && !m.done && !m.passed);
+  const alone = view.members.filter((m) => m.side === view.side && m.connected).length <= 1;
   return (
     <section className={`st-status ${view.phase === 'battle' ? view.turn : ''}`}>
       <div className="st-turn">
-        <b>{view.phase === 'prep' ? 'Setting up' : myTurn ? 'Your turn' : view.turn === 'defender' ? `${view.defenderName}'s turn` : "The attackers' turn"}</b>
+        <b>{view.phase === 'prep' ? 'Setting up' : myTurn ? 'Your turn' : view.turn === 'defender' ? `${defendersOwn(view)} turn` : "The attackers' turn"}</b>
         {view.phase === 'battle' && (
           <small>
             Round {view.round} of {view.rules.win.rounds}
@@ -167,13 +182,13 @@ function Status({ view }: { view: StratView }) {
           {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}
         </span>
       )}
-      {view.phase === 'battle' && (attacking || myTurn) && view.turn === view.side && (
+      {myTurn && (
         <div className="st-points">
           <span title="Action points only you can spend">
-            <b>{attacking ? me.ap : view.ap.defender}</b>
-            <small>{attacking && !alone ? 'your points' : 'points'}</small>
+            <b>{me.ap}</b>
+            <small>{!alone ? 'your points' : 'points'}</small>
           </span>
-          {attacking && (!alone || view.ap.shared > 0) && (
+          {(!alone || view.ap.shared > 0) && (
             <span title="Action points anyone on the team can spend">
               <b>{view.ap.shared}</b>
               <small>shared</small>
@@ -194,7 +209,7 @@ function Status({ view }: { view: StratView }) {
       )}
       {myTurn && (
         <div className="st-ends">
-          {attacking && !alone && !me.passed && (
+          {!alone && !me.passed && (
             <button className="btn small" onClick={() => act({ t: 'pass' })} title="Hand your unused points to the team">
               Pass
             </button>
@@ -202,7 +217,7 @@ function Status({ view }: { view: StratView }) {
           <button className={`btn small ${me.done ? 'on' : 'primary'}`} onClick={() => act({ t: 'endTurn', on: !me.done })}>
             {me.done ? 'Not done yet' : 'End turn'}
           </button>
-          {attacking && (me.done || me.passed) && waiting.length > 0 && <small>Waiting for {waiting.map((m) => m.name).join(', ')}</small>}
+          {(me.done || me.passed) && waiting.length > 0 && <small>Waiting for {waiting.map((m) => m.name).join(', ')}</small>}
         </div>
       )}
     </section>
@@ -234,15 +249,17 @@ function Ending({ view }: { view: StratView }) {
 
 function Team({ view }: { view: StratView }) {
   const me = view.members.find((m) => m.id === view.you)!;
-  const attackersTurn = view.phase === 'battle' && view.turn === 'attacker';
-  const canGive = attackersTurn && view.side === 'attacker' && me.ap > 0;
+  const myTurn = view.phase === 'battle' && view.turn === view.side;
+  // the defenders can follow the attackers' turn, but not the other way round
+  const playing = (m: StratMember) => view.phase === 'battle' && m.side === view.turn && (myTurn || view.side === 'defender');
+  const canGive = myTurn && me.ap > 0;
   const doing = (m: StratMember) => {
     if (!m.connected) return 'away';
     if (view.phase === 'prep') return m.ready ? 'ready' : 'setting up';
-    if (view.phase === 'over' || m.side === 'defender') return m.side === 'defender' ? 'defending' : 'attacking';
+    if (!playing(m)) return m.side === 'defender' ? 'defending' : 'attacking';
     const unit = Object.entries(view.held).find(([, by]) => by === m.id)?.[0];
     const kind = unit && view.board?.units.find((u) => u.id === unit)?.kind;
-    return kind ? `moving a ${view.rules.units[kind].name}` : attackersTurn ? (m.passed ? 'passed' : m.done ? 'ready to end the turn' : 'thinking') : 'attacking';
+    return kind ? `moving a ${view.rules.units[kind].name}` : m.passed ? 'passed' : m.done ? 'ready to end the turn' : 'thinking';
   };
   return (
     <Panel title="Players">
@@ -257,8 +274,8 @@ function Team({ view }: { view: StratView }) {
               </b>
               <small>{doing(m)}</small>
             </span>
-            {attackersTurn && m.side === 'attacker' && <span className="pill">{m.ap} pts</span>}
-            {canGive && m.side === 'attacker' && m.id !== view.you && m.connected && (
+            {playing(m) && <span className="pill">{m.ap} pts</span>}
+            {canGive && m.side === view.side && m.id !== view.you && m.connected && (
               <button className="btn tiny" onClick={() => act({ t: 'give', to: m.id, n: 1 })} aria-label={`Give ${m.name} one of your points`}>
                 Give 1
               </button>
@@ -326,7 +343,7 @@ function Talk({ view }: { view: StratView }) {
   const [text, setText] = useState('');
   const [picking, setPicking] = useState(false);
   const [team, setTeam] = useState(false);
-  const canTeam = view.side === 'attacker';
+  const canTeam = view.members.filter((m) => m.side === view.side).length > 1;
   const toTeam = canTeam && team;
   const list = useRef<HTMLDivElement>(null);
   const last = view.chat.at(-1)?.id;

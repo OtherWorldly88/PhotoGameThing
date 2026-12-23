@@ -111,7 +111,7 @@ describe('playing online', () => {
     assert.ok(!seen.includes('"trap":true'));
     for (const id of secret) assert.ok(!seen.includes(id));
     assert.ok(!dee.raw.join('\n').includes('psst'));
-    assert.ok(ann.raw.every((s) => JSON.parse(s).ap.defender === null));
+    for (const v of ann.raw.map((x) => JSON.parse(x) as StratView)) if (v.turn === 'defender') assert.ok(v.ap.shared === 0 && v.members.every((m) => !m.ap) && !Object.keys(v.held).length);
   });
 
   it('refuses a move by the wrong side or on a unit a teammate holds', async () => {
@@ -150,7 +150,7 @@ describe('playing online', () => {
     assert.equal(ann.view.uploadUrl, undefined);
     assert.equal((await post(dee.view.uploadUrl!)).status, 400, 'needs the box ticked');
     assert.equal((await post(`${dee.view.uploadUrl}?ok=1`)).status, 200);
-    await until(() => dee.view.ownPhoto, 'photo in');
+    await until(() => dee.view.photos.length === 1, 'photo in');
     assert.equal(ann.view.picture, null);
     const myKey = async (p: Player) => p.view.picture!.split('/')[4];
     await toBattle(dee, team);
@@ -177,8 +177,54 @@ describe('playing online', () => {
     assert.equal((await fetch(`${URL_}/img/strat/${dee.seat.code}/kabcdef/n1x8x0.webp`)).status, 404);
     assert.ok(await myKey(ann));
     // the photo goes when its owner says so, even now
-    dee.send({ t: 'dropPhoto' });
-    await until(() => !dee.view.ownPhoto, 'photo pulled');
+    dee.send({ t: 'dropPhoto', id: dee.view.photos[0].id });
+    await until(() => !dee.view.photos.length, 'photo pulled');
+  });
+
+  it('plays team against team, each defender with photos of their own laid out on the board', async () => {
+    const { dee, team } = await room('Ann', 'Eve');
+    const [ann, eve] = team;
+    eve.send({ t: 'side', id: eve.view.you, side: 'defender' });
+    await until(() => eve.err, 'only in teams');
+    dee.send({ t: 'setup', settings: { teams: true } });
+    await until(() => eve.view.settings.teams, 'teams');
+    eve.send({ t: 'side', id: eve.view.you, side: 'defender' });
+    await until(() => eve.view.uploadUrl, 'Eve defends');
+    const flat = (background: string) => sharp({ create: { width: 600, height: 300, channels: 3, background } }).png().toBuffer();
+    for (const [p, colour] of [[dee, '#ff0000'], [eve, '#0000ff']] as const) assert.equal((await fetch(`${URL_}${p.view.uploadUrl}?ok=1`, { method: 'POST', body: new Uint8Array(await flat(colour)) })).status, 200);
+    await until(() => dee.view.photos.length === 2 && eve.view.photos.length === 2, 'both photos');
+    assert.deepEqual(ann.view.photos, []);
+    const thumb = dee.view.photos[0].thumb;
+    assert.equal((await fetch(URL_ + thumb)).status, 200);
+    dee.send({ t: 'start' });
+    await until(() => dee.view.phase === 'prep' && eve.view.phase === 'prep', 'setting up');
+    const [red, blue] = [dee.view.photos.find((p) => p.mine)!, dee.view.photos.find((p) => !p.mine)!];
+    for (const box of [{ x: 5, y: 0, w: 4, h: 4 }, { x: -1, y: 0, w: 2, h: 2 }, { x: 0, y: 0, w: 0, h: 1 }, { x: 0.5, y: 0, w: 1, h: 1 }]) {
+      dee.send({ t: 'placePhoto', id: red.id, box });
+      await until(() => dee.err, 'off the board');
+    }
+    ann.send({ t: 'placePhoto', id: red.id, box: { x: 0, y: 0, w: 8, h: 8 } });
+    await until(() => ann.err, 'attackers may not');
+    dee.send({ t: 'placePhoto', id: red.id, box: { x: 0, y: 0, w: 8, h: 8 }, fit: 'fill' });
+    eve.send({ t: 'placePhoto', id: blue.id, box: { x: 2, y: 1, w: 3, h: 2 }, fit: 'fill' });
+    await until(() => dee.view.photos.at(-1)!.w === 3, 'laid out');
+    dee.act({ t: 'suggest' });
+    for (const p of [dee, eve, ann]) p.act({ t: 'ready', on: true });
+    await until(() => ann.view.phase === 'battle', 'battle');
+    const { data, info } = await sharp(Buffer.from(await (await fetch(URL_ + ann.view.picture)).arrayBuffer())).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+    const at = (x: number, y: number) => [...data.subarray((y * 125 + 20) * info.width * 3 + (x * 125 + 20) * 3).subarray(0, 3)];
+    assert.ok(at(1, 1)[0] > 150 && at(1, 1)[2] < 130, `red beside it ${at(1, 1)}`);
+    assert.ok(at(2, 1)[2] > 150 && at(2, 1)[0] < 130, `blue where Eve put hers ${at(2, 1)}`);
+    assert.ok(at(2, 2)[2] < 130, 'and covered below the front line');
+    assert.ok(!ann.raw.join('').includes(red.id), 'attackers never learn the layout');
+    // one defender leaving does not end the battle, and they can't come back to attack
+    eve.send({ t: 'leave' });
+    await until(() => dee.view.members.length === 2 && dee.view.photos.length === 1, 'Eve and her photo are gone');
+    assert.equal(dee.view.phase, 'battle');
+    const back = new Player();
+    back.send({ t: 'join', code: dee.seat.code, name: 'Evelyn', avatar, device: 'dev-Eve' });
+    await until(() => back.view, 'back');
+    assert.equal(back.view.side, 'defender');
   });
 
   it('keeps a seat, and the battle, through a dropped connection', async () => {

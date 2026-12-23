@@ -76,6 +76,9 @@ export function send(m: StratMsg) {
   if (m.t === 'create' || m.t === 'solo' || m.t === 'join') m = { ...m, device: deviceId() };
   connect().emit('msg', m);
 }
+/** "Dee's" for one defender, "The defenders'" for several, as they start a line. */
+export const defendersOwn = (v: StratView) => (v.defenderNames.length === 1 ? `${v.defenderNames[0]}'s` : "The defenders'");
+export const defenders = (v: StratView) => (v.defenderNames.length === 1 ? v.defenderNames[0] : 'the defenders');
 export const act = (a: Action) => send({ t: 'act', a });
 export function leave() {
   send({ t: 'leave' });

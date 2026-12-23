@@ -203,7 +203,7 @@ export function Landing({ kicked, lost }: { kicked: boolean; lost?: boolean }) {
               >
                 <span className="fh-art fh-strat" />
                 <b>Stratehoe</b>
-                <span>One of you defends a picture with hidden knights, archers, walls and traps. Up to five attackers take the land tile by tile to uncover it.</span>
+                <span>Defend your photos with hidden knights, archers, walls and traps, while the attackers take the land tile by tile to uncover them. Alone or team against team.</span>
               </button>
             </div>
           </>

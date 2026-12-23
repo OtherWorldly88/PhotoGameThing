@@ -37,23 +37,20 @@ export interface LogEntry {
 export interface GameState {
   phase: 'prep' | 'battle' | 'over';
   board: Board;
-  /** attackers taking part, by player id */
-  team: string[];
-  /** attackers who are ready to begin, while everyone sets up */
+  /** players of either side who are ready to begin, while everyone sets up */
   ready: string[];
-  defenderReady: boolean;
   turn: Side;
   round: number;
+  /** points of the side whose turn it is */
   ap: {
-    defender: number;
     /** points anyone on the team can use: what was left over, or passed back */
     shared: number;
     by: Record<string, number>;
   };
   passed: string[];
-  /** attackers who asked to end the team's turn */
+  /** players who asked to end the team's turn */
   done: string[];
-  /** which attacker is holding which unit */
+  /** which player is holding which unit */
   held: Record<string, { by: string; since: number }>;
   winner: Side | null;
   why: string;
@@ -62,7 +59,10 @@ export interface GameState {
   landNo: number;
 }
 
-/** Who is acting. The defender is one player; attackers are known by id. */
+/** The players of each side who are connected, by id. */
+export type Here = Record<Side, string[]>;
+
+/** Who is acting. */
 export interface Actor {
   side: Side;
   id: string;

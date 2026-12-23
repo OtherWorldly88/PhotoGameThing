@@ -1,4 +1,4 @@
-// Plays computer against computer at every size and prints who wins: npm run simulate:strat [games] [key=value ...]
+// Plays computer against computer at every size and prints who wins: npm run simulate:strat [games] [teams] [key=value ...]
 import { MAX_ATTACKERS, rulesFor, type Tune } from '../../shared/strat/config.ts';
 import { held } from '../../shared/strat/board.ts';
 import { act, beginBattle, endTurn, newGame } from '../../shared/strat/engine.ts';
@@ -8,16 +8,17 @@ import { boardFor } from '../../shared/strat/view.ts';
 import { botMove } from './bots.ts';
 
 const games = Number(process.argv[2]) || 100;
-const tune: Partial<Tune> = Object.fromEntries(process.argv.slice(3).map((a) => [a.split('=')[0], Number(a.split('=')[1])]));
+const teams = process.argv.includes('teams');
+const tune: Partial<Tune> = Object.fromEntries(process.argv.slice(3).filter((a) => a.includes('=')).map((a) => [a.split('=')[0], Number(a.split('=')[1])]));
 
 for (let n = 1; n <= MAX_ATTACKERS; n++) {
-  const r = rulesFor(n, tune);
-  const here = ['bot'];
+  const r = rulesFor(n, teams ? n : 1, tune);
+  const here = { attacker: ['bot'], defender: ['bot'] };
   let wins = 0;
   let rounds = 0;
   let land = 0;
   for (let i = 0; i < games; i++) {
-    const g = newGame(r, here);
+    const g = newGame(r);
     suggestDefence(g.board, r);
     beginBattle(g, r, here);
     while (g.phase === 'battle') {

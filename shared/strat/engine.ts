@@ -9,20 +9,18 @@ import { arrange, clearDefence, clearTile, lineUp, place, suggestDefence } from 
 import { blowUp } from './structures.ts';
 import { attackersHoldEnough, whyNotReclaim } from './territory.ts';
 import { springTrap } from './traps.ts';
-import type { Action, Actor, GameState, LogEntry, LogKind, Side, Unit } from './types.ts';
+import type { Action, Actor, GameState, Here, LogEntry, LogKind, Side, Unit } from './types.ts';
 
-export function newGame(r: Rules, team: string[]): GameState {
+export function newGame(r: Rules): GameState {
   const board = newBoard(r);
   lineUp(board, r);
   return {
     phase: 'prep',
     board,
-    team: [...team],
     ready: [],
-    defenderReady: false,
     turn: 'attacker',
     round: 1,
-    ap: { defender: 0, shared: 0, by: {} },
+    ap: { shared: 0, by: {} },
     passed: [],
     done: [],
     held: {},
@@ -36,7 +34,7 @@ export function newGame(r: Rules, team: string[]): GameState {
 function note(g: GameState, text: string, kind: LogKind, at?: number, to: LogEntry['to'] = 'all') {
   g.log.push({ text, kind, to, ...(at === undefined ? {} : { at }) });
 }
-const who = (u: Unit, r: Rules) => (u.side === 'attacker' ? `The attackers' ${r.units[u.kind].name}` : `The defender's ${r.units[u.kind].name}`);
+const who = (u: Unit, r: Rules) => `The ${u.side === 'attacker' ? 'attacking' : 'defending'} ${r.units[u.kind].name}`;
 const remove = (g: GameState, u: Unit) => {
   g.board.units = g.board.units.filter((x) => x !== u);
   delete g.held[u.id];
@@ -47,34 +45,34 @@ function setOwner(g: GameState, at: number, side: Side) {
 }
 
 /** Begins the battle once both sides are set. A defender who placed no units gets a suggested setup. */
-export function beginBattle(g: GameState, r: Rules, here: string[]) {
+export function beginBattle(g: GameState, r: Rules, here: Here) {
   if (g.phase !== 'prep') return;
   if (!g.board.units.some((u) => u.side === 'defender')) suggestDefence(g.board, r);
   g.phase = 'battle';
   g.turn = 'attacker';
   g.round = 1;
-  dealPoints(g, r, here);
+  dealPoints(g, r, here[g.turn]);
   note(g, 'The battle begins. The attackers go first.', 'turn');
 }
 
-/** The battle begins by itself once the defender and every attacker here are ready. */
-export function settlePrep(g: GameState, r: Rules, here: string[]) {
-  if (g.phase === 'prep' && g.defenderReady && here.length && here.every((id) => g.ready.includes(id))) beginBattle(g, r, here);
+/** The battle begins by itself once everyone here on both sides is ready. */
+export function settlePrep(g: GameState, r: Rules, here: Here) {
+  if (g.phase === 'prep' && here.attacker.length && here.defender.length && [...here.attacker, ...here.defender].every((id) => g.ready.includes(id))) beginBattle(g, r, here);
 }
 
-/** Ends the current side's turn. `here` is the attackers who are connected, who share out the next turn's points. */
-export function endTurn(g: GameState, r: Rules, here: string[]) {
+/** Ends the current side's turn. `here` is who is connected, to share out the next turn's points. */
+export function endTurn(g: GameState, r: Rules, here: Here) {
   if (g.phase !== 'battle') return;
   g.held = {};
   g.passed = [];
   g.done = [];
   if (g.turn === 'defender') {
-    if (g.round >= r.win.rounds) return finish(g, 'defender', `The defender held out for ${r.win.rounds} rounds.`);
+    if (g.round >= r.win.rounds) return finish(g, 'defender', `The defence held out for ${r.win.rounds} rounds.`);
     g.round++;
     g.turn = 'attacker';
   } else g.turn = 'defender';
-  dealPoints(g, r, here);
-  note(g, g.turn === 'attacker' ? `Round ${g.round}: the attackers' turn.` : "The defender's turn.", 'turn');
+  dealPoints(g, r, here[g.turn]);
+  note(g, g.turn === 'attacker' ? `Round ${g.round}: the attackers' turn.` : "The defenders' turn.", 'turn');
 }
 export function finish(g: GameState, winner: Side | null, why: string) {
   if (g.phase === 'over') return;
@@ -91,23 +89,19 @@ function checkWin(g: GameState, r: Rules) {
   else if (!g.board.units.some((u) => u.side === 'attacker' && r.units[u.kind].captures)) finish(g, 'defender', 'The attackers have nobody left who can take land.');
 }
 
-/** The turn ends by itself when every attacker here has passed or asked to end it, or nobody has a point left. */
-export function settleTurn(g: GameState, r: Rules, here: string[]) {
+/** The turn ends by itself when every player on that side has passed or asked to end it, or nobody has a point left. */
+export function settleTurn(g: GameState, r: Rules, here: Here) {
   if (g.phase !== 'battle') return;
-  if (g.turn === 'defender') {
-    if (g.ap.defender <= 0) endTurn(g, r, here);
-    return;
-  }
-  if (!here.length) return;
-  const out = teamPoints(g) <= 0;
-  if (out || here.every((id) => g.passed.includes(id) || g.done.includes(id))) endTurn(g, r, here);
+  const team = here[g.turn];
+  if (!team.length) return;
+  if (teamPoints(g) <= 0 || team.every((id) => g.passed.includes(id) || g.done.includes(id))) endTurn(g, r, here);
 }
 
 /** Lets go of units held too long, or by someone who has dropped out. True if anything changed. */
-export function releaseHolds(g: GameState, r: Rules, here: string[], now: number) {
+export function releaseHolds(g: GameState, r: Rules, here: Here, now: number) {
   let changed = false;
   for (const [id, h] of Object.entries(g.held))
-    if (!here.includes(h.by) || now - h.since > r.holdSeconds * 1000) {
+    if (![...here.attacker, ...here.defender].includes(h.by) || now - h.since > r.holdSeconds * 1000) {
       delete g.held[id];
       changed = true;
     }
@@ -117,21 +111,19 @@ export function releaseHolds(g: GameState, r: Rules, here: string[], now: number
 /** Someone has gone for good or for a while: their unit is freed and their points go back to the team. */
 export function standDown(g: GameState, id: string) {
   for (const [u, h] of Object.entries(g.held)) if (h.by === id) delete g.held[u];
-  if (g.phase === 'battle' && g.turn === 'attacker') toShared(g, id);
+  if (g.phase === 'battle') toShared(g, id);
 }
 
 const letGo = (g: GameState, id: string) => {
   for (const [u, h] of Object.entries(g.held)) if (h.by === id) delete g.held[u];
 };
 
-export function act(g: GameState, me: Actor, a: Action, r: Rules, here: string[], now = Date.now()): string | null {
+export function act(g: GameState, me: Actor, a: Action, r: Rules, here: Here, now = Date.now()): string | null {
   if (g.phase === 'over') return 'The battle is over.';
   if (g.phase === 'prep') return actPrep(g, me, a, r, here);
-  if (g.turn !== me.side) return me.side === 'defender' ? "It's the attackers' turn." : "It's the defender's turn.";
-  const team = me.side === 'attacker';
+  if (g.turn !== me.side) return me.side === 'defender' ? "It's the attackers' turn." : "It's the defenders' turn.";
   switch (a.t) {
     case 'hold': {
-      if (!team) return null; // the defender plays alone, so nobody can get in the way
       const u = mine(g, me, a.unit);
       if (typeof u === 'string') return u;
       letGo(g, me.id);
@@ -155,19 +147,18 @@ export function act(g: GameState, me: Actor, a: Action, r: Rules, here: string[]
       break;
     }
     case 'reclaim': {
-      if (team) return 'Only the defender can reclaim land from afar.';
+      if (me.side === 'attacker') return 'Only the defender can reclaim land from afar.';
       if (!onBoard(g.board, a.at)) return "That isn't a tile.";
       const no = whyNotReclaim(g.board, a.at);
       if (no) return no;
       if (pointsFor(g, me) < r.cost.reclaim) return 'You have no action points left.';
       spend(g, me, r.cost.reclaim);
       setOwner(g, a.at, 'defender');
-      note(g, `The defender took back ${tileName(a.at, g.board.size)}.`, 'reclaim', a.at);
+      note(g, `The defence took back ${tileName(a.at, g.board.size)}.`, 'reclaim', a.at);
       break;
     }
     case 'give': {
-      if (!team) return 'You play alone.';
-      if (!g.team.includes(a.to) || a.to === me.id || !here.includes(a.to)) return "They aren't here to take them.";
+      if (a.to === me.id || !here[me.side].includes(a.to)) return "They aren't here to take them.";
       const own = g.ap.by[me.id] ?? 0;
       if (!Number.isInteger(a.n) || a.n < 1 || a.n > own) return "You don't have that many of your own.";
       g.ap.by[me.id] = own - a.n;
@@ -178,16 +169,11 @@ export function act(g: GameState, me: Actor, a: Action, r: Rules, here: string[]
       return null;
     }
     case 'pass':
-      if (!team) return 'End your turn instead.';
       if (!g.passed.includes(me.id)) g.passed.push(me.id);
       letGo(g, me.id);
       toShared(g, me.id);
       break;
     case 'endTurn':
-      if (!team) {
-        endTurn(g, r, here);
-        return null;
-      }
       g.done = g.done.filter((id) => id !== me.id);
       if (a.on === true) g.done.push(me.id);
       letGo(g, me.id);
@@ -247,7 +233,7 @@ function move(g: GameState, me: Actor, u: Unit, to: number, r: Rules): string | 
   u.at = to;
   if (s.captures) {
     setOwner(g, to, u.side);
-    note(g, u.side === 'attacker' ? `${who(u, r)} took ${name}.` : `The defender took back ${name}.`, u.side === 'attacker' ? 'capture' : 'reclaim', to);
+    note(g, u.side === 'attacker' ? `${who(u, r)} took ${name}.` : `The defence took back ${name}.`, u.side === 'attacker' ? 'capture' : 'reclaim', to);
   } else note(g, `${who(u, r)} moved to ${name}.`, 'move', to, u.side === 'attacker' || enemy ? 'all' : 'defender');
   return null;
 }
@@ -287,25 +273,20 @@ function settleFight(g: GameState, u: Unit, enemy: Unit, known: Outcome | undefi
   return out;
 }
 
-function actPrep(g: GameState, me: Actor, a: Action, r: Rules, here: string[]): string | null {
+function actPrep(g: GameState, me: Actor, a: Action, r: Rules, here: Here): string | null {
   const b = g.board;
   if (a.t === 'ready') {
-    if (me.side === 'defender') {
-      if (a.on && !b.units.some((u) => u.side === 'defender')) return 'Place at least one unit first.';
-      g.defenderReady = a.on === true;
-    } else {
-      g.ready = g.ready.filter((id) => id !== me.id);
-      if (a.on === true) g.ready.push(me.id);
-    }
+    if (me.side === 'defender' && a.on && !b.units.some((u) => u.side === 'defender')) return 'Place at least one unit first.';
+    g.ready = g.ready.filter((id) => id !== me.id);
+    if (a.on === true) g.ready.push(me.id);
     settlePrep(g, r, here);
     return null;
   }
+  if (g.ready.includes(me.id)) return 'You said you were ready. Take that back to change your setup.';
   if (me.side === 'attacker') {
     if (a.t !== 'arrange') return 'Wait for the battle to begin.';
-    if (g.ready.includes(me.id)) return 'You said you were ready. Take that back to change the line-up.';
     return arrange(b, a.unit, a.to, r);
   }
-  if (g.defenderReady) return 'You said you were ready. Take that back to change your defences.';
   switch (a.t) {
     case 'place':
       return place(b, a.item, a.at, r);

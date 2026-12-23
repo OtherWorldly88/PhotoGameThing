@@ -84,7 +84,7 @@ export function Board({
                 key={at}
                 type="button"
                 data-at={at}
-                tabIndex={at === (selected ?? tiles.length - size) ? 0 : -1}
+                tabIndex={at === (selected ?? 0) ? 0 : -1}
                 className={`st-tile ${t.owner} ${open ? 'open' : ''} ${selected === at ? 'on' : ''} ${hint ? `m-${hint.mark}` : ''}`}
                 aria-label={about.filter(Boolean).join(', ')}
                 onClick={() => onTile?.(at)}
@@ -97,7 +97,7 @@ export function Board({
                     <TrapArt />
                   </span>
                 )}
-                {xOf(at, size) === 0 && <small className="st-row">{size - yOf(at, size)}</small>}
+                {xOf(at, size) === 0 && <small className="st-row">{yOf(at, size) + 1}</small>}
                 {yOf(at, size) === size - 1 && <small className="st-col">{String.fromCharCode(65 + xOf(at, size))}</small>}
               </button>
             );

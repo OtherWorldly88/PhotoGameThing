@@ -153,12 +153,13 @@ export function stratehoe(io: Server, { allow, clientIp, page, taken }: Deps) {
       };
       const room = rooms.get(up[1]);
       const me = room?.members.find((m) => m.imgKey === up[2]);
-      const ready = () => !!room && !!me && rooms.get(room.code) === room && !!room.member(me.id) && room.defenderId === me.id && !room.game;
-      if (!room || !me || !ready()) return reply(403, 'Only the defender can add a photo, before the battle.');
+      if (!room || !me) return reply(403, 'Only a defender can add photos.');
+      const no = room.whyNoPhoto(me);
+      if (no) return reply(409, no);
       if (url.searchParams.get('ok') !== '1') return reply(400, 'Tick the box about your photo first.');
-      if (room.uploading) return reply(409, 'One photo at a time.');
+      if (me.uploading) return reply(409, 'One photo at a time.');
       if (!allow(`stup|${me.id}`, 20, 60_000)) return reply(429, 'Too many at once. Wait a moment.');
-      room.uploading = true;
+      me.uploading = true;
       try {
         const chunks: Buffer[] = [];
         let size = 0;
@@ -168,25 +169,28 @@ export function stratehoe(io: Server, { allow, clientIp, page, taken }: Deps) {
           chunks.push(c as Buffer);
         }
         const id = key('u');
-        if (!(await acceptUpload(id, Buffer.concat(chunks)))) return reply(415, "That file isn't a photo we can read.");
-        if (!ready()) {
+        if (!(await acceptUpload(id, Buffer.concat(chunks), { plain: true }))) return reply(415, "That file isn't a photo we can read.");
+        // things may have moved on while the photo was coming in
+        const late = rooms.get(room.code) === room ? room.whyNoPhoto(me) : 'That room has closed.';
+        if (late) {
           dropUpload(id);
-          return reply(409, 'Too late, the room moved on.');
+          return reply(409, late);
         }
-        room.setPhoto(id, me.id);
+        room.addPhoto(id, me.id);
         return reply(200);
       } finally {
-        room.uploading = false;
+        me.uploading = false;
         send(room);
       }
     }
-    const im = url.pathname.match(/^\/img\/strat\/([A-Z]{4})\/(k[a-f0-9]+)\/[nx\d]+\.webp$/);
+    const im = url.pathname.match(/^\/img\/strat\/([A-Z]{4})\/(k[a-f0-9]+)\/(p[a-f0-9]+|[nx\d]+)\.webp$/);
     if (!im) return false;
     if (!allow(`img|${clientIp(req.headers, req.socket.remoteAddress)}`, 120, 10_000)) {
       res.writeHead(429).end();
       return true;
     }
-    const out = rooms.get(im[1])?.picture(im[2]);
+    const from = rooms.get(im[1]);
+    const out = im[3][0] === 'p' ? from?.thumb(im[2], im[3]) : from?.picture(im[2]);
     if (!out) {
       res.writeHead(404, { 'Content-Type': 'text/plain' }).end('Not yours to see.');
       return true;

@@ -11,13 +11,12 @@ export function HowTo({ view, onClose }: { view: StratView; onClose: () => void 
     <Modal onClose={onClose} wide className="st-howto">
       <h2>How to play</h2>
       <p>
-        A picture lies under the land. <b>Attackers</b> work as one army to take tiles, and every tile they hold shows its piece of the picture. The <b>defender</b> hides units and traps, and takes tiles back to cover it up
-        again.
+        Photos lie under the land. <b>Attackers</b> work as one army to take tiles, and every tile they hold shows its piece of what is underneath. The <b>defenders</b> hide units and traps, and take tiles back to cover it up again.
       </p>
       <p className="cc-now">
         <b>You are {side === 'attacker' ? 'attacking' : 'defending'}.</b>{' '}
         {side === 'attacker'
-          ? `Hold ${view.land.need} of the ${view.land.total} tiles before round ${rules.win.rounds} ends.`
+          ? `You start at the top and work down. Hold ${view.land.need} of the ${view.land.total} tiles before round ${rules.win.rounds} ends.`
           : `Keep them under ${view.land.need} of the ${view.land.total} tiles until round ${rules.win.rounds} ends.`}
       </p>
       <h3>Action points</h3>
@@ -26,9 +25,9 @@ export function HowTo({ view, onClose }: { view: StratView; onClose: () => void 
           Moving one tile costs <b>{cost.move}</b>, or <b>{cost.enterEnemyLand}</b> onto enemy land, which takes it if the unit survives.
         </li>
         <li>
-          Shooting or striking costs <b>{cost.ranged}</b>. The defender can reclaim an empty tile next to their land for <b>{cost.reclaim}</b>, from anywhere.
+          Shooting or striking costs <b>{cost.ranged}</b>. Defenders can reclaim an empty tile next to their land for <b>{cost.reclaim}</b>, from anywhere.
         </li>
-        <li>Attackers each get a share of the team's points. Pass to put yours in the shared pool, or give some to a teammate.</li>
+        <li>Teammates each get a share of their side's points. Pass to put yours in the shared pool, or give some to a teammate.</li>
       </ul>
       <h3>Units</h3>
       <p className="small">In a fight the higher rank wins, and equal ranks both fall. There is no luck.</p>

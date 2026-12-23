@@ -32,6 +32,7 @@ export interface MatchRules {
 export type Item = 'knight' | 'archer' | 'trap' | Structure;
 export const ITEMS: Item[] = ['knight', 'archer', 'wall', 'tower', 'trap'];
 export const MAX_ATTACKERS = 5;
+export const MAX_DEFENDERS = 5;
 
 export interface Rules extends MatchRules {
   units: Record<Kind, UnitRules>;
@@ -51,7 +52,7 @@ export interface Rules extends MatchRules {
   unitsBlockArrows: boolean;
   /** PROVISIONAL. A defender's unit that has been seen slips back out of sight when it next moves. */
   hideAgainOnMove: boolean;
-  /** Rows at the bottom of the board that the attackers start with. */
+  /** Rows at the top of the board that the attackers start with. */
   attackerRows: number;
   win: {
     /** PROVISIONAL TEST CONDITION. The attackers win on holding this share of the board. */
@@ -106,15 +107,19 @@ export interface Tune {
 }
 export const TUNE_LIMITS: Record<keyof Tune, [number, number]> = { attackerAp: [2, 60], defenderAp: [1, 60], budget: [6, 300], share: [30, 95], rounds: [3, 60] };
 
-export function rulesFor(attackers: number, tune: Partial<Tune> = {}): Rules {
+/** PROVISIONAL. What each defender after the first changes, in team against team, so everyone has something to do. */
+export const EXTRA_DEFENDER = { defenderAp: 2, attackerAp: 2, budget: -4 };
+
+export function rulesFor(attackers: number, defenders = 1, tune: Partial<Tune> = {}): Rules {
   const n = Math.max(1, Math.min(MAX_ATTACKERS, attackers));
   const m = MATCHES[n];
+  const extra = Math.max(0, Math.min(MAX_DEFENDERS, defenders) - 1);
   return {
     ...COMMON,
     ...m,
-    attackerAp: tune.attackerAp ?? m.attackerAp,
-    defenderAp: tune.defenderAp ?? m.defenderAp,
-    budget: tune.budget ?? m.budget,
+    attackerAp: tune.attackerAp ?? m.attackerAp + extra * EXTRA_DEFENDER.attackerAp,
+    defenderAp: tune.defenderAp ?? m.defenderAp + extra * EXTRA_DEFENDER.defenderAp,
+    budget: tune.budget ?? m.budget + extra * EXTRA_DEFENDER.budget,
     win: { ...COMMON.win, share: tune.share ? tune.share / 100 : COMMON.win.share, rounds: tune.rounds ?? COMMON.win.rounds },
   };
 }

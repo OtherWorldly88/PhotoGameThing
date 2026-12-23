@@ -2,20 +2,24 @@
 import type { Avatar } from '../types.ts';
 import type { Rules, Tune } from './config.ts';
 import type { Action, Board, Side } from './types.ts';
+
+import type { Box, Fit, Piece } from './layout.ts';
 import type { SeenLog } from './view.ts';
 
 /** Seconds for each turn. 0 is no timer. */
 export const TURN_TIMERS = [0, 60, 120, 180, 300];
-/** Pictures that come with the game, for a defender with no photo of their own to hand. */
-export const PICTURES = ['The haunted house', 'The living room', 'The gallery', 'A party snapshot'];
-export type Fit = 'fill' | 'whole';
+/** Pictures that come with the game. One lies under everything and shows wherever no photo does. */
+export const PICTURES = ['The haunted house', 'The living room', 'The gallery'];
+/** Photos one defender can add, and the most a room holds. */
+export const PHOTOS_EACH = 6;
+export const PHOTOS_MAX = 15;
 
 export interface StratSettings {
   turnSeconds: number;
-  /** which built-in picture, used when the defender hasn't added a photo */
+  /** several defenders, or just one */
+  teams: boolean;
+  /** which built-in picture lies under the photos */
   picture: number;
-  /** fill the board and trim the sides, or show the whole photo with soft bars */
-  fit: Fit;
   tune: Partial<Tune>;
 }
 
@@ -27,7 +31,7 @@ export interface StratMember {
   host: boolean;
   side: Side;
   ready: boolean;
-  /** an attacker's own action points this turn */
+  /** their own action points this turn, when their side is playing and you may know */
   ap: number;
   passed: boolean;
   done: boolean;
@@ -38,8 +42,14 @@ export interface StratChat {
   avatar: Avatar | null;
   text: string;
   by: string | null;
-  /** only the attackers can read it */
-  team?: boolean;
+  /** only this side can read it */
+  team?: Side;
+}
+export interface StratPhoto extends Piece {
+  from: string;
+  mine: boolean;
+  /** a small copy, for arranging. Defenders only. */
+  thumb: string;
 }
 
 export interface StratView {
@@ -52,19 +62,20 @@ export interface StratView {
   phase: 'lobby' | 'prep' | 'battle' | 'over';
   settings: StratSettings;
   members: StratMember[];
-  defenderName: string;
+  /** everyone defending, or the computer */
+  defenderNames: string[];
   rules: Rules;
   board: Board | null;
   turn: Side;
   round: number;
-  ap: { defender: number | null; shared: number };
-  /** unit id to the attacker holding it. Attackers only. */
+  ap: { shared: number };
+  /** unit id to the teammate holding it */
   held: Record<string, string>;
   land: { held: number; need: number; total: number };
-  defenderReady: boolean;
   /** the picture as this player may see it, or null when they may not see any yet */
   picture: string | null;
-  ownPhoto: boolean;
+  /** the photos and where they lie, in order from bottom to top. Empty for attackers. */
+  photos: StratPhoto[];
   uploadUrl?: string;
   endsIn: number | null;
   winner: Side | null;
@@ -81,8 +92,10 @@ export type StratMsg =
   | { t: 'leave' }
   | { t: 'chat'; text: string; team?: boolean }
   | { t: 'setup'; settings: Partial<StratSettings> }
-  | { t: 'defender'; id: string }
-  | { t: 'dropPhoto' }
+  | { t: 'side'; id: string; side: Side }
+  | { t: 'dropPhoto'; id: string }
+  | { t: 'placePhoto'; id: string; box: Box; fit?: Fit }
+  | { t: 'evenPhotos' }
   | { t: 'start' }
   | { t: 'again' }
   | { t: 'kick'; id: string }

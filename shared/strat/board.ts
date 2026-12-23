@@ -4,8 +4,8 @@ import type { Board, Side, Tile, Unit } from './types.ts';
 
 export const xOf = (at: number, size: number) => at % size;
 export const yOf = (at: number, size: number) => Math.floor(at / size);
-/** Columns are letters and rows are numbers counted from the attackers' edge, so A1 is the bottom left. */
-export const tileName = (at: number, size: number) => `${String.fromCharCode(65 + xOf(at, size))}${size - yOf(at, size)}`;
+/** Columns are letters and rows are numbers counted from the attackers' edge, so A1 is the top left. */
+export const tileName = (at: number, size: number) => `${String.fromCharCode(65 + xOf(at, size))}${yOf(at, size) + 1}`;
 export const onBoard = (b: Board, at: unknown): at is number => Number.isInteger(at) && (at as number) >= 0 && (at as number) < b.tiles.length;
 
 const STEPS = [
@@ -29,7 +29,7 @@ export const isNext = (a: number, b: number, size: number) => neighbours(a, size
 
 export const unitAt = (b: Board, at: number): Unit | undefined => b.units.find((u) => u.at === at);
 export const unitById = (b: Board, id: string): Unit | undefined => b.units.find((u) => u.id === id);
-export const isAttackerRow = (at: number, r: Pick<Rules, 'board' | 'attackerRows'>) => yOf(at, r.board) >= r.board - r.attackerRows;
+export const isAttackerRow = (at: number, r: Pick<Rules, 'board' | 'attackerRows'>) => yOf(at, r.board) < r.attackerRows;
 export const held = (b: Board, side: Side) => b.tiles.filter((t) => t.owner === side).length;
 
 export function newBoard(r: Rules): Board {

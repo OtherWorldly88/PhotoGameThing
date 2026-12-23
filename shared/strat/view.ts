@@ -26,5 +26,9 @@ export function logFor(g: GameState, side: Side, last = 60): SeenLog[] {
     .slice(-last);
 }
 
-/** The defender's points are left out for attackers: watching them drop would count hidden moves. */
-export const pointsView = (g: GameState, side: Side) => (side === 'defender' ? { defender: g.ap.defender, shared: g.ap.shared, by: g.ap.by } : { defender: null, shared: g.ap.shared, by: g.ap.by });
+/**
+ * Who has which points, who has passed and who holds what, for the side whose turn it is. Attackers get none of it on the
+ * defender's turn: watching the points drop would count hidden moves.
+ */
+export const turnView = (g: GameState, side: Side) =>
+  g.phase === 'battle' && side === 'attacker' && g.turn === 'defender' ? null : { ap: g.ap, passed: g.passed, done: g.done, held: side === g.turn ? g.held : {} };

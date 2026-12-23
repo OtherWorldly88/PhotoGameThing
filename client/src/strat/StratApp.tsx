@@ -90,7 +90,7 @@ function Front({ gone }: { gone: string | null }) {
     <div className="landing" style={{ backgroundImage: `url(${art('strat_land')})` }}>
       <div className="landing-card cc-front">
         <h1 className="title">Stratehoe</h1>
-        <p className="subtitle">One of you hides a picture under a guarded land. Up to five attackers take it tile by tile to see what's underneath.</p>
+        <p className="subtitle">Hide your photos under a guarded land, while the attackers take it tile by tile to see what's underneath. One defender or two full teams.</p>
         {gone && <p className="cc-gone">{gone}</p>}
         {known && !change ? (
           <div className="fh-me">
@@ -118,7 +118,7 @@ function Front({ gone }: { gone: string | null }) {
             </button>
           </Panel>
           <Panel title="Start a room">
-            <p className="muted small">You host, and defend first with your own photo or one of ours. You can hand the defence to someone else.</p>
+            <p className="muted small">You host, and start as the defender with your own photos. Hand that to someone else, or play team against team.</p>
             <button className={`btn ${linkCode ? '' : 'primary'}`} disabled={!ready} onClick={() => send({ t: 'create', name, avatar })}>
               Open a room
             </button>

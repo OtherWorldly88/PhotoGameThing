@@ -330,18 +330,22 @@ A code-guessing game for the same rooms, at `/code.html` (http://localhost:5173/
 
 ## Stratehoe (`/stratehoe.html`)
 
-The third game: one defender against one to five attackers on a square board laid over a picture. Attackers act as one army and uncover the picture tile by tile; the defender hides units and traps and takes land back. There is a practice game against the computer on either side.
+The third game: one defender, or a team of up to five, against one to five attackers on a square board laid over pictures. Attackers act as one army, start at the top and work their way down, uncovering the pictures tile by tile; the defence hides units and traps and takes land back. There is a practice game against the computer on either side.
 
-- `shared/strat/` holds the rules, with no knowledge of screens or sockets: `board`, `points`, `movement`, `combat`, `structures`, `traps`, `territory`, `prep`, `engine` (the referee) and `view` (what each side may see).
+- `shared/strat/` holds the rules, with no knowledge of screens or sockets: `board`, `points`, `movement`, `combat`, `structures`, `traps`, `territory`, `prep`, `engine` (the referee), `layout` (where photos lie) and `view` (what each side may see).
 - `shared/strat/config.ts` holds **every balance number**. The ones not decided yet are marked PROVISIONAL. A host can also try different points, budget, land share and round limit in one room, under "Balance numbers".
 - `server/strat/` runs the rooms (`room.ts`, `index.ts`), makes the covered picture (`picture.ts`) and plays the computer's side (`bots.ts`).
 - `client/src/strat/` is the screens. All unit and structure art is in `Pieces.tsx`, and the countryside is `client/public/art/strat_land.webp`, drawn by `node tools/strat_land.ts`. Both are stand-ins for painted art.
 
-`npm test` checks the rules and plays over real connections. `npm run simulate:strat 100` plays the computer against itself at every board size, for balance; add for example `defenderAp=5 share=60` to try other numbers.
+`npm test` checks the rules and plays over real connections. `npm run simulate:strat 100` plays the computer against itself at every board size, for balance; add for example `defenderAp=5 share=60` to try other numbers, or `teams` for equal teams.
+
+### Photos
+
+Each defender can add up to 6 photos, 15 on a board. While setting up, defenders drag them to any place and size on the board's tiles; a photo either fills its space or shows whole with soft bars. They may overlap, and the one touched last lies on top. Gaps show a built-in picture. A defender who leaves takes their photos with them.
 
 ### Hidden information
 
-Attackers are never sent traps, unseen units or the defender's points, and the defender is never sent the attackers' team chat. A hidden move sends them no message at all. Covered tiles are painted out of the picture on the server before it is sent.
+Attackers are never sent traps, unseen units, the defence's points, or how many photos there are and where they lie. Neither side is sent the other's team chat. A hidden move sends them no message at all. Covered tiles are painted out of the picture on the server before it is sent.
 
 ### Assumptions to confirm
 
@@ -351,5 +355,7 @@ Attackers are never sent traps, unseen units or the defender's points, and the d
 - Bombers can take land like other units. A blast leaves the tile with its owner.
 - Attackers see walls and towers once the battle starts. A defender's unit shows itself when it fights and is hidden again when it moves. The defender sees every attacker.
 - Test win conditions: attackers win on holding half the board, and see the whole picture. The defender wins after 15 rounds, or when no attacker is left who can take land.
-- Both sides set up at the same time, unseen by each other. Attackers start on the bottom two rows, which they own.
-- An attacker away for 20 seconds hands their points to the team. Anyone away for 5 minutes leaves the room, and if that is the defender the battle ends. Rooms are kept in memory, so a server restart ends them.
+- Both sides set up at the same time, unseen by each other. Attackers start on the top two rows, which they own, so that part of the picture shows from the beginning.
+- Team vs team: up to five on each side. Defenders share one army, one budget and their action points, just as attackers do. Each extra defender adds 2 points to the defence and 2 to the attack, and takes 4 off the defence's budget (`EXTRA_DEFENDER`).
+- Defenders on a team see each other's photos in full, with the viewer's name across them.
+- A player away for 20 seconds hands their points to the team. Anyone away for 5 minutes leaves the room, and the battle ends if that leaves a side empty. Rooms are kept in memory, so a server restart ends them.

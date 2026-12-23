@@ -67,10 +67,11 @@ function shuffled<T>(list: T[], rng: Rng) {
 /** Fills whatever budget is left with a sensible mix, leaving what is already placed alone. */
 export function suggestDefence(b: Board, r: Rules, rng: Rng = Math.random) {
   const rows = r.board - r.attackerRows;
+  // 0 is the far edge and 1 the front line, next to the attackers
   const free = (from: number, to: number) =>
     shuffled(
       b.tiles.map((_, at) => at).filter((at) => {
-        const y = Math.floor(at / b.size);
+        const y = b.size - 1 - Math.floor(at / b.size);
         return y >= Math.floor(from * rows) && y < Math.ceil(to * rows) && !unitAt(b, at) && !b.tiles[at].structure && !b.tiles[at].trap;
       }),
       rng,
@@ -96,7 +97,7 @@ export function lineUp(b: Board, r: Rules) {
   const slots = b.tiles
     .map((_, at) => at)
     .filter((at) => isAttackerRow(at, r))
-    .sort((a, c) => Math.floor(a / r.board) - Math.floor(c / r.board) || Math.abs((a % r.board) - mid) - Math.abs((c % r.board) - mid) || a - c);
+    .sort((a, c) => Math.floor(c / r.board) - Math.floor(a / r.board) || Math.abs((a % r.board) - mid) - Math.abs((c % r.board) - mid) || a - c);
   const order: Kind[] = ['knight', 'scout', 'archer', 'bomber'];
   let i = 0;
   for (const kind of order) for (let n = 0; n < r.army[kind]; n++) b.units.push({ id: newId(), side: 'attacker', kind, at: slots[i++], seen: true } satisfies Unit);
@@ -105,7 +106,7 @@ export function lineUp(b: Board, r: Rules) {
 export function arrange(b: Board, id: string, to: number, r: Rules): string | null {
   const u = unitById(b, id);
   if (!u || u.side !== 'attacker') return 'That unit is gone.';
-  if (!onBoard(b, to) || !isAttackerRow(to, r)) return 'Your army starts on the bottom rows.';
+  if (!onBoard(b, to) || !isAttackerRow(to, r)) return 'Your army starts on the top rows.';
   const other = unitAt(b, to);
   if (other) other.at = u.at;
   u.at = to;
