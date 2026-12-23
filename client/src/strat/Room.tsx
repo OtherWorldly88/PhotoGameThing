@@ -277,7 +277,7 @@ function Team({ view }: { view: StratView }) {
               </b>
               <small>{doing(m)}</small>
             </span>
-            {playing(m) && <span className="pill">{m.ap} pts</span>}
+            {myTurn && playing(m) && <span className="pill">{m.ap} pts</span>}
             {canGive && m.side === view.side && m.id !== view.you && m.connected && (
               <button className="btn tiny" onClick={() => act({ t: 'give', to: m.id, n: 1 })} aria-label={`Give ${m.name} one of your points`}>
                 Give 1
