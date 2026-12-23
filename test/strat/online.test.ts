@@ -239,6 +239,23 @@ describe('playing online', () => {
     assert.equal(back.view.side, 'defender');
   });
 
+  it('lets only the host end the game, before the battle or during it', async () => {
+    const { dee, team } = await room('Ann');
+    const [ann] = team;
+    dee.send({ t: 'start' });
+    await until(() => ann.view.phase === 'prep', 'setting up');
+    ann.send({ t: 'endGame' });
+    await until(() => ann.err, 'not for Ann');
+    dee.send({ t: 'endGame' });
+    await until(() => ann.view.phase === 'lobby', 'back in the room');
+    await toBattle(dee, team);
+    dee.send({ t: 'endGame' });
+    await until(() => ann.view.phase === 'over', 'over');
+    assert.equal(ann.view.winner, null);
+    assert.match(ann.view.why, /ended the game/);
+    assert.equal(ann.view.board!.tiles.filter((t) => t.owner === 'attacker').length, 0, 'nothing more is uncovered');
+  });
+
   it('keeps a seat, and the battle, through a dropped connection', async () => {
     const { dee, team } = await room('Ann', 'Bob');
     const [ann, bob] = team;

@@ -118,5 +118,6 @@ export type StratMsg =
   | { t: 'viewing'; on: boolean }
   | { t: 'start' }
   | { t: 'again' }
+  | { t: 'endGame' }
   | { t: 'kick'; id: string }
   | { t: 'act'; a: Action };

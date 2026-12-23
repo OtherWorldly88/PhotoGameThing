@@ -27,6 +27,17 @@ const body = ([mid, dark, light]: [string, string, string]) => (
 );
 
 const FIGURES: Record<Kind, (c: [string, string, string]) => ReactNode> = {
+  flag: (c) => (
+    <>
+      <path d="M20 84q10 -16 30 -14q22 -4 32 14z" fill="#6f8f45" {...line} />
+      <path d="M34 80V6" stroke={INK} strokeWidth={9} strokeLinecap="round" />
+      <path d="M34 80V6" stroke="#a5672f" strokeWidth={4.5} strokeLinecap="round" />
+      <circle cx="34" cy="5" r="5" fill="#f0cf73" {...line} strokeWidth={2.4} />
+      <path d="M37 12q14 -7 25 0t25 -1l-9 15l9 16q-13 6 -25 0t-25 1z" fill={c[0]} {...line} />
+      <path d="M37 33q14 -6 25 0t21 1l4 8q-13 6 -25 0t-25 1z" fill={c[1]} />
+      <path d="M51 34l-1 -12l6 5l5 -8l5 8l6 -5l-1 12z" fill="#f0cf73" {...line} strokeWidth={2} />
+    </>
+  ),
   scout: (c) => (
     <>
       {body(['#6b7a45', '#46522c', '#97a767'])}

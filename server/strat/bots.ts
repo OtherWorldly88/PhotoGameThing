@@ -30,14 +30,17 @@ export function botMove(b: Board, side: Side, r: Rules, points: number, rnd: () 
       if (score > 0) add(score, { t: 'move', unit: u.id, to: s.to });
     }
   }
-  if (side === 'defender')
+  if (side === 'defender' && points >= r.cost.reclaim)
     for (const at of reclaimable(b)) add(4 + neighbours(at, b.size).filter((n) => b.tiles[n].owner === 'defender').length * 0.5, { t: 'reclaim', at });
   options.sort((x, y) => y.score - x.score);
   return options[0]?.a ?? null;
 }
 
 function attackStep(b: Board, u: Unit, s: Step, r: Rules): number {
-  if (s.to < 0) return 0; // shuffling about in the camp gets nowhere
+  if (s.to < 0 || s.trap) return 0; // shuffling about in the camp gets nowhere
+  const flag = b.units.find((e) => e.kind === 'flag');
+  if (flag && !inCamp(u) && !s.outcome && away(s.to, flag.at, b.size) < away(u.at, flag.at, b.size)) return 7.5 - away(s.to, flag.at, b.size) * 0.1;
+  if (flag?.at === s.to) return 20;
   if (s.blast) return b.tiles[s.to].owner === 'defender' ? 8 : 0;
   if (s.outcome === 'win') return 8.5;
   if (s.outcome === 'both') return 3;
@@ -63,6 +66,8 @@ function defendStep(b: Board, u: Unit, s: Step, foes: Unit[]): number {
   if (s.outcome === 'both') return u.kind === 'knight' ? 4.8 : 0;
   if (s.outcome) return 0;
   if (b.tiles[u.at].structure === 'tower') return 0;
+  // walking onto lost land takes it back for less than reclaiming it from afar
+  if (s.captures) return 5.2;
   const near = nearest(foes.filter((f) => !inCamp(f)).map((f) => f.at), b.size);
   const closer = near(s.to) < near(u.at);
   if (u.kind === 'knight' && closer && !unitAt(b, s.to)) return near(u.at) <= 4 ? 4.2 : 1.5;

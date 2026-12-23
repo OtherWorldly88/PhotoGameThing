@@ -5,11 +5,11 @@ import { fight, strikes, type Outcome } from './combat.ts';
 import type { Item, Rules } from './config.ts';
 import { NO_STEP, stepTo } from './movement.ts';
 import { dealPoints, pointsFor, spend, teamPoints, toShared } from './points.ts';
-import { canAttack, clearDefence, clearTile, dismiss, dismissAll, place, recruit, suggestArmy, suggestDefence } from './prep.ts';
+import { canAttack, clearDefence, clearTile, dismiss, dismissAll, hasFlag, hasGuard, place, plantFlag, recruit, suggestArmy, suggestDefence } from './prep.ts';
 import { blowUp } from './structures.ts';
 import { attackersHoldEnough, whyNotReclaim } from './territory.ts';
-import { springTrap } from './traps.ts';
-import type { Action, Actor, GameState, Here, Kind, LogEntry, LogKind, Side, Unit } from './types.ts';
+import { springTrap, uncover } from './traps.ts';
+import type { Action, Actor, GameState, Here, Soldier, LogEntry, LogKind, Side, Unit } from './types.ts';
 
 export function newGame(r: Rules): GameState {
   const board = newBoard(r);
@@ -46,7 +46,8 @@ function setOwner(g: GameState, at: number, side: Side) {
 /** Begins the battle once both sides are set. A side that placed nobody useful gets a suggested setup. */
 export function beginBattle(g: GameState, r: Rules, here: Here) {
   if (g.phase !== 'prep') return;
-  if (!g.board.units.some((u) => u.side === 'defender')) suggestDefence(g.board, r);
+  if (!hasGuard(g.board)) suggestDefence(g.board, r);
+  plantFlag(g.board, r);
   if (!canAttack(g.board, r)) suggestArmy(g.board, r);
   g.phase = 'battle';
   g.turn = 'attacker';
@@ -74,19 +75,19 @@ export function endTurn(g: GameState, r: Rules, here: Here) {
   dealPoints(g, r, here[g.turn]);
   note(g, g.turn === 'attacker' ? `Round ${g.round}: the attackers' turn.` : "The defenders' turn.", 'turn');
 }
-export function finish(g: GameState, winner: Side | null, why: string) {
+export function finish(g: GameState, winner: Side | null, why: string, at?: number) {
   if (g.phase === 'over') return;
   g.phase = 'over';
   g.winner = winner;
   g.why = why;
   g.held = {};
   g.landNo++;
-  note(g, why, 'over');
+  note(g, why, 'over', at);
 }
-/** PROVISIONAL TEST CONDITIONS, set in config.ts. */
+/** Reaching the flag wins too, as it happens: see move(). */
 function checkWin(g: GameState, r: Rules) {
   if (attackersHoldEnough(g.board, r)) finish(g, 'attacker', `The attackers hold ${Math.round(r.win.share * 100)}% of the land.`);
-  else if (!g.board.units.some((u) => u.side === 'attacker' && r.units[u.kind].captures)) finish(g, 'defender', 'The attackers have nobody left who can take land.');
+  else if (!g.board.units.some((u) => u.side === 'attacker')) finish(g, 'defender', 'The attackers have nobody left.');
 }
 
 /** The turn ends by itself when every player on that side has passed or asked to end it, or nobody has a point left. */
@@ -140,6 +141,7 @@ export function act(g: GameState, me: Actor, a: Action, r: Rules, here: Here, no
       if (typeof u === 'string') return u;
       const e = a.t === 'move' ? move(g, me, u, a.to, r) : strike(g, me, u, a.at, r);
       if (e) return e;
+      reveal(g, r);
       letGo(g, me.id);
       delete g.held[u.id];
       busyAgain(g, me);
@@ -151,7 +153,7 @@ export function act(g: GameState, me: Actor, a: Action, r: Rules, here: Here, no
       if (!onBoard(g.board, a.at)) return "That isn't a tile.";
       const no = whyNotReclaim(g.board, a.at);
       if (no) return no;
-      if (pointsFor(g, me) < r.cost.reclaim) return 'You have no action points left.';
+      if (pointsFor(g, me) < r.cost.reclaim) return `Reclaiming a tile from afar costs ${r.cost.reclaim} action points.`;
       spend(g, me, r.cost.reclaim);
       setOwner(g, a.at, 'defender');
       note(g, `The defence took back ${tileName(a.at, g.board.size)}.`, 'reclaim', a.at);
@@ -228,6 +230,13 @@ function move(g: GameState, me: Actor, u: Unit, to: number, r: Rules): string | 
   if (trap) note(g, `${who(u, r)} set off a bomb trap at ${name} and survived.`, 'trap', to);
 
   const enemy = unitAt(b, to);
+  if (enemy?.kind === 'flag') {
+    remove(g, enemy);
+    u.at = to;
+    if (s.captures) setOwner(g, to, u.side);
+    finish(g, 'attacker', `The attackers' ${r.units[u.kind].name} found the flag at ${name}.`, to);
+    return null;
+  }
   if (enemy) {
     const out = settleFight(g, u, enemy, s.outcome, r, to);
     if (out !== 'win') return null;
@@ -240,6 +249,14 @@ function move(g: GameState, me: Actor, u: Unit, to: number, r: Rules): string | 
     note(g, u.side === 'attacker' ? `${who(u, r)} took ${name}.` : `The defence took back ${name}.`, u.side === 'attacker' ? 'capture' : 'reclaim', to);
   } else note(g, `${who(u, r)} moved to ${name}.`, 'move', to, u.side === 'attacker' || enemy ? 'all' : 'defender');
   return null;
+}
+
+/** Tells everyone what the attackers have just uncovered. The defence hears it too, so it knows what is no longer a secret. */
+function reveal(g: GameState, r: Rules) {
+  if (g.phase !== 'battle') return;
+  const { units, traps } = uncover(g.board, r);
+  for (const { unit: u, by } of units) note(g, `${by.kind === 'archer' ? 'An Archer' : `A ${r.units[by.kind].name}`} spotted ${u.kind === 'flag' ? 'the FLAG' : `a defending ${r.units[u.kind].name}`} at ${tileName(u.at, g.board.size)}.`, 'spot', u.at);
+  for (const at of traps) note(g, `A Scout spotted a bomb trap at ${tileName(at, g.board.size)}.`, 'spot', at);
 }
 
 function strike(g: GameState, me: Actor, u: Unit, at: number, r: Rules): string | null {
@@ -283,7 +300,8 @@ function settleFight(g: GameState, u: Unit, enemy: Unit, known: Outcome | undefi
 function actPrep(g: GameState, me: Actor, a: Action, r: Rules, here: Here): string | null {
   const b = g.board;
   if (a.t === 'ready') {
-    if (me.side === 'defender' && a.on && !b.units.some((u) => u.side === 'defender')) return 'Place at least one unit first.';
+    if (me.side === 'defender' && a.on && !hasGuard(b)) return 'Place at least one unit first.';
+    if (me.side === 'defender' && a.on && !hasFlag(b)) return 'Plant your flag first.';
     if (me.side === 'attacker' && a.on && !canAttack(b, r)) return 'Pick at least one unit that can take land first.';
     g.ready = g.ready.filter((id) => id !== me.id);
     if (a.on === true) g.ready.push(me.id);
@@ -294,7 +312,7 @@ function actPrep(g: GameState, me: Actor, a: Action, r: Rules, here: Here): stri
   const attacking = me.side === 'attacker';
   switch (a.t) {
     case 'place':
-      return attacking ? recruit(b, a.item as Kind, a.at, r) : place(b, a.item as Item, a.at, r);
+      return attacking ? recruit(b, a.item as Soldier, a.at, r) : place(b, a.item as Item, a.at, r);
     case 'clear':
       if (attacking) dismiss(b, a.at);
       else clearTile(b, a.at);

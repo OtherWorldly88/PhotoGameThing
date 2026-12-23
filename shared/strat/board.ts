@@ -52,6 +52,15 @@ export function newBoard(r: Rules): Board {
   return { size: r.board, tiles, units: [] };
 }
 
+/** The tiles up to `far` away, diagonals included, whatever stands between. */
+export function around(at: number, size: number, far: number): number[] {
+  const [x, y] = [xOf(at, size), yOf(at, size)];
+  const out: number[] = [];
+  for (let ty = Math.max(0, y - far); ty <= Math.min(size - 1, y + far); ty++)
+    for (let tx = Math.max(0, x - far); tx <= Math.min(size - 1, x + far); tx++) if (tx !== x || ty !== y) out.push(ty * size + tx);
+  return out;
+}
+
 const DIAGONALS = [
   [1, -1],
   [1, 1],

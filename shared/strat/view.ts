@@ -2,8 +2,9 @@
 import type { Board, GameState, LogEntry, Side } from './types.ts';
 
 /**
- * The board as one side sees it. Attackers get walls and towers once the battle starts, but never traps, and only the defender's
- * units that have shown themselves. Those are named by their tile, so a unit that slips away can't be recognised later.
+ * The board as one side sees it. Attackers get walls and towers once the battle starts, but only the traps and the defender's
+ * units that have shown themselves or been found by a Scout. Those units are named by their tile, so one that slips away can't be
+ * recognised later.
  * After the battle everything is shown.
  */
 export function boardFor(g: GameState, side: Side): Board {
@@ -12,7 +13,7 @@ export function boardFor(g: GameState, side: Side): Board {
   if (side === 'defender') return { size, tiles, units: g.phase === 'prep' ? units.filter((u) => u.side === 'defender') : units };
   return {
     size,
-    tiles: tiles.map((t) => ({ owner: t.owner, structure: g.phase === 'prep' ? null : t.structure, trap: false })),
+    tiles: tiles.map((t) => ({ owner: t.owner, structure: g.phase === 'prep' ? null : t.structure, ...(g.phase === 'battle' && t.trap && t.found ? { trap: true, found: true } : { trap: false }) })),
     units: units.filter((u) => u.side === 'attacker' || (g.phase === 'battle' && u.seen)).map((u) => (u.side === 'attacker' ? u : { ...u, id: `seen${u.at}` })),
   };
 }

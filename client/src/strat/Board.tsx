@@ -4,7 +4,7 @@ import { CAMP_ROWS, campSpots, inCamp, tileName, unitAt, xOf, yOf } from '../../
 import type { Rules } from '../../../shared/strat/config.ts';
 import type { Board as Grid, LogKind, Unit } from '../../../shared/strat/types.ts';
 import type { StratFilm } from '../../../shared/strat/room.ts';
-import { useFilm, usePlay } from './film.ts';
+import { useFilm, usePlay, useStill } from './film.ts';
 import { TowerArt, TrapArt, UnitArt, WallArt } from './Pieces.tsx';
 
 export type Mark = 'step' | 'take' | 'fight' | 'risk' | 'blast' | 'shoot' | 'reclaim' | 'place';
@@ -28,18 +28,20 @@ export interface Burst {
   kind: LogKind;
 }
 
-const BURSTS: Partial<Record<LogKind, string>> = { fight: '⚔️', shot: '🏹', trap: '💥', blast: '💥', capture: '🚩', reclaim: '🛡️' };
+const BURSTS: Partial<Record<LogKind, string>> = { fight: '⚔️', shot: '🏹', trap: '💥', blast: '💥', capture: '🚩', reclaim: '🛡️', spot: '👁️', over: '🏁' };
 
 export function Board({
   board,
   rules,
   picture,
+  uncut = false,
   film = null,
   whole = false,
   hints = {},
   selected = null,
   heldBy = {},
   bursts = [],
+  reach = [],
   zoom,
   landing = 0,
   camping = false,
@@ -49,6 +51,8 @@ export function Board({
   board: Grid;
   rules: Rules;
   picture: string | null;
+  /** the picture has nothing painted over: the defenders' own copy */
+  uncut?: boolean;
   /** the tiles that move */
   film?: StratFilm | null;
   /** lay the whole picture bare, for the defender's own look */
@@ -58,6 +62,8 @@ export function Board({
   /** unit id to the name of the teammate using it */
   heldBy?: Record<string, string>;
   bursts?: Burst[];
+  /** tiles an archer can shoot */
+  reach?: number[];
   zoom: boolean;
   /** rows to mark as the attackers' way in, while the defence sets up */
   landing?: number;
@@ -69,6 +75,7 @@ export function Board({
   const { size, tiles, units } = board;
   const cell = 100 / size;
   const ground = useRef<HTMLDivElement>(null);
+  const still = useStill(picture, uncut ? null : tiles.flatMap((t, at) => (whole || t.owner === 'attacker' ? [at] : [])));
   const reels = useFilm(film, size);
   usePlay(film, ground);
   // the camp is drawn as rows of its own above the board, for as long as anyone is in it
@@ -135,7 +142,7 @@ export function Board({
               tileName(at, size),
               t.owner === 'attacker' ? "attackers' land" : "defender's land",
               t.structure,
-              t.trap && 'bomb trap',
+              t.trap && (t.found ? 'bomb trap, seen by a Scout' : 'bomb trap'),
               u && `${u.side === 'attacker' ? "attackers'" : "defender's"} ${rules.units[u.kind].name}${u.hurt ? ', wounded' : ''}`,
               hint?.label,
             ];
@@ -149,12 +156,12 @@ export function Board({
                 aria-label={about.filter(Boolean).join(', ')}
                 onClick={() => onTile?.(at)}
               >
-                {open && picture && <span className="st-photo" style={{ backgroundImage: `url(${picture})`, backgroundSize: `${size * 100}%`, backgroundPosition: edge(at) }} />}
+                {open && still && (!still.tiles || still.tiles.has(at)) && <span className="st-photo" style={{ backgroundImage: `url(${still.src})`, backgroundSize: `${size * 100}%`, backgroundPosition: edge(at) }} />}
                 {reel?.tiles.has(at) && <span className="st-photo st-film" style={{ backgroundImage: `url(${reel.src})`, backgroundSize: `${size * 100}% ${film!.frames * 100}%`, backgroundPositionX: `${xOf(at, size) * (100 / (size - 1))}%` }} />}
                 {t.structure === 'wall' && <WallArt />}
                 {t.structure === 'tower' && <TowerArt side={t.owner} />}
                 {t.trap && (
-                  <span className="st-trap">
+                  <span className={`st-trap ${t.found ? 'found' : ''}`}>
                     <TrapArt />
                   </span>
                 )}
@@ -173,6 +180,9 @@ export function Board({
             Attackers march in here. Leave it empty.
           </span>
         )}
+        {reach.map((at) => (
+          <span key={`r${at}`} className="st-reach" style={spot(at)} aria-hidden="true" />
+        ))}
         {units.filter((u) => !inCamp(u)).map(piece)}
         {marks.filter(([at]) => Number(at) >= 0).map(sign)}
         {menu && menu.at >= 0 && <Choices menu={menu} size={size} />}
