@@ -770,6 +770,15 @@ describe('Scouts', () => {
     assert.ok(boardFor(g, 'attacker').tiles.every((t) => !t.trap));
     assert.match(logFor(g, 'attacker').at(-1)!.text, /An Archer spotted a defending Knight/);
   });
+  it('are joined by Archers on a tower, who uncover units as far as the tower lets them shoot', () => {
+    const { g, r, add, here } = battle();
+    g.board.tiles[at(3, 5)].structure = 'tower';
+    const a = add('attacker', 'archer', at(3, 6));
+    const [ahead, corner, far] = [add('defender', 'knight', at(3, 2)), add('defender', 'knight', at(6, 2)), add('defender', 'knight', at(3, 1))];
+    ok(act(g, A, { t: 'move', unit: a.id, to: at(3, 5) }, r, here));
+    assert.deepEqual([ahead.seen, corner.seen, far.seen], [true, true, false]);
+    assert.deepEqual(strikes(g.board, a, r).map((s) => s.target.id).sort(), [ahead.id, corner.id].sort(), 'and can shoot every one of them');
+  });
   it('mark a trap for the whole team, which still goes off', () => {
     const { g, r, add, scout, here } = lookout();
     ok(act(g, A, { t: 'move', unit: scout.id, to: at(3, 4) }, r, here));
