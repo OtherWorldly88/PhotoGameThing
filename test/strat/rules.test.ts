@@ -383,6 +383,23 @@ describe('fighting', () => {
       assert.ok(!g.board.units.includes(u));
     }
   });
+  it('takes down whoever runs into a Bomber, or whoever it runs into', () => {
+    const { g, r, add, defend, here } = battle();
+    const [b1, b2, b3] = [1, 3, 5].map((x) => add('attacker', 'bomber', at(x, 6)));
+    const e1 = add('defender', 'knight', at(1, 5));
+    const e2 = add('defender', 'knight', at(3, 5));
+    const archer = add('defender', 'archer', at(5, 5));
+    ok(act(g, A, { t: 'move', unit: b1.id, to: e1.at }, r, here));
+    assert.ok(![b1, e1].some((u) => g.board.units.includes(u)), 'a hidden Knight');
+    defend();
+    assert.equal(strikes(g.board, e2, r)[0].outcome, 'both');
+    ok(act(g, D, { t: 'move', unit: e2.id, to: b2.at }, r, here));
+    assert.ok(![b2, e2].some((u) => g.board.units.includes(u)));
+    assert.equal(g.board.tiles[at(3, 6)].owner, 'attacker', 'nobody is left to take the tile');
+    assert.match(logFor(g, 'attacker').at(-1)!.text, /bomb went off/);
+    ok(act(g, D, { t: 'attack', unit: archer.id, at: b3.at }, r, here));
+    assert.ok(!g.board.units.includes(b3) && g.board.units.includes(archer), 'an arrow is safe');
+  });
   it('strikes the next tile for 1 without moving', () => {
     const { g, r, add, here } = battle();
     const k = add('attacker', 'knight', at(1, 6));

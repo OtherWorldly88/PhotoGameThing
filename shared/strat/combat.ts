@@ -1,4 +1,4 @@
-// Who wins a fight. There is no luck: the higher rank wins and equal ranks both fall.
+// Who wins a fight. There is no luck: the higher rank wins and equal ranks both fall. A Bomber takes the other one with it.
 import { inCamp, inSight, isHiddenScout, isNext, unitAt } from './board.ts';
 import type { Rules } from './config.ts';
 import { defenceBonus, rangeOf } from './structures.ts';
@@ -13,6 +13,7 @@ const defenceRank = (b: Board, target: Unit, r: Rules) => r.units[target.kind].r
 export function fight(b: Board, u: Unit, target: Unit, r: Rules): Outcome {
   // anyone who reaches the flag has it
   if (target.kind === 'flag') return 'win';
+  if (r.units[u.kind].explodes || r.units[target.kind].explodes) return 'both';
   if (!r.units[u.kind].fights) return 'lose';
   const d = attackRank(u, target, r) - defenceRank(b, target, r);
   return d > 0 ? 'win' : d < 0 ? 'lose' : 'both';

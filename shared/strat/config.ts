@@ -14,6 +14,8 @@ export interface UnitRules {
   range: number;
   /** How far around it it finds hidden units and traps, diagonals included. */
   sight: number;
+  /** Goes off when it meets an enemy hand to hand, whoever walked into whom: both are lost. Arrows bring it down safely. */
+  explodes?: true;
   /** PROVISIONAL. What a bomb trap does to it. */
   trap: 'destroyed' | 'survives';
 }
@@ -99,7 +101,7 @@ const COMMON: Omit<Rules, keyof MatchRules | 'defenderAp' | 'armyBudget' | 'army
     archer: { name: 'Archer', rank: 2, captures: true, moves: true, fights: true, range: 1, sight: 0, trap: 'destroyed' },
     flag: { name: 'Flag', rank: 0, captures: false, moves: false, fights: false, range: 0, sight: 0, trap: 'survives' },
     // whether a Bomber can take land is not settled: it "follows the normal movement rules", so it does for now
-    bomber: { name: 'Bomber', rank: 0, captures: true, moves: true, fights: false, range: 0, sight: 0, trap: 'destroyed' },
+    bomber: { name: 'Bomber', rank: 0, captures: true, moves: true, fights: false, explodes: true, range: 0, sight: 0, trap: 'destroyed' },
   },
   matchups: {},
   cost: { move: 1, enterEnemyLand: 2, ranged: 1, melee: 1, retake: 1, reclaim: 2 },
