@@ -146,7 +146,7 @@ function Bar({
     const range = rangeOf(board, unit, rules);
     const tower = inOwnTower(board, unit);
     const about = {
-      scout: "Hidden from the defenders. Crosses enemy land for 1 point a tile. Shows you every hidden unit and trap in the tiles around it, corners too. Can't take land or fight.",
+      scout: "Crosses enemy land for 1 point a tile. Shows you every hidden unit and trap in the tiles around it, corners too. Can't take land or fight.",
       flag: 'It stays where it was planted.',
       knight: 'Takes land and fights whoever is next to it.',
       archer: `Takes land, and shoots ${range} tile${range > 1 ? 's' : ''} in any direction without being hurt: the ringed tiles are in its range${unit.side === 'attacker' ? ', and it uncovers any unit there' : ''}. It takes two arrows to fell a Knight.`,
@@ -175,9 +175,9 @@ function Bar({
     const bits = [
       !t ? "The attackers' camp" : t.owner === view.side ? 'Your land' : 'Enemy land',
       t?.structure === 'wall' ? 'a wall: only a Bomber can bring it down' : t?.structure === 'tower' ? `a tower: +${rules.tower.defence} rank when attacked, and archers shoot ${rules.tower.range} tiles further, for whoever holds the tile` : '',
-      t?.trap ? 'a bomb trap' : '',
+      t?.trap ? `a bomb trap${view.side === 'defender' ? (t.found ? ', which a Scout can see' : ', hidden from the attackers') : ''}` : '',
       u?.kind === 'flag' ? (view.side === 'defender' ? 'your flag: you lose if an attacker reaches it' : 'their flag: reach it to win') : u ? `${u.side === view.side ? 'your' : 'their'} ${rules.units[u.kind].name}, rank ${rules.units[u.kind].rank}${u.hurt ? ', wounded: one more arrow brings it down' : ''}` : '',
-      u?.side === 'defender' && view.side === 'defender' ? (u.seen ? 'the attackers can see it' : 'hidden, unless a Scout is watching it') : '',
+      u?.side === 'defender' && view.side === 'defender' ? (u.seen ? 'the attackers can see it' : 'hidden from the attackers') : '',
       holder ? `${holder} is using it` : '',
     ];
     return (

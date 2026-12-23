@@ -1,5 +1,5 @@
 // Where a unit may step, and what the step costs. Browsers use this to light up tiles; the server uses it to decide.
-import { isCampSpot, isHiddenScout, unitAt, within } from './board.ts';
+import { isCampSpot, unitAt, within } from './board.ts';
 import { fight, type Outcome } from './combat.ts';
 import type { Rules } from './config.ts';
 import { blocksWay } from './structures.ts';
@@ -37,7 +37,7 @@ export function stepTo(b: Board, u: Unit, to: number, r: Rules): Step | NoStep {
   if (there?.side === u.side) return 'friend';
   const k = r.units[u.kind];
   // an unseen enemy is no reason to refuse the step: that would give it away
-  const known = there && (u.side === 'defender' ? !isHiddenScout(there) : there.seen) ? there : undefined;
+  const known = there && (u.side === 'defender' || there.seen) ? there : undefined;
   if (known && known.kind !== 'flag' && !k.fights && !k.explodes && !blast) return 'cantFight';
   const takes = tile.owner !== u.side && k.captures;
   return { to, cost: !takes ? r.cost.move : u.side === 'attacker' ? r.cost.enterEnemyLand : r.cost.retake, captures: takes && !blast, blast, outcome: known && !blast ? fight(b, u, known, r) : undefined, ...(u.side === 'attacker' && tile.trap && tile.found ? { trap: true } : {}) };

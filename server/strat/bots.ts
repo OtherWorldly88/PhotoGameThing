@@ -1,6 +1,6 @@
 // Simple computer players, for practising alone and for checking the balance. They only ever look at what a person on their
 // side could see, and choose one action at a time.
-import { inCamp, inSight, isHiddenScout, neighbours, unitAt, xOf, yOf } from '../../shared/strat/board.ts';
+import { inCamp, inSight, neighbours, unitAt, xOf, yOf } from '../../shared/strat/board.ts';
 import { strikes } from '../../shared/strat/combat.ts';
 import type { Rules } from '../../shared/strat/config.ts';
 import { steps, type Step } from '../../shared/strat/movement.ts';
@@ -16,7 +16,7 @@ const nearest = (goals: number[], size: number) => (from: number) => (from < 0 ?
 export function botMove(b: Board, side: Side, r: Rules, points: number, rnd: () => number = Math.random): Action | null {
   const options: { score: number; a: Action }[] = [];
   const add = (score: number, a: Action) => options.push({ score: score + rnd() * 0.9, a });
-  const foes = b.units.filter((u) => u.side !== side && !isHiddenScout(u));
+  const foes = b.units.filter((u) => u.side !== side);
   for (const u of b.units.filter((x) => x.side === side)) {
     for (const s of strikes(b, u, r)) {
       if (s.cost > points) continue;

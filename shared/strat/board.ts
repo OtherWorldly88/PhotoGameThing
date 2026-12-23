@@ -30,8 +30,6 @@ export function neighbours(at: number, size: number): number[] {
 }
 export const isNext = (a: number, b: number, size: number) => neighbours(a, size).includes(b);
 
-/** The attackers' Scouts are never shown to the defence. A defender's unit that walks into one finds it the hard way. */
-export const isHiddenScout = (u: Unit) => u.side === 'attacker' && u.kind === 'scout';
 export const inCamp = (u: Unit) => u.at < 0;
 export const isCampSpot = (at: unknown, size: number): at is number => Number.isInteger(at) && (at as number) < 0 && (at as number) >= -CAMP_ROWS * size;
 export const campSpots = (size: number) => Array.from({ length: CAMP_ROWS * size }, (_, i) => i - CAMP_ROWS * size);

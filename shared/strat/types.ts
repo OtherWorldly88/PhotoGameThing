@@ -25,8 +25,6 @@ export interface Unit {
   hurt?: boolean;
   /** a defender's unit the attackers can currently see */
   seen: boolean;
-  /** in sight only thanks to a Scout. The defence isn't told, because it would give the Scout away. */
-  spied?: boolean;
 }
 export interface Board {
   size: number;
