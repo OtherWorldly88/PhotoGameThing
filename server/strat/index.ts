@@ -60,7 +60,7 @@ export function stratehoe(io: Server, { allow, clientIp, page, taken }: Deps) {
     for (const m of room.members) {
       if (m.connected && !here.has(m.id)) {
         m.awaySince = Date.now();
-        if (m.viewing) m.viewing = 'seen';
+        m.viewing = null;
       }
       m.connected = here.has(m.id);
     }
@@ -186,7 +186,7 @@ export function stratehoe(io: Server, { allow, clientIp, page, taken }: Deps) {
         send(room);
       }
     }
-    const im = url.pathname.match(/^\/img\/strat\/([A-Z]{4})\/(k[a-f0-9]+)\/(p[a-f0-9]+|[nx\d]+|r[x\d]+|m[x\d]+)\.webp$/);
+    const im = url.pathname.match(/^\/img\/strat\/([A-Z]{4})\/(k[a-f0-9]+)\/(p[a-f0-9]+|[nx\d]+|r[x\d]+|m[x\d]+|[ov][a-f0-9]+)\.webp$/);
     if (!im) return false;
     // a moving board comes in rows, so it needs more requests than a still one
     const row = im[3][0] === 'r';
@@ -196,7 +196,7 @@ export function stratehoe(io: Server, { allow, clientIp, page, taken }: Deps) {
     }
     const from = rooms.get(im[1]);
     const kind = im[3][0];
-    const body = await (kind === 'p' ? from?.thumb(im[2], im[3]) : row ? from?.filmRow(im[2], Number(im[3].split('x')[1])) : kind === 'm' ? from?.movie(im[2]) : from?.picture(im[2]));
+    const body = await (kind === 'p' ? from?.thumb(im[2], im[3]) : row ? from?.filmRow(im[2], Number(im[3].split('x')[1])) : kind === 'm' ? from?.movie(im[2]) : kind === 'o' || kind === 'v' ? from?.opened(im[2], `p${im[3].slice(1)}`, kind === 'v') : from?.picture(im[2]));
     if (!body) {
       res.writeHead(404, { 'Content-Type': 'text/plain' }).end('Not yours to see.');
       return true;

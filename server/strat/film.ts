@@ -4,7 +4,7 @@
 import sharp from 'sharp';
 import type { Piece } from '../../shared/strat/layout.ts';
 import { baseImage, hasMotion, MOTION_QUALITY, motionImage, watermarkSvg, type PhotoSource } from '../photos.ts';
-import { COVER, framed, squarePicture } from './picture.ts';
+import { COVER, framed, frameSize, squarePicture } from './picture.ts';
 
 /** How wide the moving board is at most, and how many frames it has: together they decide the memory this takes. */
 const FILM_SIDE = 500;
@@ -43,20 +43,46 @@ export function touched(pieces: Piece[], size: number): boolean[] {
   });
 }
 
+interface Timing {
+  /** when each frame of the animation ends */
+  ends: number[];
+  long: number;
+}
+async function timing(src: PhotoSource): Promise<Timing> {
+  const { delay = [], pages = 1 } = await sharp(await motionImage(src)).metadata();
+  const ends: number[] = [];
+  let long = 0;
+  // browsers play a frame with next to no time of its own at a tenth of a second
+  for (let i = 0; i < pages; i++) ends.push((long += (delay[i] ?? 100) > 10 ? (delay[i] ?? 100) : 100));
+  return { ends, long };
+}
+/** An animated photo in its frame of `w` by `h` pixels, at each of `frames` even moments, played through `times` times. Null if no longer wanted. */
+async function framesOf(p: Laid, w: number, h: number, time: Timing, frames: number, times: number, wanted: () => boolean): Promise<Buffer[] | null> {
+  const { data, info } = await sharp(await motionImage(p.src), { animated: true }).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  const tall = info.pageHeight ?? info.height;
+  const bytes = info.width * tall * info.channels;
+  const made = new Map<number, Buffer>();
+  const used: Buffer[] = [];
+  for (let f = 0; f < frames; f++) {
+    if (!wanted()) return null;
+    const now = ((f * times) / frames) % 1;
+    const i = Math.max(0, time.ends.findIndex((end) => end > now * time.long));
+    if (!made.has(i)) {
+      const one = await sharp(data.subarray(i * bytes, (i + 1) * bytes), { raw: { width: info.width, height: tall, channels: info.channels } }).png({ compressionLevel: 0 }).toBuffer();
+      made.set(i, await framed(one, w, h, p));
+    }
+    used.push(made.get(i)!);
+  }
+  return used;
+}
+
 /** Makes the moving board, or null if nothing on it moves or `wanted` turns false on the way. */
 export function makeFilm(under: number, pieces: Laid[], size: number, wanted: () => boolean): Promise<Film | null> {
   return queued(async () => {
     const live = pieces.filter((p) => hasMotion(p.src));
     if (!live.length || !wanted()) return null;
-    const timings = new Map<Laid, { ends: number[]; long: number }>();
-    for (const p of live) {
-      const { delay = [], pages = 1 } = await sharp(await motionImage(p.src)).metadata();
-      const ends: number[] = [];
-      let long = 0;
-      // browsers play a frame with next to no time of its own at a tenth of a second
-      for (let i = 0; i < pages; i++) ends.push((long += (delay[i] ?? 100) > 10 ? (delay[i] ?? 100) : 100));
-      timings.set(p, { ends, long });
-    }
+    const timings = new Map<Laid, Timing>();
+    for (const p of live) timings.set(p, await timing(p.src));
     const longest = Math.max(...[...timings.values()].map((t) => t.long));
     const total = live.length > 1 ? Math.min(longest, LONGEST_MS) : longest;
     const quickest = Math.min(...[...timings.values()].map((t) => t.long / t.ends.length));
@@ -78,23 +104,9 @@ export function makeFilm(under: number, pieces: Laid[], size: number, wanted: ()
         looks.set(p, [await framed(await baseImage(p.src), w, h, p)]);
         continue;
       }
-      const { data, info } = await sharp(await motionImage(p.src), { animated: true }).removeAlpha().raw().toBuffer({ resolveWithObject: true });
-      const tall = info.pageHeight ?? info.height;
-      const bytes = info.width * tall * info.channels;
       // each plays a whole number of times in the shared loop, so nothing jumps when it starts over
-      const times = Math.max(1, Math.round(total / time.long));
-      const made = new Map<number, Buffer>();
-      const used: Buffer[] = [];
-      for (let f = 0; f < frames; f++) {
-        if (!wanted()) return null;
-        const now = ((f * times) / frames) % 1;
-        const i = Math.max(0, time.ends.findIndex((end) => end > now * time.long));
-        if (!made.has(i)) {
-          const one = await sharp(data.subarray(i * bytes, (i + 1) * bytes), { raw: { width: info.width, height: tall, channels: info.channels } }).png({ compressionLevel: 0 }).toBuffer();
-          made.set(i, await framed(one, w, h, p));
-        }
-        used.push(made.get(i)!);
-      }
+      const used = await framesOf(p, w, h, time, frames, Math.max(1, Math.round(total / time.long)), wanted);
+      if (!used) return null;
       looks.set(p, used);
     }
 
@@ -139,14 +151,33 @@ export async function filmRow(film: Film, y: number, shown: boolean[], watermark
   return sharp(row).composite(layers).webp({ quality: 78, effort: 2 }).toBuffer();
 }
 
-/** The whole moving board with a player's name put into every frame. */
-export function filmWhole(film: Film, watermark: string | null): Promise<Buffer> {
-  if (!watermark) return Promise.resolve(film.whole);
-  const px = film.tile * film.size;
-  return queued(() =>
-    sharp(film.whole, { animated: true })
-      .composite([{ input: watermarkSvg(watermark, px, px, 0.5), tile: true, left: 0, top: 0 }])
-      .webp({ quality: MOTION_QUALITY, effort: 2, loop: 0, delay: Array.from({ length: film.frames }, () => film.ms) })
-      .toBuffer(),
-  );
+/** An animation with a player's name put into every frame. */
+export function nameClip(clip: Buffer, watermark: string): Promise<Buffer> {
+  return queued(async () => {
+    const { width = 1, pageHeight, height = 1, delay } = await sharp(clip, { animated: true }).metadata();
+    return sharp(clip, { animated: true })
+      .composite([{ input: watermarkSvg(watermark, width, pageHeight ?? height, 0.5), tile: true, left: 0, top: 0 }])
+      .webp({ quality: MOTION_QUALITY, effort: 2, loop: 0, delay })
+      .toBuffer();
+  });
+}
+/** The whole moving board, with a player's name in every frame if there is one. */
+export const filmWhole = (film: Film, watermark: string | null): Promise<Buffer> => (watermark ? nameClip(film.whole, watermark) : Promise.resolve(film.whole));
+
+/** One animated photo by itself, as it lay in its frame, without anyone's name. Null if it is no longer wanted. */
+export function filmPhoto(p: Laid, wanted: () => boolean): Promise<Buffer | null> {
+  return queued(async () => {
+    if (!wanted()) return null;
+    const time = await timing(p.src);
+    const frames = Math.min(FILM_FRAMES, time.ends.length);
+    const { w, h } = frameSize(p, FILM_SIDE);
+    const shots = await framesOf(p, w, h, time, frames, 1, wanted);
+    if (!shots) return null;
+    const all: Buffer[] = [];
+    for (const shot of shots) all.push(await sharp(shot).removeAlpha().raw().toBuffer());
+    const ms = Math.max(20, Math.round(time.long / frames));
+    return sharp(Buffer.concat(all), { raw: { width: w, height: h * frames, channels: 3, pageHeight: h } })
+      .webp({ quality: MOTION_QUALITY, effort: 2, loop: 0, delay: Array.from({ length: frames }, () => ms) })
+      .toBuffer();
+  });
 }

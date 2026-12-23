@@ -35,8 +35,8 @@ export interface StratMember {
   ap: number;
   passed: boolean;
   done: boolean;
-  /** after the attackers have won: whether this one has the image open, or has had. Only the defenders and they themselves are told. */
-  viewing?: 'now' | 'seen';
+  /** after the attackers have won: the photo this one has open, and all they have opened. Only the defenders and they themselves are told. */
+  viewing?: { now: string | null; seen: string[] };
 }
 export interface StratChat {
   id: number;
@@ -54,6 +54,15 @@ export interface StratPhoto extends Piece {
   moves: boolean;
   /** a small copy, for arranging. Defenders only. */
   thumb: string;
+}
+
+/** A photo the attackers have won. It stays blurred until they open it. */
+export interface StratPrize extends Box {
+  id: string;
+  /** the clear photo, which the server only sends while they are known to have it open */
+  still: string;
+  /** the same, moving, if it is an animation */
+  movie: string | null;
 }
 
 /** The part of the board that moves, as far as this player may see it. */
@@ -90,10 +99,12 @@ export interface StratView {
   picture: string | null;
   /** moving photos on the board, once they are ready. Null if nothing you can see moves. */
   film: StratFilm | null;
-  /** the whole moving image, once the attackers have won it */
+  /** the whole moving image, for the defenders once the attackers have won */
   movie: string | null;
   /** the photos and where they lie, in order from bottom to top. Empty for attackers. */
   photos: StratPhoto[];
+  /** the photos an attacker can open after winning, in the same order. The picture they lie on is blurred. */
+  prize: StratPrize[];
   uploadUrl?: string;
   endsIn: number | null;
   winner: Side | null;
@@ -115,7 +126,7 @@ export type StratMsg =
   | { t: 'placePhoto'; id: string; box: Box; look?: Partial<Look> }
   | { t: 'stackPhoto'; id: string; to: 'front' | 'back' }
   | { t: 'evenPhotos' }
-  | { t: 'viewing'; on: boolean }
+  | { t: 'viewing'; id: string | null }
   | { t: 'start' }
   | { t: 'again' }
   | { t: 'endGame' }

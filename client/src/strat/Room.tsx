@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { EMOJIS } from '../../../shared/code.ts';
+import { numbered, type Box } from '../../../shared/strat/layout.ts';
 import type { StratMember, StratView } from '../../../shared/strat/room.ts';
 import { Face } from '../code/Face.tsx';
 import { play, setMusic, setSound, useMusicOn, useSoundOn, useThinkingMusic } from '../code/sound.ts';
@@ -234,7 +235,7 @@ function Ending({ view }: { view: StratView }) {
         <b>{!view.winner ? 'The battle is over' : won ? 'Victory!' : 'Defeat'}</b>
         <small>
           {view.why} The attackers ended with {view.land.held} of {view.land.total} tiles.
-          {view.winner === 'attacker' && view.rules.win.showPicture ? ' The whole picture is theirs.' : ''}
+          {view.winner === 'attacker' && view.rules.win.showPicture ? view.prize.length ? ' The photos are yours to open.' : view.photos.length ? ' The photos are theirs to open.' : ' The whole picture is theirs.' : ''}
         </small>
       </div>
       <span className="grow" />
@@ -255,10 +256,14 @@ function Team({ view }: { view: StratView }) {
   // the defenders can follow the attackers' turn, but not the other way round
   const playing = (m: StratMember) => view.phase === 'battle' && m.side === view.turn && (myTurn || view.side === 'defender');
   const canGive = myTurn && me.ap > 0;
+  const photos = numbered<Box & { id: string }>(view.side === 'defender' ? view.photos : view.prize);
   const doing = (m: StratMember) => {
     if (!m.connected) return 'away';
     if (view.phase === 'prep') return m.ready ? 'ready' : 'setting up';
-    if (m.viewing) return m.viewing === 'now' ? 'viewing the image now' : 'has viewed the image';
+    if (m.viewing) {
+      const now = photos.find((p) => p.id === m.viewing!.now);
+      return now ? `looking at photo ${now.no}` : `has opened ${m.viewing.seen.length} photo${m.viewing.seen.length === 1 ? '' : 's'}`;
+    }
     if (!playing(m)) return m.side === 'defender' ? 'defending' : 'attacking';
     const unit = Object.entries(view.held).find(([, by]) => by === m.id)?.[0];
     const kind = unit && view.board?.units.find((u) => u.id === unit)?.kind;

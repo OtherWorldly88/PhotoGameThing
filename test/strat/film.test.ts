@@ -80,7 +80,7 @@ describe('a moving photo', () => {
 });
 
 describe('a moving photo in a room', () => {
-  it('gives attackers only the rows and tiles they hold, and the whole of it once they have won', async () => {
+  it('gives attackers only the rows and tiles they hold, and the photo by itself once they have won and opened it', async () => {
     const room = new StratRoom('ABCD', null);
     const dee = room.add('Dee', null, 'd1');
     const ann = room.add('Ann', null, 'd2');
@@ -111,10 +111,19 @@ describe('a moving photo in a room', () => {
 
     g.phase = 'over';
     g.winner = 'attacker';
-    assert.match(room.view(ann).movie!, /^\/img\/strat\/ABCD\/k[a-f0-9]+\/m\d+\.webp$/);
-    assert.equal((await sharp((await room.movie(ann.imgKey))!).metadata()).pages, 2);
+    // blurred on the board, and moving once it is opened
+    assert.deepEqual([room.view(ann).film, room.view(ann).movie, room.movie(ann.imgKey), room.filmRow(ann.imgKey, 1)], [null, null, null, null]);
+    assert.equal((await sharp((await room.movie(dee.imgKey))!).metadata()).pages, 2);
+    const { id, movie } = room.view(ann).prize[0];
+    assert.match(movie!, /\/v[a-f0-9]+\.webp$/);
+    assert.equal(room.opened(ann.imgKey, id, true), null, 'not open yet');
+    assert.equal(room.do(ann, { t: 'viewing', id }), null);
+    const clip = await pixels((await room.opened(ann.imgKey, id, true))!);
+    assert.equal(clip.info.pages, 2);
+    const h = clip.info.pageHeight!;
+    assert.ok(near(clip.at(9, 9), [255, 0, 0], 70) && near(clip.at(9, h + 9), [0, 255, 0], 70), 'each frame in turn');
     // taken back: the animation goes with the photo
     assert.equal(room.do(dee, { t: 'dropPhoto', id: room.view(dee).photos[0].id }), null);
-    assert.deepEqual([room.view(ann).film, room.view(ann).movie, room.movie(ann.imgKey)], [null, null, null]);
+    assert.deepEqual([ann.viewing, room.view(ann).prize, room.opened(ann.imgKey, id, true)], [null, [], null]);
   });
 });

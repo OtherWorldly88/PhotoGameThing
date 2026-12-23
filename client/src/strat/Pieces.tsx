@@ -128,10 +128,58 @@ export function UnitArt({ kind, side }: { kind: Kind; side: Side }) {
 }
 
 const STONE = ['#a9a294', '#979081', '#b8b1a2', '#8c8577'];
-export function WallArt() {
-  const rows = [0, 1, 2, 3];
+/** The walls touching this one, which decide the way it runs. */
+export interface Joins {
+  up: boolean;
+  down: boolean;
+  side: boolean;
+}
+/** A stretch of wall running up and down the board, seen from above with its walkway. It ends in a face if nothing carries it on. */
+function WallAlong({ from, to, foot }: { from: number; to: number; foot: boolean }) {
+  const end = foot ? 60 : to;
+  const every = (gap: number, first: number) => Array.from({ length: 8 }, (_, i) => first + i * gap).filter((y) => y >= from - 1 && y < end - 6);
   return (
-    <svg viewBox="0 0 100 100" className="st-art" aria-hidden="true">
+    <g>
+      <rect x="28" y={from} width="54" height={(foot ? 95 : to) - from} fill="#1b2412" opacity=".4" />
+      <rect x="25" y={from} width="50" height={end - from} fill="#6d6659" />
+      <rect x="37" y={from} width="26" height={end - from} fill="#a9a294" />
+      {every(12.5, 6).map((y) => (
+        <path key={y} d={`M37 ${y}h26`} stroke="#7d7668" strokeWidth="1.8" />
+      ))}
+      <path d={`M25 ${from}V${end}M75 ${from}V${end}`} {...line} />
+      {[22, 62].map((x) =>
+        every(25, 3).map((y) => (
+          <g key={`${x}${y}`}>
+            <rect x={x} y={y} width="16" height="16" rx="2" fill="#c4bdae" {...line} strokeWidth={2.6} />
+            <path d={`M${x + 3} ${y + 4}h10`} stroke="#e5dfd0" strokeWidth="3" strokeLinecap="round" />
+          </g>
+        )),
+      )}
+      {foot && (
+        <>
+          <rect x="25" y="58" width="50" height="34" rx="3" fill="#6d6659" {...line} />
+          {[0, 1].map((r) => [0, 1].map((n) => <rect key={`${r}${n}`} x={27.5 + n * (r ? 16 : 26)} y={67 + r * 11.5} width={(r ? !n : n) ? 19 : r ? 28 : 24} height="10" rx="2.5" fill={STONE[(r * 3 + n) % 4]} stroke="#5a5347" strokeWidth="1.4" />))}
+          {[23, 43, 63].map((x) => (
+            <rect key={x} x={x} y="50" width="14" height="17" rx="2" fill="#c4bdae" {...line} strokeWidth={2.6} />
+          ))}
+        </>
+      )}
+    </g>
+  );
+}
+export function WallArt({ joins = { up: false, down: false, side: false } }: { joins?: Joins }) {
+  const rows = [0, 1, 2, 3];
+  const { up, down, side } = joins;
+  if ((up || down) && !side)
+    return (
+      <svg viewBox="0 0 100 100" className="st-art along" aria-hidden="true">
+        <WallAlong from={up ? 0 : 6} to={100} foot={!down} />
+        {!up && <path d="M25 6h50" {...line} />}
+      </svg>
+    );
+  return (
+    <svg viewBox="0 0 100 100" className={`st-art ${up || down ? 'corner' : ''}`} aria-hidden="true">
+      {up && <WallAlong from={0} to={26} foot={false} />}
       <rect x="4" y="80" width="94" height="17" rx="4" fill="#1b2412" opacity=".45" />
       <rect x="3" y="22" width="94" height="68" rx="3" fill="#6d6659" {...line} />
       {rows.map((r) =>
@@ -148,6 +196,7 @@ export function WallArt() {
         </g>
       ))}
       <path d="M12 88q6 -12 14 -5q8 -9 14 5zM70 89q8 -10 18 -1z" fill="#5c8136" />
+      {down && <WallAlong from={34} to={100} foot={false} />}
     </svg>
   );
 }
