@@ -1,6 +1,6 @@
 // Where a unit may step, and what the step costs. Browsers use this to light up tiles; the server uses it to decide.
 import { isCampSpot, unitAt, within } from './board.ts';
-import { fight, type Outcome } from './combat.ts';
+import { againCost, fight, type Outcome } from './combat.ts';
 import type { Rules } from './config.ts';
 import { blocksWay } from './structures.ts';
 import type { Board, Unit } from './types.ts';
@@ -40,7 +40,9 @@ export function stepTo(b: Board, u: Unit, to: number, r: Rules): Step | NoStep {
   const known = there && (u.side === 'defender' || there.seen) ? there : undefined;
   if (known && known.kind !== 'flag' && !k.fights && !k.explodes && !blast) return 'cantFight';
   const takes = tile.owner !== u.side && k.captures;
-  return { to, cost: !takes ? r.cost.move : u.side === 'attacker' ? r.cost.enterEnemyLand : r.cost.retake, captures: takes && !blast, blast, outcome: known && !blast ? fight(b, u, known, r) : undefined, ...(u.side === 'attacker' && tile.trap && tile.found ? { trap: true } : {}) };
+  // storming someone in plain sight is an attack too. Reaching the flag is not.
+  const storm = known && known.kind !== 'flag' && !blast ? againCost(u, r) : 0;
+  return { to, cost: storm + (!takes ? r.cost.move : u.side === 'attacker' ? r.cost.enterEnemyLand : r.cost.retake), captures: takes && !blast, blast, outcome: known && !blast ? fight(b, u, known, r) : undefined, ...(u.side === 'attacker' && tile.trap && tile.found ? { trap: true } : {}) };
 }
 export function steps(b: Board, u: Unit, r: Rules): Step[] {
   return within(b, u)

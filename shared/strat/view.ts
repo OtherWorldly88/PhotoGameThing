@@ -21,7 +21,7 @@ export function boardFor(g: GameState, side: Seat): Board {
 }
 
 /** A unit found where it stands doesn't tell the attackers who put it there, or that it has moved at all. */
-function seenUnit({ moved, ...u }: Unit): Unit {
+function seenUnit({ moved, attacks: _attacks, ...u }: Unit): Unit {
   return { ...u, id: `seen${u.at}`, ...(moved?.shown ? { moved } : {}) };
 }
 

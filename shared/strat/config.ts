@@ -49,8 +49,10 @@ export interface Rules extends MatchRules {
   units: Record<Kind, UnitRules>;
   /** PROVISIONAL. Rank added when the first kind attacks the second. Empty: rank alone decides. */
   matchups: Partial<Record<Kind, Partial<Record<Kind, number>>>>;
-  /** `retake` is a defender's unit stepping onto land the attackers hold, and `reclaim` taking it back from afar. */
-  cost: { move: number; enterEnemyLand: number; ranged: number; melee: number; retake: number; reclaim: number };
+  /**
+   * `retake` is a defender's unit stepping onto land the attackers hold, and `reclaim` taking it back from afar. `again` is added for each time
+   * the same unit has already fought or shot this turn. */
+  cost: { again: number; move: number; enterEnemyLand: number; ranged: number; melee: number; retake: number; reclaim: number };
   /** PROVISIONAL preparation prices, the same for both sides. Walls must stay cheaper than towers. */
   price: Record<Item | Kind, number>;
   /** PROVISIONAL. What the attackers can spend on their army, and the most of each kind they can take. */
@@ -96,7 +98,7 @@ const SPARE: Record<Soldier, number> = { knight: 1, archer: 1, scout: 2, bomber:
 
 const COMMON: Omit<Rules, keyof MatchRules | 'defenderAp' | 'armyBudget' | 'armyLimits'> = {
   units: {
-    scout: { name: 'Scout', rank: 1, captures: false, moves: true, fights: false, range: 0, sight: 1, trap: 'destroyed' },
+    scout: { name: 'Scout', rank: 1, captures: true, moves: true, fights: false, range: 0, sight: 1, trap: 'destroyed' },
     knight: { name: 'Knight', rank: 3, captures: true, moves: true, fights: true, range: 0, sight: 0, trap: 'destroyed' },
     archer: { name: 'Archer', rank: 2, captures: true, moves: true, fights: true, range: 1, sight: 0, trap: 'destroyed' },
     flag: { name: 'Flag', rank: 0, captures: false, moves: false, fights: false, range: 0, sight: 0, trap: 'survives' },
@@ -104,7 +106,7 @@ const COMMON: Omit<Rules, keyof MatchRules | 'defenderAp' | 'armyBudget' | 'army
     bomber: { name: 'Bomber', rank: 0, captures: true, moves: true, fights: false, explodes: true, range: 0, sight: 0, trap: 'destroyed' },
   },
   matchups: {},
-  cost: { move: 1, enterEnemyLand: 2, ranged: 1, melee: 1, retake: 1, reclaim: 2 },
+  cost: { again: 1, move: 1, enterEnemyLand: 2, ranged: 1, melee: 1, retake: 1, reclaim: 2 },
   price: { flag: 0, knight: 3, archer: 3, wall: 1, tower: 3, trap: 2, scout: 2, bomber: 2 },
   tower: { defence: 1, range: 2 },
   arrowsWinTies: true,

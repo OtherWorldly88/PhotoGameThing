@@ -160,7 +160,7 @@ function Bar({
     const range = rangeOf(board, unit, rules);
     const tower = inOwnTower(board, unit);
     const about = {
-      scout: "Crosses enemy land for 1 point a tile. Shows you every hidden unit and trap in the tiles around it, corners too. Can't take land or fight.",
+      scout: "Takes land. Shows you every hidden unit and trap in the tiles around it, corners too. Can't fight.",
       flag: 'It stays where it was planted.',
       knight: 'Takes land and fights whoever is next to it.',
       archer: `Takes land, and shoots ${range} tile${range > 1 ? 's' : ''} in any direction without being hurt: the ringed tiles are in its range${unit.side === 'attacker' ? ', and it uncovers any unit there' : ''}. It takes two arrows to fell a Knight.`,
@@ -174,7 +174,7 @@ function Bar({
             {inCamp(unit) ? `${k.name} in the camp` : `${k.name} at ${tileName(unit.at, board.size)}`}
           </b>
           <small>
-            {inCamp(unit) ? 'Marches in at the top of its column. ' : ''}{unit.hurt ? 'Wounded: one more arrow brings it down. ' : ''}Rank {k.rank}
+            {inCamp(unit) ? 'Marches in at the top of its column. ' : ''}{unit.attacks ? `It has attacked ${unit.attacks === 1 ? 'once' : `${unit.attacks} times`} this turn, so its next attack costs ${unit.attacks * rules.cost.again} more. ` : ''}{unit.hurt ? 'Wounded: one more arrow brings it down. ' : ''}Rank {k.rank}
             {tower ? ` (+${rules.tower.defence} when attacked, in a tower)` : ''}. {about}
             {!moves.length && !hits.length ? (points ? ' It has nowhere to go right now.' : ' No points left.') : ' Tap it again to let it go.'}
           </small>
