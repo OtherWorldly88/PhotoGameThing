@@ -345,13 +345,17 @@ Each defender can add up to 6 photos, 15 on a board. While setting up, defenders
 
 Animated GIFs and WebPs keep moving (the first 60 frames, at up to 480 pixels). When the battle starts, `server/strat/film.ts` makes one looping film of the board from them, at most 500 pixels wide and 40 frames. Players get it as strips, one for each row of the board, with every tile they may not see painted over in every frame and their name across the rest. Until it is ready, a few seconds, the first frame shows. After an attackers' win, a moving photo also moves when it is opened.
 
+### Loading ahead
+
+When the battle starts, each attacker's browser fetches the whole board in the background, with their name on it and locked tile by tile (`server/strat/sealed.ts`, AES-GCM). Winning a tile hands over that tile's key, so it shows at once with nothing more to fetch. Every tile is padded to the same length, so the locked copy says nothing about what is under it. During the battle the server also makes the blurred picture and the winners' copies of the photos. After a win browsers fetch those locked too, and get each key when that photo is opened. Until a locked copy has arrived, or on a page without https, pictures are fetched as they are needed. Moving tiles show their first frame at once and start moving when their strip arrives.
+
 ### Tutorial
 
 `HowTo.tsx` is a ten-page tutorial with a small board for each unit and rule, using the room's own numbers. It opens the first time someone plays each side, and from "How to play" on the front page and in the room.
 
 ### Hidden information
 
-Attackers are never sent traps, units or the flag until they are uncovered or show themselves, nor the defence's points, or how many photos there are and where they lie. Neither side is sent the other's team chat. A hidden move sends them no message at all. Covered tiles are painted out of the picture on the server before it is sent.
+Attackers are never sent traps, units or the flag until they are uncovered or show themselves, nor the defence's points, or how many photos there are and where they lie. Main and team chat share one window: `/t` or the Team button talks to your side only, `/m` or Main to everyone, and team lines are marked `<TEAM>`. Neither side is sent the other's team lines. A hidden move sends them no message at all. Covered tiles are painted out of the picture on the server before it is sent.
 
 ### Assumptions to confirm
 
@@ -370,6 +374,6 @@ Attackers are never sent traps, units or the flag until they are uncovered or sh
 - Both sides set up at the same time, unseen by each other. Attackers start off the board, so the whole picture begins covered. They pick their army from a budget of their own and set it up in two camp rows above it, unseen by the defence until the battle, and each unit marches in at the top of its own column for the cost of a step. Shifting along the camp costs 1. The defence must leave that row empty while setting up (`landingRows`), but can move there afterwards.
 - The board is 12 to 20 tiles wide depending on the number of attackers. A host can pick 8 to 24, and the armies and points are scaled to match.
 - When the attackers win, the board is cleared and they get the image blurred, with the photos numbered. Each opens the photos one at a time, cropped and turned as the defender left them, with their name on it. The server only sends a clear photo while that player is marked as having it open, so the defenders always see who is looking at which one, and who has opened it before. A board with no photos shows its built-in picture clearly.
-- Team vs team: up to five on each side. Defenders share one army, one budget and their action points, just as attackers do. Each extra defender adds 2 points to the attack and 1 to the defence, and 3 to the defence's budget, enough for one more unit (`EXTRA_DEFENDER`).
+- Team vs team: up to five on each side. Defenders share one army, one budget and their action points, just as attackers do. Each extra defender adds 2 points to the attack and 1 to the defence (`EXTRA_DEFENDER`), and shares the same budget.
 - Defenders on a team see each other's photos in full, with the viewer's name across them.
 - A player away for 20 seconds hands their points to the team. Anyone away for 5 minutes leaves the room, and the battle ends if that leaves a side empty. Rooms are kept in memory, so a server restart ends them.

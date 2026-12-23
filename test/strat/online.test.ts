@@ -6,7 +6,7 @@ import sharp from 'sharp';
 import { io, type Socket } from 'socket.io-client';
 import { botMove } from '../../server/strat/bots.ts';
 import { steps } from '../../shared/strat/movement.ts';
-import type { StratMsg, StratView } from '../../shared/strat/room.ts';
+import { chatCommand, type StratMsg, type StratView } from '../../shared/strat/room.ts';
 import type { Action } from '../../shared/strat/types.ts';
 
 const PORT = 3977;
@@ -254,6 +254,12 @@ describe('playing online', () => {
     assert.equal(ann.view.winner, null);
     assert.match(ann.view.why, /ended the game/);
     assert.equal(ann.view.board!.tiles.filter((t) => t.owner === 'attacker').length, 0, 'nothing more is uncovered');
+  });
+
+  it('reads /t and /m at the start of a message as team and main chat', () => {
+    assert.deepEqual(chatCommand('/t go left'), { team: true, text: 'go left' });
+    assert.deepEqual(chatCommand('/M hi all'), { team: false, text: 'hi all' });
+    for (const text of ['hello', 'go /t left', '/tower', '/t']) assert.deepEqual(chatCommand(text), { team: null, text });
   });
 
   it('keeps a seat, and the battle, through a dropped connection', async () => {

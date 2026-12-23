@@ -47,6 +47,11 @@ export interface StratChat {
   /** only this side can read it */
   team?: Side;
 }
+/** A message that starts with /t is for the sender's team, and one with /m for everyone. Null if it says neither. */
+export function chatCommand(raw: string): { team: boolean | null; text: string } {
+  const m = raw.match(/^\s*\/([tm])\s/i);
+  return m ? { team: m[1].toLowerCase() === 't', text: raw.slice(m[0].length) } : { team: null, text: raw };
+}
 export interface StratPhoto extends Piece {
   from: string;
   mine: boolean;
@@ -63,6 +68,17 @@ export interface StratPrize extends Box {
   still: string;
   /** the same, moving, if it is an animation */
   movie: string | null;
+  /** both again, locked, to fetch ahead of time */
+  sealed: { still: string; movie: string | null };
+  /** opens the locked ones, while they have it open */
+  key: string | null;
+}
+
+/** The whole board, fetched in the background and locked tile by tile. */
+export interface StratPack {
+  url: string;
+  /** by tile, for the ones this player may see */
+  keys: Record<number, string>;
 }
 
 /** The part of the board that moves, as far as this player may see it. */
@@ -97,6 +113,8 @@ export interface StratView {
   land: { held: number; need: number; total: number };
   /** the picture as this player may see it, or null when they may not see any yet */
   picture: string | null;
+  /** for attackers during the battle, once it is ready: the same picture sent ahead, so a tile shows the moment it is won */
+  pack: StratPack | null;
   /** moving photos on the board, once they are ready. Null if nothing you can see moves. */
   film: StratFilm | null;
   /** the whole moving image, for the defenders once the attackers have won */

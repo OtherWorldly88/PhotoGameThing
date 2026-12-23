@@ -302,7 +302,7 @@ function lessons(rules: Rules, side: Side): Lesson[] {
             </li>
           </ul>
           <p>
-            The chat has two tabs: <b>Everyone</b>, and one that only <b>your own side</b> can read. Use it to plan.
+            The chat is one window. Pick <b>Main</b> to talk to everyone or <b>Team</b> for your own side only, or type <b>/t</b> or <b>/m</b> before your message. Team lines say &lt;TEAM&gt;.
           </p>
           {yours("Press I'm ready when your army stands.", "Press I'm ready when the flag and at least one unit are placed.")}
         </>

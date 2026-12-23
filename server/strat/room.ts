@@ -8,15 +8,18 @@ import { act, beginBattle, endTurn, finish, newGame, releaseHolds, settlePrep, s
 import { boxFits, cleanLook, evenLayout, PLAIN, type Piece } from '../../shared/strat/layout.ts';
 import { pointsFor } from '../../shared/strat/points.ts';
 import { suggestArmy, suggestDefence } from '../../shared/strat/prep.ts';
-import { PHOTOS_EACH, PHOTOS_MAX, PICTURES, TURN_TIMERS, type StratChat, type StratMsg, type StratSettings, type StratView } from '../../shared/strat/room.ts';
+import { PHOTOS_EACH, PHOTOS_MAX, PICTURES, TURN_TIMERS, type StratChat, type StratMsg, type StratPack, type StratSettings, type StratView } from '../../shared/strat/room.ts';
 import { tilesToWin } from '../../shared/strat/territory.ts';
 import type { Actor, GameState, Here, Side } from '../../shared/strat/types.ts';
 import { boardFor, logFor, turnView } from '../../shared/strat/view.ts';
 import { dropUpload, hasMotion, type PhotoSource } from '../photos.ts';
 import { botMove } from './bots.ts';
-import { filmPhoto, filmRow, filmWhole, makeFilm, nameClip, type Film } from './film.ts';
+import { filmPhoto, filmRow, filmWhole, makeFilm, nameClip, queued, type Film } from './film.ts';
+import { keyFor, newSecret, seal, sealedTiles } from './sealed.ts';
 import { blurredPicture, coveredPicture, photoThumb, prizePhoto, squarePicture } from './picture.ts';
 
+/** How much of the winners' moving photos one room makes ready ahead of time. The rest are made when they are opened: the free host has little memory. */
+const CLIPS_AHEAD = 40 * 1024 * 1024;
 /** A dropped connection keeps its place in the turn this long before the team carries on without it. */
 const GRACE_MS = 20_000;
 /** Someone away this long is taken out. They can join again with the room link. */
@@ -49,6 +52,11 @@ interface Photo extends Piece {
   ownerId: string;
 }
 
+interface Pack {
+  secret: Buffer;
+  made: Buffer | null;
+  told: boolean;
+}
 interface Rolling {
   key: string;
   made: Film | null;
@@ -86,6 +94,12 @@ export class StratRoom {
   /** the moving board, made once the photos are fixed. Until it is ready everyone sees the still one. */
   private film: Rolling | null = null;
   private filmCopies = new Map<string, { key: string; image: Promise<Buffer | null> }>();
+  /** by player: the board they are sent ahead of time, locked */
+  private packs = new Map<string, Pack>();
+  private secret = newSecret();
+  /** the picture the winners' copies have been made ready for */
+  private aheadFor = -1;
+  private clipRoom = 0;
   private clockFor = '';
   private botAt = 0;
 
@@ -163,6 +177,7 @@ export class StratRoom {
   remove(m: Member) {
     this.members = this.members.filter((x) => x !== m);
     this.copies.delete(m.id);
+    this.packs.delete(m.id);
     for (const k of [...this.filmCopies.keys()]) if (k.startsWith(m.id)) this.filmCopies.delete(k);
     const g = this.game;
     if (g && g.phase !== 'over') {
@@ -225,6 +240,8 @@ export class StratRoom {
     this.film = null;
     this.copies.clear();
     this.filmCopies.clear();
+    this.packs.clear();
+    this.secret = newSecret();
   }
   dispose() {
     this.film = null;
@@ -307,7 +324,9 @@ export class StratRoom {
       }
     }
     this.syncClock();
+    if (this.packUp()) changed = true;
     if (this.rollFilm()) changed = true;
+    this.getAhead();
     return changed;
   }
   private botTurn(g: GameState, side: Side) {
@@ -546,14 +565,81 @@ export class StratRoom {
     const me = this.members.find((m) => m.imgKey === imgKey);
     const p = this.photos.find((x) => x.id === id);
     if (!me || !p || me.viewing !== id || !this.wonBy(me) || (moving && !hasMotion(p.src))) return null;
+    return this.prizeFor(me, p, moving);
+  }
+  /** The same photo, locked, for any winner to fetch before they open it. */
+  sealed(imgKey: string, id: string, moving: boolean): Promise<Buffer | null> | null {
+    const me = this.members.find((m) => m.imgKey === imgKey);
+    const p = this.photos.find((x) => x.id === id);
+    if (!me || !p || !this.wonBy(me) || (moving && !hasMotion(p.src))) return null;
+    const key = this.prizeKey(me, id);
+    return this.prizeFor(me, p, moving).then((image) => image && seal(image, key, moving ? 1 : 0));
+  }
+  private prizeKey(me: Member, id: string) {
+    return keyFor(this.secret, `${me.id}|${id}`);
+  }
+  private prizeFor(me: Member, p: Photo, moving: boolean): Promise<Buffer | null> {
     const name = `${me.name} · ${this.code}`;
-    // one of each for every player: the last one they opened
-    if (!moving) return this.filmCopy(`${me.id}|still`, id, () => prizePhoto(p, name));
-    const clean = this.filmCopy(`clip|${id}`, id, () => filmPhoto({ ...p }, () => this.photos.includes(p)));
-    return this.filmCopy(`${me.id}|clip`, id, async () => {
-      const clip = await clean;
-      return clip && nameClip(clip, name);
+    if (!moving) return this.filmCopy(`${me.id}|still|${p.id}`, p.id, () => prizePhoto(p, name));
+    // the ones made ahead of time are kept, and past those only the last one asked for
+    const ahead = `${me.id}|clip|${p.id}`;
+    return this.filmCopy(this.filmCopies.has(ahead) || this.clipRoom > 0 ? ahead : `${me.id}|clip`, p.id, async () => {
+      const clean = await this.filmCopy(`clip|${p.id}`, p.id, () => filmPhoto({ ...p }, () => this.photos.includes(p)));
+      const clip = clean && (await nameClip(clean, name));
+      this.clipRoom -= clip?.length ?? 0;
+      return clip;
     });
+  }
+  /** Locks each attacker's copy of the board for them to fetch in the background. True when one has just become ready. */
+  private packUp(): boolean {
+    if (this.game?.phase !== 'battle') return false;
+    let news = false;
+    for (const m of this.on('attacker')) {
+      const has = this.packs.get(m.id);
+      if (!has) {
+        const pack: Pack = { secret: newSecret(), made: null, told: false };
+        this.packs.set(m.id, pack);
+        const size = this.laidFor;
+        const wanted = () => this.packs.get(m.id) === pack;
+        queued(async () => (wanted() ? sealedTiles(await this.wholeSquare(), size, `${m.name} · ${this.code}`, pack.secret, wanted) : null)).then(
+          (made) => (pack.made = made),
+          (e) => console.error('locking the board failed', e),
+        );
+      } else if (has.made && !has.told) news = has.told = true;
+    }
+    return news;
+  }
+  pack(imgKey: string): Promise<Buffer> | null {
+    const me = this.members.find((m) => m.imgKey === imgKey);
+    const made = me && this.packs.get(me.id)?.made;
+    return made ? Promise.resolve(made) : null;
+  }
+  private packView(me: Member): StratPack | null {
+    const pack = this.packs.get(me.id);
+    const shown = this.shownTo(me);
+    if (me.side !== 'attacker' || !pack?.told || !shown || shown === 'all' || this.wonImage()) return null;
+    const keys: Record<number, string> = {};
+    shown.forEach((open, at) => void (open && (keys[at] = keyFor(pack.secret, at).toString('base64'))));
+    return { url: `/img/strat/${this.code}/${me.imgKey}/t${this.pictureNo}.webp`, keys };
+  }
+  /** Makes what the attackers get if they win while the battle is still on, one thing at a time. */
+  private getAhead() {
+    if (this.game?.phase !== 'battle' || !this.photos.length || this.aheadFor === this.pictureNo) return;
+    // the battle itself comes first: every locked board and the moving one
+    if (this.on('attacker').some((m) => !this.packs.get(m.id)?.told) || (this.photos.some((p) => hasMotion(p.src)) && !this.film?.told)) return;
+    const no = (this.aheadFor = this.pictureNo);
+    this.clipRoom = CLIPS_AHEAD;
+    const work = async () => {
+      await this.blurred();
+      for (const moving of [false, true])
+        for (const p of [...this.photos])
+          for (const m of this.on('attacker')) {
+            if (this.pictureNo !== no) return;
+            if (moving && (!hasMotion(p.src) || this.clipRoom <= 0)) continue;
+            await this.prizeFor(m, p, moving);
+          }
+    };
+    work().catch((e) => console.error('getting the photos ready failed', e));
   }
   /** The whole image, moving, for the defenders. */
   movie(imgKey: string): Promise<Buffer | null> | null {
@@ -574,21 +660,27 @@ export class StratRoom {
     }
     return { film: { frames, ms, rows, tiles: now.open.flatMap((open, at) => (open ? [at] : [])) }, movie: me.side === 'defender' && this.wonImage() ? `${base}/m${now.key}.webp` : null };
   }
+  private wholeSquare(): Promise<Buffer> {
+    const key = `${this.pictureNo}|${this.laidFor}`;
+    if (this.square?.key !== key) this.square = { key, image: squarePicture(this.settings.picture, this.photos.map((p) => ({ ...p })), this.laidFor) };
+    return this.square.image;
+  }
+  private blurred(): Promise<Buffer> {
+    const square = this.wholeSquare();
+    const key = this.square!.key;
+    let copy = this.copies.get('blurred');
+    if (copy?.key !== key) this.copies.set('blurred', (copy = { key, image: square.then(blurredPicture) }));
+    return copy.image;
+  }
   picture(imgKey: string): Promise<Buffer> | null {
     const me = this.members.find((m) => m.imgKey === imgKey);
     const shown = me && this.shownTo(me);
     if (!me || !shown) return null;
     const size = this.laidFor;
-    const squareKey = `${this.pictureNo}|${size}`;
-    if (this.square?.key !== squareKey) this.square = { key: squareKey, image: squarePicture(this.settings.picture, this.photos.map((p) => ({ ...p })), size) };
-    const square = this.square.image;
+    const square = this.wholeSquare();
+    const squareKey = this.square!.key;
     // a defender's own photos are clean; with anyone else's on the board, the copy has their name across it
-    if (this.wonBy(me)) {
-      const copyKey = `${squareKey}|blurred`;
-      let copy = this.copies.get(me.id);
-      if (copy?.key !== copyKey) this.copies.set(me.id, (copy = { key: copyKey, image: square.then(blurredPicture) }));
-      return copy.image;
-    }
+    if (this.wonBy(me)) return this.blurred();
     if (shown === 'all' && this.photos.every((p) => p.ownerId === me.id)) return square;
     const open = shown === 'all' ? this.allTiles(size) : shown;
     const copyKey = `${squareKey}|${open.map(Number).join('')}`;
@@ -633,6 +725,7 @@ export class StratRoom {
       held: Object.fromEntries(Object.entries(turn?.held ?? {}).map(([u, h]) => [u, h.by])),
       land: { held: g ? held(g.board, 'attacker') : 0, need: g ? tilesToWin(g.board, rules) : Math.ceil(rules.board ** 2 * rules.win.share), total: rules.board ** 2 },
       picture: this.shownTo(me) ? `/img/strat/${this.code}/${me.imgKey}/n${this.pictureNo}x${this.laidFor}x${defending ? 0 : (g?.landNo ?? 0)}.webp` : null,
+      pack: this.packView(me),
       ...this.filmView(me),
       photos: defending
         ? this.photos.map(({ src, ownerId, ...p }) => ({ ...p, from: this.member(ownerId)?.name ?? '', mine: ownerId === me.id, moves: hasMotion(src), thumb: `/img/strat/${this.code}/${me.imgKey}/${p.id}.webp` }))
@@ -640,7 +733,8 @@ export class StratRoom {
       prize: this.wonBy(me)
         ? this.photos.map(({ id, x, y, w, h, src }) => {
             const at = `/img/strat/${this.code}/${me.imgKey}`;
-            return { id, x, y, w, h, still: `${at}/o${id.slice(1)}.webp`, movie: hasMotion(src) ? `${at}/v${id.slice(1)}.webp` : null };
+            const [n, moves] = [`${id.slice(1)}.webp`, hasMotion(src)];
+            return { id, x, y, w, h, still: `${at}/o${n}`, movie: moves ? `${at}/v${n}` : null, sealed: { still: `${at}/s${n}`, movie: moves ? `${at}/w${n}` : null }, key: me.viewing === id ? this.prizeKey(me, id).toString('base64') : null };
           })
         : [],
       uploadUrl: defending && (!g || g.phase === 'prep') ? `/upload/strat/${this.code}/${me.imgKey}` : undefined,

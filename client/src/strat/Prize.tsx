@@ -2,7 +2,7 @@ import { useEffect, useState, type CSSProperties } from 'react';
 import { numbered, type Box } from '../../../shared/strat/layout.ts';
 import type { StratMember, StratPrize, StratView } from '../../../shared/strat/room.ts';
 import { Modal } from '../ui.tsx';
-import { useMovie } from './film.ts';
+import { useMovie, useOpened, useVault } from './film.ts';
 import { send } from './net.ts';
 
 /** After the attackers win: the board is cleared. They get it blurred and open the photos one by one, while the defenders see who opens what. */
@@ -17,6 +17,7 @@ const names = (list: StratMember[]) => list.map((m) => m.name).join(', ');
 function Winnings({ view }: { view: StratView }) {
   const [open, setOpen] = useState<string | null>(null);
   const photos = numbered(view.prize);
+  const vault = useVault(view.prize);
   const mine = view.members.find((m) => m.id === view.you)?.viewing;
   const told = mine?.now ?? null;
   const photo = photos.find((p) => p.id === open);
@@ -68,15 +69,18 @@ function Winnings({ view }: { view: StratView }) {
           <h2>Photo {photo.no}</h2>
           <div className="st-opened" style={{ '--ratio': photo.w / photo.h } as CSSProperties}>
             {/* shown only once the defenders have been told */}
-            {told === photo.id ? <Opened key={photo.id} photo={photo} no={photo.no} /> : <p>Opening…</p>}
+            {told === photo.id ? <Opened key={photo.id} vault={vault} photo={photo} no={photo.no} /> : <p>Opening…</p>}
           </div>
         </Modal>
       )}
     </>
   );
 }
-function Opened({ photo, no }: { photo: StratPrize; no: number }) {
-  const src = useMovie(photo.still, photo.movie);
+function Opened({ vault, photo, no }: { vault: Map<string, ArrayBuffer>; photo: StratPrize; no: number }) {
+  const still = useOpened(vault, photo.sealed.still, photo.still, photo.key, 0);
+  const movie = useOpened(vault, photo.sealed.movie, photo.movie, photo.key, 1);
+  const src = movie ?? still;
+  if (!src) return <p>Opening…</p>;
   return <img src={src} alt={`Photo ${no}`} draggable={false} onContextMenu={(e) => e.preventDefault()} />;
 }
 

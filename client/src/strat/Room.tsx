@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { EMOJIS } from '../../../shared/code.ts';
 import { numbered, type Box } from '../../../shared/strat/layout.ts';
+import { chatCommand } from '../../../shared/strat/room.ts';
 import type { StratMember, StratView } from '../../../shared/strat/room.ts';
 import { Face } from '../code/Face.tsx';
 import { play, setMusic, setSound, useMusicOn, useSoundOn, useThinkingMusic } from '../code/sound.ts';
@@ -92,7 +93,7 @@ export function Room({ view }: { view: StratView }) {
                 ) : view.phase === 'battle' ? (
                   <Battle view={view} bursts={bursts} zoom={zoom} whole={whole} />
                 ) : (
-                  <Board board={view.board!} rules={view.rules} picture={view.picture} uncut={view.side === 'defender'} film={view.film} whole={whole || prize} zoom={zoom} />
+                  <Board board={view.board!} rules={view.rules} picture={view.picture} uncut={view.side === 'defender'} pack={view.pack} film={view.film} whole={whole || prize} zoom={zoom} />
                 )}
               </div>
               <div className="st-looks">
@@ -380,42 +381,46 @@ function EndGame({ view }: { view: StratView }) {
   );
 }
 
-/** Two chats side by side: one for the whole room, and one that only your side can read. */
+/** One chat window. Lines for your side only are marked, and the buttons, /t or /m choose who hears what you say next. */
 function Talk({ view }: { view: StratView }) {
   const [text, setText] = useState('');
   const [picking, setPicking] = useState(false);
   const [team, setTeam] = useState(false);
   const mates = view.members.filter((m) => m.side === view.side && m.id !== view.you).map((m) => m.name);
-  const lines = view.chat.filter((c) => !!c.team === team);
+  const box = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
-  const last = lines.at(-1)?.id;
+  const last = view.chat.at(-1)?.id;
   useEffect(() => {
     list.current?.scrollTo({ top: list.current.scrollHeight });
-  }, [last, team]);
-  // what has been said in the other chat since you last had it open
-  const latest = (t: boolean) => view.chat.filter((c) => c.by && !!c.team === t).at(-1)?.id ?? 0;
-  const [seen, setSeen] = useState({ team: latest(true), all: latest(false) });
-  const open = latest(team);
-  useEffect(() => setSeen((s) => (team ? { ...s, team: open } : { ...s, all: open })), [team, open]);
-  const unread = (t: boolean) => (t === team ? 0 : view.chat.filter((c) => c.by && c.by !== view.you && !!c.team === t && c.id > (t ? seen.team : seen.all)).length);
-  const tab = (t: boolean, name: string) => (
-    <button type="button" role="tab" aria-selected={team === t} className={`${team === t ? 'on' : ''} ${t ? view.side : ''}`} onClick={() => setTeam(t)}>
-      {name}
-      {unread(t) > 0 && <b aria-label={`${unread(t)} new`}>{unread(t)}</b>}
+  }, [last]);
+  const to = (t: boolean, name: string, short: string) => (
+    <button
+      type="button"
+      aria-pressed={team === t}
+      className={`${team === t ? 'on' : ''} ${t ? view.side : ''}`}
+      title={`Or type ${short} before your message`}
+      onClick={() => {
+        setTeam(t);
+        box.current?.focus();
+      }}
+    >
+      {name} <small>{short}</small>
     </button>
   );
+  /** Takes a /t or /m off the front as soon as it is typed, and talks there from then on. */
+  const typed = (raw: string) => {
+    const c = chatCommand(raw);
+    if (c.team !== null) setTeam(c.team);
+    setText(c.text);
+  };
   return (
     <Panel title="Chat" className="cc-talk">
-      <div className="st-chats" role="tablist" aria-label="Which chat">
-        {tab(false, 'Everyone')}
-        {tab(true, view.side === 'attacker' ? 'Attackers only' : 'Defenders only')}
-      </div>
-      <div className={`cc-lines ${team ? `st-team-lines ${view.side}` : ''}`} ref={list} role="log">
-        {team && !lines.length && <p className="sys">{mates.length ? `Only ${mates.join(', ')} and you can read this. Plan away.` : 'Nobody else is on your side yet. The other side can never read what is said here.'}</p>}
-        {lines.map((c) => (
-          <p key={c.id} className={c.by ? '' : 'sys'}>
+      <div className="cc-lines" ref={list} role="log">
+        {view.chat.map((c) => (
+          <p key={c.id} className={c.by ? (c.team ? `st-team-line ${c.team}` : '') : 'sys'}>
             {c.avatar && <Face avatar={c.avatar} size={36} />}
             <span>
+              {c.team && <b className="st-team-tag">&lt;TEAM&gt; </b>}
               {c.by && <b>{c.name}: </b>}
               {EMOJIS.includes(c.text) ? <span className="cc-sticker">{c.text}</span> : c.text}
             </span>
@@ -431,19 +436,28 @@ function Talk({ view }: { view: StratView }) {
           ))}
         </div>
       )}
+      <div className="st-chats" role="group" aria-label="Who hears you">
+        {to(false, 'Main', '/m')}
+        {to(true, 'Team', '/t')}
+      </div>
       <form
+        className={team ? `st-to-team ${view.side}` : ''}
         onSubmit={(e) => {
           e.preventDefault();
-          if (!text.trim()) return;
-          send({ t: 'chat', text, team });
-          play('send');
+          // a bare "/t" or "/m" only changes who hears you
+          const c = chatCommand(`${text} `);
+          const mine = c.team ?? team;
+          setTeam(mine);
           setText('');
+          if (!c.text.trim()) return;
+          send({ t: 'chat', text: c.text.trim(), team: mine });
+          play('send');
         }}
       >
         <button type="button" className="btn small ghost cc-emoji" aria-pressed={picking} aria-label="Emojis" onClick={() => setPicking(!picking)}>
           😊
         </button>
-        <input value={text} onChange={(e) => setText(e.target.value)} maxLength={300} placeholder={team ? 'Tell your team' : 'Say something'} aria-label={team ? 'Message to your team' : 'Message to everyone'} />
+        <input ref={box} value={text} onChange={(e) => typed(e.target.value)} maxLength={300} placeholder={!team ? 'Say something to everyone' : mates.length ? 'Only your team sees this' : 'No teammates yet'} aria-label={team ? 'Message to your team' : 'Message to everyone'} />
         <button className="btn small">Send</button>
       </form>
     </Panel>
