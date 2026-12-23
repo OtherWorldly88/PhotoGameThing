@@ -70,7 +70,7 @@ export interface Rules extends MatchRules {
   /** PROVISIONAL. Rows at the top that must be left empty while setting up. The defence can move there once the battle starts. */
   landingRows: number;
   win: {
-    /** The attackers win on holding this share of the board, or on reaching the flag. */
+    /** The attackers win on holding this share of the board, or on reaching the flag. Computer players never got to 60% against a flag walled into a corner, and get to 50% about half the time. */
     share: number;
     /** PROVISIONAL TEST CONDITION. The defender wins by lasting this many rounds. */
     rounds: number;
@@ -111,7 +111,7 @@ const COMMON: Omit<Rules, keyof MatchRules | 'defenderAp' | 'armyBudget' | 'army
   unitsBlockArrows: false,
   hideAgainOnMove: true,
   landingRows: 1,
-  win: { share: 0.6, rounds: 15, showPicture: true },
+  win: { share: 0.5, rounds: 15, showPicture: true },
   holdSeconds: 30,
 };
 

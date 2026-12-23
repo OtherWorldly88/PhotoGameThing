@@ -365,7 +365,7 @@ Attackers are never sent traps, units or the flag until they are uncovered or sh
 - A Bomber that walks into an enemy, seen or hidden, goes off and both are lost. An enemy that attacks it first, by hand or with an arrow, brings it down unhurt.
 - Bombers can take land like other units. A blast leaves the tile with its owner.
 - Attackers see walls and towers once the battle starts. A defender's unit shows itself when it fights and is hidden again when it moves. The defender sees every attacker.
-- Attackers win on holding 60% of the board or reaching the defence's flag, and see the whole picture. The defence wins after 15 rounds, or when no attacker is left.
+- Attackers win on holding half of the board or reaching the defence's flag, and see the whole picture. The defence wins after 15 rounds, or when no attacker is left.
 - The flag is free, must be planted on an empty tile below the top row, and never moves. Any attacker who steps onto it wins; seeing it is not enough, and it can't be shot. A defence that runs out of time gets one planted for it.
 - A Scout finds hidden units, traps and the flag in the eight tiles around it, and an attacking Archer the units and the flag within its range. A unit stays in sight until it moves. A trap shows only while a Scout is beside it. The defence is told what has been found.
 - The attackers get 2 action points for each 1 the defence gets (`POINTS_RATIO`).

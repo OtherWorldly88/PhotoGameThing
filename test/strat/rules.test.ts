@@ -700,7 +700,7 @@ describe('action points', () => {
 });
 
 describe('winning', () => {
-  it('takes 60% of the land', () => assert.equal(tilesToWin(newBoard(rulesFor(1)), rulesFor(1)), Math.ceil(144 * 0.6)));
+  it('takes half of the land', () => assert.equal(tilesToWin(newBoard(rulesFor(1)), rulesFor(1)), Math.ceil(144 * 0.5)));
   it('goes to the attackers when they hold enough land', () => {
     const { g, r, add, here } = battle();
     let need = tilesToWin(g.board, r) - held(g.board, 'attacker') - 1;
