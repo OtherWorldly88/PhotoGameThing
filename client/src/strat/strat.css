@@ -68,6 +68,10 @@
 .st-unit.held .st-art { outline: 3px solid var(--gold); outline-offset: 1px; border-radius: 50%; }
 .st-hurt { position: absolute; left: 0; top: 0; font-style: normal; font-size: clamp(9px, 1.3vw, 18px); line-height: 1; }
 .st-holder { position: absolute; left: 50%; bottom: -2px; transform: translateX(-50%); padding: 0 5px; border-radius: 6px; background: var(--ink); color: #fff; font-size: 10px; line-height: 14px; white-space: nowrap; max-width: 170%; overflow: hidden; text-overflow: ellipsis; }
+.st-holder.attacker { background: #8f2420; } .st-holder.defender { background: #24508f; }
+.st-mover { position: absolute; right: -4%; top: -4%; width: 46%; height: 46%; }
+.st-mover > * { width: 100% !important; height: 100% !important; border-width: 1.5px !important; }
+.st-log b.attacker { color: var(--red); } .st-log b.defender { color: var(--blue); }
 
 /* the image, once the attackers have won it */
 .st-prize { display: block; padding: 0; width: min(100%, calc(100vh - 290px)); min-width: min(100%, 420px); aspect-ratio: 1; border: 5px solid #4a3020; border-radius: 10px; box-shadow: 0 0 0 3px var(--ink), 6px 8px 0 3px rgb(10 6 20 / .45); background: #4a3020; cursor: zoom-in; overflow: hidden; }

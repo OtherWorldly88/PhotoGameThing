@@ -894,6 +894,26 @@ describe('what attackers are told', () => {
     assert.equal(JSON.stringify([boardFor(g, 'attacker'), logFor(g, 'attacker'), turnView(g, 'attacker')]), before);
     assert.match(logFor(g, 'defender').at(-1)!.text, /moved/);
   });
+  it('shows both sides who last used a unit, unless the attackers never saw it act', () => {
+    const { g, r, add, defend, here } = battle({ attacker: ['ann', 'bob'], defender: ['dee'] });
+    const k = add('attacker', 'knight', at(2, 6));
+    ok(act(g, B, { t: 'move', unit: k.id, to: at(3, 6) }, r, here));
+    for (const side of ['attacker', 'defender'] as const) {
+      assert.equal(boardFor(g, side).units.find((u) => u.id === k.id)!.moved!.by, 'bob');
+      assert.equal(logFor(g, side).at(-1)!.by, 'bob');
+    }
+    const [hidden, bold] = [add('defender', 'knight', at(6, 2)), add('defender', 'archer', at(3, 5))];
+    defend();
+    ok(act(g, D, { t: 'move', unit: hidden.id, to: at(5, 2) }, r, here));
+    ok(act(g, D, { t: 'attack', unit: bold.id, at: k.at }, r, here));
+    hidden.seen = true;
+    const view = boardFor(g, 'attacker').units;
+    assert.equal(view.find((u) => u.at === bold.at)!.moved!.by, 'dee');
+    assert.ok(!('moved' in view.find((u) => u.at === hidden.at)!));
+    assert.equal(boardFor(g, 'defender').units.find((u) => u.id === hidden.id)!.moved!.by, 'dee');
+    assert.ok(!logFor(g, 'attacker').some((e) => e.kind === 'turn' && e.by));
+  });
+
   it('shows a unit that has fought until it slips away, never under its real id', () => {
     const { g, r, hidden, defend, here } = setup();
     hidden.seen = true;

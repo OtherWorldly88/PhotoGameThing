@@ -1,5 +1,5 @@
 // What each side is allowed to see. Everything sent to a browser goes through here.
-import type { Board, GameState, LogEntry, Side } from './types.ts';
+import type { Board, GameState, LogEntry, Side, Unit } from './types.ts';
 
 /**
  * The board as one side sees it. Attackers get walls and towers once the battle starts, but only the traps and the defender's
@@ -14,8 +14,13 @@ export function boardFor(g: GameState, side: Side): Board {
   return {
     size,
     tiles: tiles.map((t) => ({ owner: t.owner, structure: g.phase === 'prep' ? null : t.structure, ...(g.phase === 'battle' && t.trap && t.found ? { trap: true, found: true } : { trap: false }) })),
-    units: units.filter((u) => u.side === 'attacker' || (g.phase === 'battle' && u.seen)).map((u) => (u.side === 'attacker' ? u : { ...u, id: `seen${u.at}` })),
+    units: units.filter((u) => u.side === 'attacker' || (g.phase === 'battle' && u.seen)).map((u) => (u.side === 'attacker' ? u : seenUnit(u))),
   };
+}
+
+/** A unit found where it stands doesn't tell the attackers who put it there, or that it has moved at all. */
+function seenUnit({ moved, ...u }: Unit): Unit {
+  return { ...u, id: `seen${u.at}`, ...(moved?.shown ? { moved } : {}) };
 }
 
 export type SeenLog = Omit<LogEntry, 'to'> & { id: number };

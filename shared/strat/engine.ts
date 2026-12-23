@@ -119,7 +119,15 @@ const letGo = (g: GameState, id: string) => {
   for (const [u, h] of Object.entries(g.held)) if (h.by === id) delete g.held[u];
 };
 
+const NOT_MINE: LogKind[] = ['turn', 'over', 'spot'];
 export function act(g: GameState, me: Actor, a: Action, r: Rules, here: Here, now = Date.now()): string | null {
+  const start = g.log.length;
+  const no = play(g, me, a, r, here, now);
+  // the history says who did what
+  if (g.phase !== 'prep') for (const e of g.log.slice(start)) if (!NOT_MINE.includes(e.kind)) e.by = me.id;
+  return no;
+}
+function play(g: GameState, me: Actor, a: Action, r: Rules, here: Here, now: number): string | null {
   if (g.phase === 'over') return 'The battle is over.';
   if (g.phase === 'prep') return actPrep(g, me, a, r, here);
   if (g.turn !== me.side) return me.side === 'defender' ? "It's the attackers' turn." : "It's the defenders' turn.";
@@ -142,6 +150,7 @@ export function act(g: GameState, me: Actor, a: Action, r: Rules, here: Here, no
       const e = a.t === 'move' ? march(g, me, u, a.to, r) : strike(g, me, u, a.at, r);
       if (e) return e;
       if (a.t === 'attack') reveal(g, r);
+      u.moved = { by: me.id, round: g.round, shown: u.side === 'attacker' || u.seen };
       letGo(g, me.id);
       delete g.held[u.id];
       busyAgain(g, me);

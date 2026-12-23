@@ -119,7 +119,7 @@ function lessons(rules: Rules, side: Side): Lesson[] {
       title: 'Spending action points',
       text: (
         <>
-          <p>Sides take turns. Each turn your side gets action points, shared out between teammates: {rules.attackerAp} for the attackers and {rules.defenderAp} for the defenders here. Tap a unit, then tap a marked tile. The number on a tile is what it costs to get there.</p>
+          <p>Sides take turns. Each turn your side gets action points, shared out between teammates: {rules.attackerAp} for the attackers and {rules.defenderAp} for the defenders here. Tap a unit, then tap a marked tile. The number on a tile is what it costs to get there. When a side has several players, a unit wears the face of whoever last used it, and their name if that was this turn.</p>
           <table className="st-costs">
             <thead>
               <tr>

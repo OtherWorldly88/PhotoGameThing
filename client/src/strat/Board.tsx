@@ -4,6 +4,8 @@ import { CAMP_ROWS, campSpots, inCamp, tileName, unitAt, xOf, yOf } from '../../
 import type { Rules } from '../../../shared/strat/config.ts';
 import type { Board as Grid, LogKind, Unit } from '../../../shared/strat/types.ts';
 import type { StratFilm, StratPack } from '../../../shared/strat/room.ts';
+import { Face } from '../code/Face.tsx';
+import type { Avatar } from '../../../shared/types.ts';
 import { useFilm, usePack, usePlay, useStill } from './film.ts';
 import { TowerArt, TrapArt, UnitArt, WallArt } from './Pieces.tsx';
 
@@ -21,6 +23,13 @@ export interface Menu {
   about?: string;
   items: { label: string; main?: boolean; onClick: () => void }[];
   onClose: () => void;
+}
+/** The player who last used a unit. */
+export interface Mover {
+  name: string;
+  avatar: Avatar;
+  /** it was in that side's latest turn, so the name is written out */
+  fresh: boolean;
 }
 export interface Burst {
   id: number;
@@ -41,6 +50,7 @@ export function Board({
   hints = {},
   selected = null,
   heldBy = {},
+  movers = {},
   bursts = [],
   reach = [],
   zoom,
@@ -64,6 +74,8 @@ export function Board({
   selected?: number | null;
   /** unit id to the name of the teammate using it */
   heldBy?: Record<string, string>;
+  /** unit id to whoever last used it, where a side has several players */
+  movers?: Record<string, Mover>;
   bursts?: Burst[];
   /** tiles an archer can shoot */
   reach?: number[];
@@ -112,7 +124,12 @@ export function Board({
     >
       <UnitArt kind={u.kind} side={u.side} />
       {u.hurt && <i className="st-hurt">🩸</i>}
-      {heldBy[u.id] && <b className="st-holder">{heldBy[u.id]}</b>}
+      {movers[u.id] && (
+        <span className="st-mover">
+          <Face avatar={movers[u.id].avatar} size={18} />
+        </span>
+      )}
+      {heldBy[u.id] ? <b className="st-holder">{heldBy[u.id]}</b> : movers[u.id]?.fresh && <b className={`st-holder ${u.side}`}>{movers[u.id].name}</b>}
     </span>
   );
   const wall = (at: number) => tiles[at]?.structure === 'wall';
@@ -157,7 +174,7 @@ export function Board({
               t.owner === 'attacker' ? "attackers' land" : "defender's land",
               t.structure,
               t.trap && (t.found ? 'bomb trap, seen by a Scout' : 'bomb trap'),
-              u && `${u.side === 'attacker' ? "attackers'" : "defender's"} ${rules.units[u.kind].name}${u.hurt ? ', wounded' : ''}`,
+              u && `${u.side === 'attacker' ? "attackers'" : "defender's"} ${rules.units[u.kind].name}${u.hurt ? ', wounded' : ''}${movers[u.id] ? `, last moved by ${movers[u.id].name}` : ''}`,
               hint?.label,
             ];
             return (

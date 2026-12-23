@@ -332,6 +332,11 @@ function Remove({ view }: { view: StratView }) {
 function History({ view }: { view: StratView }) {
   const list = useRef<HTMLOListElement>(null);
   const last = view.log.at(-1)?.id;
+  // with one player on a side there is nobody to tell apart
+  const doer = (id?: string) => {
+    const m = view.members.find((x) => x.id === id);
+    return m && view.members.some((x) => x !== m && x.side === m.side) ? m : null;
+  };
   useEffect(() => {
     list.current?.scrollTo({ top: list.current.scrollHeight });
   }, [last]);
@@ -340,6 +345,7 @@ function History({ view }: { view: StratView }) {
       <ol className="st-log" ref={list}>
         {view.log.map((e) => (
           <li key={e.id} className={`l-${e.kind}`}>
+            {doer(e.by) && <b className={doer(e.by)!.side}>{doer(e.by)!.name}: </b>}
             {e.text}
           </li>
         ))}
