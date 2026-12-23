@@ -3,6 +3,7 @@ import { AVATARS, type Avatar } from '../../../shared/types.ts';
 import { AvatarImg, Panel, art } from '../ui.tsx';
 import { dismiss, hasSeat, send, useCode } from './net.ts';
 import { Room } from './Room.tsx';
+import { Online } from '../Online.tsx';
 import { isAdult, loadProfile, saveProfile, setAdult as rememberAdult } from '../profile.ts';
 
 export function CodeApp() {
@@ -24,8 +25,8 @@ export function CodeApp() {
   );
 }
 
-/** Set once a room link has been followed on this page load, so leaving the room doesn't walk you straight back in. */
-let walkedIn = false;
+/** Set once a room link has been followed, on this page load or before a reload, so leaving the room doesn't walk you straight back in. */
+let walkedIn = hasSeat();
 /** Whether this page was opened by someone who had already stepped inside the funhouse in this tab. */
 const cameInKnown = isAdult() && !!loadProfile().name.trim();
 
@@ -83,6 +84,7 @@ function Front({ gone }: { gone: string | null }) {
               </button>
               {!ready && <p className="small muted">Tick the box and type a name to join.</p>}
             </Panel>
+            {ready && <Online name={name.trim()} avatar={avatar} />}
           </div>
         </div>
       </div>
@@ -129,6 +131,7 @@ function Front({ gone }: { gone: string | null }) {
           </Panel>
         </div>
         {!ready && <p className="subtitle small">Tick the box and type a name to begin.</p>}
+        {ready && <Online name={name.trim()} avatar={avatar} />}
         <a className="cc-other" href="/">
           Back to MeoW's Funhouse
         </a>

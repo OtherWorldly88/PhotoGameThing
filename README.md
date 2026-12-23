@@ -2,6 +2,8 @@
 
 **MeoW's Funhouse.** The front page (`/`) is one door for every game: the age box, then a name and look picked once and remembered on the device (`client/src/profile.ts`), then a choice of Behind Closed Doors, Crack the Code or Stratehoe, or a code box. The server answers `/where/CODE` with the game a code belongs to, so a code or an invite link from any game leads straight to its room. No two games hand out the same code.
 
+**Who's online.** The front page lists everyone online, grouped by game and room, and every room and game page has an "Online" button with the same list (`client/src/Online.tsx`, `server/online.ts`). "Ask to join" sends the room's host a pop-up with Let in and Not now; a yes takes the asker straight in, or offers to if they are in another room. The list never shows room codes. Rooms that are full, started (house party), practice games or without their host say so instead of offering the button. A request survives a reload for 30 seconds, and after a no the same tab waits a minute before asking again.
+
 A late-night house party game for a phone or laptop each. The host's photos sit in six escalating tiers behind locked doors. Guests share key clues, vote on a door and turn their keys in its lock, while secret Greedies and a Collector try to keep photos for themselves.
 
 This is the first playable prototype. Prize photos are numbered placeholders only.

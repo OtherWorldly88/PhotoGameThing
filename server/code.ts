@@ -34,6 +34,7 @@ import {
   type Voter,
 } from '../shared/code.ts';
 import { acceptUpload, blurredImage, dropUpload, hasMotion, motionImage, teaserImage, uploadThumb, viewImage, type PhotoSource } from './photos.ts';
+import type { RoomSource } from './online.ts';
 import { isWord } from './dictionary.ts';
 import { WORDS } from './words.ts';
 import { codeSilhouette, drawnSilhouette, readShape, shapeSilhouette, silhouetteSource, type Shape } from './silhouette.ts';
@@ -898,6 +899,26 @@ export function crackTheCode(io: Server, { allow, clientIp, page, taken }: Deps)
 
   /** Whether a room with this code is open (practice rooms can't be joined, so they don't count). */
   handle.has = (code: string) => !!rooms.get(code) && !rooms.get(code)!.solo;
+  /** For the list of who is online. */
+  handle.online = {
+    open: () =>
+      [...rooms.values()].map((r) => {
+        const host = r.member(r.keeperId);
+        return {
+          code: r.code,
+          people: r.members.filter((m) => m.connected).map((m) => ({ name: m.name, avatar: m.avatar, ...(m === host ? { host: true } : {}) })),
+          host: host?.name ?? '',
+          state: r.phase === 'lobby' ? 'setup' : r.phase === 'play' ? 'playing' : 'over',
+          closed: r.solo ? 'Practising alone' : r.members.length >= MAX_MEMBERS ? 'Full' : host?.connected ? null : 'The host is away',
+        };
+      }),
+    seat: (code, token) => {
+      const r = rooms.get(code);
+      const m = r?.members.find((x) => x.token === token);
+      return m ? { host: m.id === r!.keeperId } : null;
+    },
+    bars: (code, device) => !!rooms.get(code)?.banned.has(device),
+  } satisfies RoomSource;
   return handle;
   async function handle(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
     const up = url.pathname.match(/^\/upload\/crack\/([A-Z]{4})\/(k[a-f0-9]+)$/);

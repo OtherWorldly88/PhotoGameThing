@@ -50,3 +50,23 @@ export async function whereIs(code: string): Promise<GameId | null> {
     return null;
   }
 }
+/** This browser's own id, the same in every game. A host who removes someone blocks it, so they can't just rejoin. */
+export function deviceId() {
+  try {
+    let d = localStorage.getItem('bcd-device');
+    if (!d) localStorage.setItem('bcd-device', (d = Math.random().toString(36).slice(2) + Date.now().toString(36)));
+    return d;
+  } catch {
+    return undefined;
+  }
+}
+const LET_IN = 'funhouse-let-in';
+/** A host said yes to this tab, so its next page walks straight into that room. */
+export function markLetIn(code: string) {
+  sessionStorage.setItem(LET_IN, code);
+}
+export function takeLetIn(code: string) {
+  const yes = sessionStorage.getItem(LET_IN) === code;
+  if (yes) sessionStorage.removeItem(LET_IN);
+  return yes;
+}

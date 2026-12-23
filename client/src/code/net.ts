@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
+import { deviceId } from '../profile.ts';
 import type { CodeMsg, CodeView } from '../../../shared/code.ts';
 
 // Each browser tab is its own seat, so one person can test with several tabs.
@@ -58,17 +59,6 @@ function connect() {
     if (hasSeat()) fetch('/?awake=' + Date.now(), { method: 'HEAD', cache: 'no-store' }).catch(() => {});
   }, 4 * 60_000);
   return socket;
-}
-
-/** This browser's own id, shared with the house party, so someone who was removed can't just rejoin. */
-function deviceId() {
-  try {
-    let d = localStorage.getItem('bcd-device');
-    if (!d) localStorage.setItem('bcd-device', (d = Math.random().toString(36).slice(2) + Date.now().toString(36)));
-    return d;
-  } catch {
-    return undefined;
-  }
 }
 
 export function send(m: CodeMsg) {

@@ -8,12 +8,13 @@ import { networkInterfaces } from 'node:os';
 import { promisify } from 'node:util';
 import { gzip } from 'node:zlib';
 import { Server, type Socket } from 'socket.io';
-import { Game, type Player } from './game.ts';
+import { Game, MAX_GUESTS, type Player } from './game.ts';
 import { botsOnTrade, runBots } from './bots.ts';
 import { MAX_UPLOADS, type ClientMsg } from '../shared/types.ts';
 import { acceptUpload, dropUpload } from './photos.ts';
 import { crackTheCode } from './code.ts';
 import { stratehoe } from './strat/index.ts';
+import { onlineList } from './online.ts';
 
 // hosts like Render hand us the port in PORT; locally we default to 3001
 const PORT = Number(process.env.PORT ?? process.env.BCD_PORT ?? 3001);
@@ -164,6 +165,41 @@ function allow(key: string, max: number, ms: number) {
 // Crack the Code runs beside the house party on the same server, in its own Socket.IO namespace
 const crackHttp: ReturnType<typeof crackTheCode> = crackTheCode(io, { allow, clientIp, page: join(DIST, 'code.html'), taken: (c) => games.has(c) || stratHttp.has(c) });
 const stratHttp = stratehoe(io, { allow, clientIp, page: join(DIST, 'stratehoe.html'), taken: (c) => games.has(c) || crackHttp.has(c) });
+
+onlineList(io, {
+  allow,
+  clientIp,
+  games: {
+    code: crackHttp.online,
+    strat: stratHttp.online,
+    house: {
+      open: () =>
+        [...games.values()].map((g) => {
+          // whoever answers the door: the homeowner, or the guest who leads a party with a bot homeowner
+          const leader = g.botHost ? g.player(g.leaderId ?? '') : undefined;
+          const here = g.botHost ? !!leader?.connected : g.hostConnected;
+          return {
+            code: g.code,
+            people: [
+              ...(!g.botHost && g.hostConnected ? [{ name: g.hostName, avatar: null, host: true }] : []),
+              ...g.players.filter((p) => !p.isBot && p.connected && !p.banned).map((p) => ({ name: p.name, avatar: p.avatar, ...(p === leader ? { host: true } : {}) })),
+            ],
+            host: g.botHost ? (leader?.name ?? '') : g.hostName,
+            state: g.phase === 'lobby' ? 'setup' : g.phase === 'ended' ? 'over' : 'playing',
+            closed: g.botHost && !g.leaderId ? 'Playing alone with bots' : g.phase !== 'lobby' ? 'Already started' : g.players.length >= MAX_GUESTS ? 'Full' : here ? null : 'The host is away',
+          };
+        }),
+      seat: (code, token) => {
+        const g = games.get(code);
+        if (!g) return null;
+        if (token === g.hostToken) return { host: true };
+        const p = g.players.find((x) => x.token === token && !x.banned);
+        return p ? { host: p.id === g.leaderId } : null;
+      },
+      bars: (code, device) => !!games.get(code)?.bannedIds.has(`d:${device}`),
+    },
+  },
+});
 
 /** Forget a party only once nobody at all has been connected to it for 45 minutes. A finished party stays open like any other. */
 setInterval(() => {

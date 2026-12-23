@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ROUNDS, type GameView, type LiveTile } from '../../shared/types.ts';
 import { leaveSeat, send } from './net.ts';
+import { Online } from './Online.tsx';
 import { HouseView } from './HouseView.tsx';
 import { LivingRoom, deskOn } from './LivingRoom.tsx';
 import { PhotoViewer } from './Gallery.tsx';
@@ -103,6 +104,7 @@ export function GameScreen({ view }: { view: GameView }) {
         <span className="pill">{roundLabel}</span>
         {isHost && <CopyButton text={`${location.origin}/?code=${view.code}`} label={`Party code ${view.code} · copy link`} className="btn tiny" />}
         <span className="grow" />
+        <Online room="house" code={view.code} onLeave={leaveSeat} />
         {me && (
           <>
             {!me.out && view.phase !== 'night' && (

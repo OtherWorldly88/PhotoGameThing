@@ -3,7 +3,8 @@ import { AVATARS, type Avatar } from '../../shared/types.ts';
 import { send } from './net.ts';
 import { AvatarImg, Modal, Panel, art } from './ui.tsx';
 import { setTourWanted, tourWanted } from './Tour.tsx';
-import { isAdult, loadProfile, saveProfile, setAdult, whereIs, type GameId } from './profile.ts';
+import { Online } from './Online.tsx';
+import { isAdult, loadProfile, saveProfile, setAdult, takeLetIn, whereIs, type GameId } from './profile.ts';
 
 /** The pages of the games that aren't the house party. */
 const PAGES: Partial<Record<GameId, string>> = { code: '/code.html', strat: '/stratehoe.html' };
@@ -36,6 +37,7 @@ export function Landing({ kicked, lost }: { kicked: boolean; lost?: boolean }) {
     void whereIs(linkCode).then((game) => {
       if (!live) return;
       if (game && PAGES[game]) location.replace(`${PAGES[game]}?code=${linkCode}`);
+      else if (game === 'house' && takeLetIn(linkCode) && isAdult() && saved.name) send({ t: 'joinGame', code: linkCode, name: saved.name, avatar: saved.avatar });
       else if (game === 'house') {
         setInvited(linkCode);
         setStep((st) => (st === 'gate' ? 'gate' : 'who'));
@@ -45,7 +47,7 @@ export function Landing({ kicked, lost }: { kicked: boolean; lost?: boolean }) {
     return () => {
       live = false;
     };
-  }, [linkCode]);
+  }, [linkCode, saved]);
 
   const ready = !!name.trim();
   const enter = () => {
@@ -177,6 +179,7 @@ export function Landing({ kicked, lost }: { kicked: boolean; lost?: boolean }) {
               </div>
               <p className="small muted">A code from any game takes you straight to its room.</p>
             </Panel>
+            <Online name={name.trim()} avatar={avatar} panel />
             <div className="fh-games">
               <button className="fh-game" onClick={() => setStep('house')}>
                 <span className="fh-art" style={{ backgroundImage: `url(${art('bg_house')})` }} />
@@ -222,6 +225,7 @@ export function Landing({ kicked, lost }: { kicked: boolean; lost?: boolean }) {
               <button className="btn tiny ghost" onClick={() => setRules(true)}>
                 How it plays
               </button>
+              <Online name={name.trim()} avatar={avatar} />
             </div>
             <div className="landing-split">
               <Panel title="Play as a guest">

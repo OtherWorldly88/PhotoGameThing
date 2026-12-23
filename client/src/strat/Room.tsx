@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { numbered, type Box } from '../../../shared/strat/layout.ts';
 import type { StratMember, StratView } from '../../../shared/strat/room.ts';
 import { Face } from '../code/Face.tsx';
-import { setMusic, setSound, useMusicOn, useSoundOn, useThinkingMusic } from '../code/sound.ts';
+import { play, setMusic, setSound, useMusicOn, useSoundOn, useThinkingMusic } from '../code/sound.ts';
+import { Online } from '../Online.tsx';
 import { CopyButton, Modal, Panel } from '../ui.tsx';
 import { Battle } from './Battle.tsx';
 import { Board } from './Board.tsx';
@@ -18,6 +19,8 @@ import { Prepare } from './Prepare.tsx';
 import { Requests, WatchBar } from './Watch.tsx';
 
 type Tab = 'game' | 'team' | 'chat';
+
+const asked = () => play('join');
 
 export function Room({ view }: { view: StratView }) {
   const soundOn = useSoundOn();
@@ -58,6 +61,7 @@ export function Room({ view }: { view: StratView }) {
           </>
         )}
         <span className="grow" />
+        <Online room="strat" code={view.code} onLeave={leave} onAsked={asked} />
         <button className="btn tiny" onClick={help.show}>
           <span className="cc-long">How to play</span>
           <span className="cc-short">Help</span>
