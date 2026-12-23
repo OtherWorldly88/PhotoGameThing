@@ -141,8 +141,8 @@ export class StratRoom {
     this.say(`${m.name} joined the ${side === 'attacker' ? 'attackers' : 'defenders'}.`);
     return null;
   }
-  say(text: string, by: Member | null = null, team = false) {
-    this.chat.push({ id: ++this.chatId, name: by?.name ?? '', avatar: by?.avatar ?? null, text, by: by?.id ?? null, ...(team && by && by.side !== 'watcher' ? { team: by.side } : {}) });
+  say(text: string, by: Member | null = null, team = false, photo?: string) {
+    this.chat.push({ id: ++this.chatId, name: by?.name ?? '', avatar: by?.avatar ?? null, text, by: by?.id ?? null, ...(team && by && by.side !== 'watcher' ? { team: by.side } : {}), ...(photo ? { photo } : {}) });
     if (this.chat.length > 150) this.chat.shift();
   }
 
@@ -351,7 +351,9 @@ export class StratRoom {
     switch (m.t) {
       case 'chat': {
         const text = withEmojis(String(m.text ?? '').trim().slice(0, 300));
-        if (text) this.say(text, me, m.team === true && !this.solo);
+        // only about the photo they really have open
+        const about = typeof m.photo === 'string' && m.photo === me.viewing && this.wonBy(me) ? m.photo : undefined;
+        if (text) this.say(text, me, m.team === true && !this.solo, about);
         return null;
       }
       case 'setup':

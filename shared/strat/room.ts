@@ -50,6 +50,8 @@ export interface StratChat {
   by: string | null;
   /** only this side can read it */
   team?: Side;
+  /** said by a winner while they had this photo open */
+  photo?: string;
 }
 /** A message that starts with /t is for the sender's team, and one with /m for everyone. Null if it says neither. */
 export function chatCommand(raw: string): { team: boolean | null; text: string } {
@@ -144,7 +146,7 @@ export type StratMsg =
   | { t: 'join'; code: string; name: string; avatar: Avatar; device?: string }
   | { t: 'resume'; code: string; token: string }
   | { t: 'leave' }
-  | { t: 'chat'; text: string; team?: boolean }
+  | { t: 'chat'; text: string; team?: boolean; photo?: string }
   | { t: 'setup'; settings: Partial<StratSettings> }
   | { t: 'askJoin'; side: Side | null }
   | { t: 'letIn'; id: string; yes: boolean }

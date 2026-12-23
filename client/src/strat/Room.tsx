@@ -1,16 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
-import { EMOJIS } from '../../../shared/code.ts';
 import { numbered, type Box } from '../../../shared/strat/layout.ts';
-import { chatCommand } from '../../../shared/strat/room.ts';
 import type { StratMember, StratView } from '../../../shared/strat/room.ts';
 import { Face } from '../code/Face.tsx';
-import { play, setMusic, setSound, useMusicOn, useSoundOn, useThinkingMusic } from '../code/sound.ts';
+import { setMusic, setSound, useMusicOn, useSoundOn, useThinkingMusic } from '../code/sound.ts';
 import { CopyButton, Modal, Panel } from '../ui.tsx';
 import { Battle } from './Battle.tsx';
 import { Board } from './Board.tsx';
 import { HowTo, useHowTo } from './HowTo.tsx';
 import { Lobby } from './Lobby.tsx';
 import { act, defendersOwn, leave, send, useSecondsLeft } from './net.ts';
+import { Talk } from './Talk.tsx';
 import { TurnCall } from './TurnCall.tsx';
 import { useNews } from './news.ts';
 import { PhotoList } from './Photos.tsx';
@@ -399,92 +398,5 @@ function EndGame({ view }: { view: StratView }) {
         </Modal>
       )}
     </>
-  );
-}
-
-/** One chat window. Lines for your side only are marked, and the buttons, /t or /m choose who hears what you say next. */
-function Talk({ view }: { view: StratView }) {
-  const [text, setText] = useState('');
-  const [picking, setPicking] = useState(false);
-  const [team, setTeam] = useState(false);
-  const mates = view.members.filter((m) => m.side === view.side && m.id !== view.you).map((m) => m.name);
-  const box = useRef<HTMLInputElement>(null);
-  const list = useRef<HTMLDivElement>(null);
-  const last = view.chat.at(-1)?.id;
-  useEffect(() => {
-    list.current?.scrollTo({ top: list.current.scrollHeight });
-  }, [last]);
-  const to = (t: boolean, name: string, short: string) => (
-    <button
-      type="button"
-      aria-pressed={team === t}
-      className={`${team === t ? 'on' : ''} ${t ? view.side : ''}`}
-      title={`Or type ${short} before your message`}
-      onClick={() => {
-        setTeam(t);
-        box.current?.focus();
-      }}
-    >
-      {name} <small>{short}</small>
-    </button>
-  );
-  /** Takes a /t or /m off the front as soon as it is typed, and talks there from then on. */
-  const typed = (raw: string) => {
-    // watchers have no team to talk to
-    if (view.side === 'watcher') return setText(raw);
-    const c = chatCommand(raw);
-    if (c.team !== null) setTeam(c.team);
-    setText(c.text);
-  };
-  return (
-    <Panel title="Chat" className="cc-talk">
-      <div className="cc-lines" ref={list} role="log">
-        {view.chat.map((c) => (
-          <p key={c.id} className={c.by ? (c.team ? `st-team-line ${c.team}` : '') : 'sys'}>
-            {c.avatar && <Face avatar={c.avatar} size={36} />}
-            <span>
-              {c.team && <b className="st-team-tag">&lt;TEAM&gt; </b>}
-              {c.by && <b>{c.name}: </b>}
-              {EMOJIS.includes(c.text) ? <span className="cc-sticker">{c.text}</span> : c.text}
-            </span>
-          </p>
-        ))}
-      </div>
-      {picking && (
-        <div className="cc-stickers" role="group" aria-label="Emojis">
-          {EMOJIS.map((s) => (
-            <button key={s} type="button" onClick={() => setText((t) => (t + s).slice(0, 300))} aria-label={`Add ${s}`}>
-              {s}
-            </button>
-          ))}
-        </div>
-      )}
-      {view.side !== 'watcher' && (
-        <div className="st-chats" role="group" aria-label="Who hears you">
-          {to(false, 'Main', '/m')}
-          {to(true, 'Team', '/t')}
-        </div>
-      )}
-      <form
-        className={team ? `st-to-team ${view.side}` : ''}
-        onSubmit={(e) => {
-          e.preventDefault();
-          // a bare "/t" or "/m" only changes who hears you
-          const c = view.side === 'watcher' ? { team: false, text } : chatCommand(`${text} `);
-          const mine = c.team ?? team;
-          setTeam(mine);
-          setText('');
-          if (!c.text.trim()) return;
-          send({ t: 'chat', text: c.text.trim(), team: mine });
-          play('send');
-        }}
-      >
-        <button type="button" className="btn small ghost cc-emoji" aria-pressed={picking} aria-label="Emojis" onClick={() => setPicking(!picking)}>
-          😊
-        </button>
-        <input ref={box} value={text} onChange={(e) => typed(e.target.value)} maxLength={300} placeholder={!team ? 'Say something to everyone' : mates.length ? 'Only your team sees this' : 'No teammates yet'} aria-label={team ? 'Message to your team' : 'Message to everyone'} />
-        <button className="btn small">Send</button>
-      </form>
-    </Panel>
   );
 }

@@ -402,6 +402,13 @@ describe('playing online', () => {
     assert.ok((await middle(prize(red.id).still, 0.4)) > 100, 'clear once open');
     assert.equal((await get(prize(blue.id).still)).status, 404, 'but not the other one');
     assert.equal((await get(bob.view.prize[0].still)).status, 404, 'nor for anyone else');
+    // the chat beside the open photo is the room's own, and marks what is said about it
+    ann.send({ t: 'chat', text: 'lovely', photo: red.id });
+    await until(() => bob.view.chat.some((c) => c.text === 'lovely' && c.photo === red.id) && dee.view.chat.some((c) => c.photo === red.id), 'a comment on the photo');
+    ann.send({ t: 'chat', text: 'not open', photo: blue.id });
+    bob.send({ t: 'chat', text: 'nor mine', photo: red.id });
+    await until(() => dee.view.chat.some((c) => c.text === 'not open') && dee.view.chat.some((c) => c.text === 'nor mine'), 'said');
+    assert.equal(dee.view.chat.filter((c) => c.photo).length, 1, 'only for the photo they have open');
     ann.send({ t: 'viewing', id: blue.id });
     await until(() => annTo(dee)?.now === blue.id, 'on to the next');
     assert.equal((await get(prize(red.id).still)).status, 404);

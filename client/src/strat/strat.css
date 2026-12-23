@@ -80,7 +80,7 @@
 
 /* the image, once the attackers have won it */
 .st-prize { display: block; padding: 0; width: min(100%, calc(100vh - 290px)); min-width: min(100%, 420px); aspect-ratio: 1; border: 5px solid #4a3020; border-radius: 10px; box-shadow: 0 0 0 3px var(--ink), 6px 8px 0 3px rgb(10 6 20 / .45); background: #4a3020; cursor: zoom-in; overflow: hidden; }
-.st-prize img, .st-viewer img { display: block; width: 100%; height: 100%; object-fit: contain; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.st-prize img, .st-opened img { display: block; width: 100%; height: 100%; object-fit: contain; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .st-prize { position: relative; }
 .st-prize.blurred { cursor: default; }
 .st-won { position: absolute; box-sizing: border-box; padding: 0; border: 2px solid rgb(255 255 255 / .75); border-radius: 4px; background: none; color: #1f140d; font: inherit; }
@@ -97,6 +97,23 @@ button.st-won:hover, button.st-won:focus-visible, .st-won.watched { border: 4px 
 .st-viewer.one h2 { margin: 4px 60px 8px 6px; }
 .st-opened { display: grid; place-items: center; width: min(100vw - 60px, (100dvh - 120px) * var(--ratio)); aspect-ratio: var(--ratio); background: #2a1d14; color: #fff4d0; }
 .st-viewer .modal-x { right: 14px; top: 14px; width: 40px; height: 40px; border: 3px solid var(--ink); border-radius: 50%; background: var(--parch); }
+/* the chat beside an open photo, or under it on a narrow screen */
+.modal.st-viewer.talking { display: grid; grid-template-columns: auto 330px; column-gap: 12px; align-items: center; }
+.st-viewer.talking h2 { grid-column: 1 / -1; }
+.st-viewer.talking .st-opened { width: min(100vw - 410px, (100dvh - 120px) * var(--ratio)); }
+.st-photo-chat { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.st-photo-chat h3 { margin: 0; }
+.st-room .st-photo-chat .cc-lines { height: min(50dvh, 420px); }
+.st-about { position: relative; box-sizing: border-box; min-width: 20px; min-height: 20px; background-repeat: no-repeat; }
+.st-about b { position: absolute; left: -5px; top: -5px; min-width: 15px; border: 1.5px solid var(--ink); border-radius: 999px; background: #f7c948; font-size: 10px; line-height: 13px; text-align: center; }
+@media (max-width: 820px) {
+  .modal.st-viewer.talking { grid-template-columns: minmax(0, 1fr); row-gap: 8px; justify-items: center; }
+  .st-viewer.talking h2 { justify-self: start; }
+  .st-viewer.talking .st-opened { width: min(100vw - 60px, max(100dvh - 390px, 160px) * var(--ratio)); }
+  .st-photo-chat { width: min(100vw - 60px, 560px); }
+  .st-photo-chat h3 { display: none; }
+  .st-room .st-photo-chat .cc-lines { height: 150px; min-height: 0; }
+}
 
 /* what a tap would do: every kind has its own sign as well as its own colour */
 .st-hint { position: absolute; pointer-events: none; display: grid; place-items: start end; }
