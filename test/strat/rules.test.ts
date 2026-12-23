@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { CAMP, held, inSight, newBoard, tileName, unitAt } from '../../shared/strat/board.ts';
+import { CAMP_ROWS, held, inSight, newBoard, tileName, unitAt } from '../../shared/strat/board.ts';
 import { fight, shoot, strikes } from '../../shared/strat/combat.ts';
 import { ITEMS, MATCHES, rulesFor, type Rules } from '../../shared/strat/config.ts';
 import { act, beginBattle, endTurn, newGame, releaseHolds, standDown } from '../../shared/strat/engine.ts';
@@ -15,6 +15,8 @@ import { boardFor, logFor, turnView } from '../../shared/strat/view.ts';
 const A = { side: 'attacker', id: 'ann' } as const;
 const B = { side: 'attacker', id: 'bob' } as const;
 const D = { side: 'defender', id: 'dee' } as const;
+/** The front row of the camp, above column x of an 8-wide board. */
+const camp = (x: number) => x - 8;
 const HERE: Here = { attacker: ['ann'], defender: ['dee'] };
 
 /** An 8 by 8 battle with nobody on the board but one far-off unit a side, so games don't end by accident. */
@@ -45,16 +47,48 @@ const ok = (e: string | null) => assert.equal(e, null);
 
 describe('the board', () => {
   it('has the size asked for at every player count', () => {
-    for (const [n, size] of [[1, 8], [2, 10], [3, 12], [4, 14], [5, 16]]) assert.equal(newBoard(rulesFor(n)).tiles.length, size * size);
+    for (const [n, size] of [[1, 12], [2, 14], [3, 16], [4, 18], [5, 20]]) assert.equal(newBoard(rulesFor(n)).tiles.length, size * size);
   });
   it('starts with every tile covered and the whole army off the board', () => {
     const g = newGame(rulesFor(1));
     assert.equal(held(g.board, 'attacker'), 0);
-    assert.ok(g.board.units.length === 14 && g.board.units.every((u) => u.at === CAMP));
+    assert.ok(g.board.units.every((u) => u.at < 0));
     assert.equal(tileName(at(0, 7), 8), 'A1');
   });
   it('gives the defender more fighting units than the attackers can have', () => {
     for (const m of Object.values(MATCHES)) assert.ok(m.limits.knight + m.limits.archer > m.army.knight + m.army.archer);
+  });
+});
+
+describe('the size of the board', () => {
+  it('can be chosen, and every match still fits and follows its own limits', () => {
+    for (let n = 1; n <= 5; n++)
+      for (const board of [8, 10, 12, 14, 16, 18, 20, 22, 24]) {
+        const r = rulesFor(n, 1, { board });
+        const g = newGame(r);
+        assert.equal(g.board.tiles.length, board * board);
+        assert.equal(new Set(g.board.units.map((u) => u.at)).size, g.board.units.length);
+        assert.ok(g.board.units.every((u) => u.at < 0 && u.at >= -CAMP_ROWS * board));
+        assert.ok(r.limits.wall < board);
+        suggestDefence(g.board, r);
+        assert.ok(spent(g.board, r) <= r.budget && placed(g.board).knight > 0);
+      }
+  });
+});
+
+describe('setting up the attack', () => {
+  it('moves units about the camp, trading places, and nowhere else', () => {
+    const r = rulesFor(1);
+    const g = newGame(r);
+    const [a, b] = g.board.units;
+    const [was, to] = [a.at, b.at];
+    ok(act(g, A, { t: 'arrange', unit: a.id, to }, r, HERE));
+    assert.deepEqual([a.at, b.at], [to, was]);
+    for (const bad of [0, 5, -CAMP_ROWS * r.board - 1, -1.5]) assert.ok(act(g, A, { t: 'arrange', unit: a.id, to: bad }, r, HERE));
+    assert.ok(act(g, D, { t: 'arrange', unit: a.id, to: was }, r, HERE), 'not by the defender');
+    assert.ok(boardFor(g, 'defender').units.every((u) => u.side === 'defender'), 'and the defender does not see it');
+    ok(act(g, A, { t: 'ready', on: true }, r, HERE));
+    assert.ok(act(g, A, { t: 'arrange', unit: a.id, to: was }, r, HERE), 'nor once ready');
   });
 });
 
@@ -64,32 +98,35 @@ describe('marching in', () => {
     b.g.board.tiles.forEach((t) => (t.owner = 'defender'));
     return b;
   };
-  it('works on any open tile of the top row, taking it for the cost of a step', () => {
+  it('is at the top of the unit\'s own column, from either row, for the cost of a step', () => {
     const { g, r, add, here } = fresh();
-    const k = add('attacker', 'knight', CAMP);
-    assert.deepEqual(steps(g.board, k, r).map((s) => s.to), [0, 1, 2, 3, 4, 5, 6], 'all but the tile a teammate stands on');
+    const k = add('attacker', 'knight', camp(3) - 8);
+    add('attacker', 'scout', camp(3));
+    assert.deepEqual(steps(g.board, k, r).map((s) => [s.to, s.cost]), [[at(3, 7), 2], [camp(2) - 8, 1], [camp(4) - 8, 1]]);
+    assert.ok(act(g, A, { t: 'move', unit: k.id, to: at(4, 7) }, r, here), 'not into the next column');
     assert.ok(act(g, A, { t: 'move', unit: k.id, to: at(3, 6) }, r, here), 'not straight into the second row');
     ok(act(g, A, { t: 'move', unit: k.id, to: at(3, 7) }, r, here));
     assert.equal(k.at, at(3, 7));
     assert.equal(g.board.tiles[k.at].owner, 'attacker');
     assert.equal(pointsFor(g, A), r.attackerAp - 2);
-    assert.ok(act(g, A, { t: 'move', unit: k.id, to: CAMP }, r, here), 'and there is no way back');
+    assert.ok(act(g, A, { t: 'move', unit: k.id, to: camp(3) }, r, here), 'and there is no way back');
   });
   it('is stopped by a wall, fights whoever is there, and sets off traps', () => {
     const { g, r, add, here } = fresh();
     g.board.tiles[at(0, 7)].structure = 'wall';
     g.board.tiles[at(1, 7)].trap = true;
     const e = add('defender', 'archer', at(2, 7));
-    const [a, b] = [add('attacker', 'knight', CAMP), add('attacker', 'knight', CAMP)];
+    const [a, b] = [add('attacker', 'knight', camp(0)), add('attacker', 'knight', camp(2))];
     assert.match(act(g, A, { t: 'move', unit: a.id, to: at(0, 7) }, r, here)!, /wall/);
+    ok(act(g, A, { t: 'move', unit: a.id, to: camp(1) }, r, here));
     ok(act(g, A, { t: 'move', unit: a.id, to: at(1, 7) }, r, here));
     ok(act(g, A, { t: 'move', unit: b.id, to: at(2, 7) }, r, here));
     assert.ok(!g.board.units.includes(a) && !g.board.units.includes(e) && b.at === at(2, 7));
   });
-  it('is the only thing a waiting unit can do, and nobody can reach it there', () => {
+  it('comes before any fighting, and nobody can reach a unit in the camp', () => {
     const { g, r, add, here } = fresh();
     const e = add('defender', 'knight', at(0, 7), true);
-    const a = add('attacker', 'archer', CAMP);
+    const a = add('attacker', 'archer', camp(0));
     assert.deepEqual(strikes(g.board, a, r), []);
     assert.deepEqual(strikes(g.board, e, r), []);
     assert.ok(act(g, A, { t: 'attack', unit: a.id, at: e.at }, r, here));
@@ -98,7 +135,7 @@ describe('marching in', () => {
     const { g, r, add, here } = fresh();
     g.board.units = g.board.units.filter((u) => u.side === 'defender');
     g.board.tiles[at(1, 7)].trap = true;
-    const [a] = [add('attacker', 'knight', CAMP), add('attacker', 'knight', CAMP)];
+    const [a] = [add('attacker', 'knight', camp(1)), add('attacker', 'knight', camp(5))];
     ok(act(g, A, { t: 'move', unit: a.id, to: at(1, 7) }, r, here));
     assert.equal(g.phase, 'battle');
   });
@@ -260,6 +297,25 @@ describe('archers, towers and walls', () => {
     g.board.tiles[a.at].owner = 'attacker';
     assert.equal(rangeOf(g.board, a, r), 1);
   });
+  it('shoot diagonally, but still move only straight', () => {
+    const { g, r, add, here } = battle();
+    const a = add('attacker', 'archer', at(3, 6));
+    const e = add('defender', 'archer', at(4, 5), true);
+    assert.equal(strikes(g.board, a, r)[0].target, e);
+    assert.ok(!steps(g.board, a, r).some((s) => s.to === e.at));
+    ok(act(g, A, { t: 'attack', unit: a.id, at: e.at }, r, here));
+    assert.ok(!g.board.units.includes(e));
+  });
+  it('wound a Knight with one arrow and bring it down with the next', () => {
+    const { g, r, add, here } = battle();
+    const a = add('attacker', 'archer', at(3, 6));
+    const k = add('defender', 'knight', at(3, 5), true);
+    ok(act(g, A, { t: 'attack', unit: a.id, at: k.at }, r, here));
+    assert.ok(k.hurt && g.board.units.includes(k));
+    assert.match(logFor(g, 'attacker').at(-1)!.text, /wounded/);
+    ok(act(g, A, { t: 'attack', unit: a.id, at: k.at }, r, here));
+    assert.ok(!g.board.units.includes(k));
+  });
   it('cannot shoot through a wall', () => {
     const { g } = battle();
     g.board.tiles[at(3, 4)].structure = 'wall';
@@ -275,7 +331,7 @@ describe('archers, towers and walls', () => {
     assert.equal(shoot(g.board, a, e, r), 'win');
     assert.equal(fight(g.board, k, e, r), 'win');
     g.board.tiles[e.at].structure = 'tower';
-    assert.equal(shoot(g.board, a, e, r), 'nothing');
+    assert.equal(shoot(g.board, a, e, r), 'wound');
     assert.equal(fight(g.board, k, e, r), 'both');
   });
   it('gives the tower to attackers who take it', () => {
@@ -353,7 +409,7 @@ describe('traps and Bombers', () => {
 
 describe('preparing', () => {
   it('keeps to the budget, the limits and the defender\'s side', () => {
-    const r = rulesFor(1);
+    const r = rulesFor(1, 1, { board: 8 });
     const b = newBoard(r);
     assert.match(place(b, 'knight', at(0, 7), r)!, /top row/);
     for (let i = 0; i < r.limits.wall; i++) ok(place(b, 'wall', 63 - i, r));
@@ -590,8 +646,8 @@ it('stays lawful through hundreds of random moves', () => {
       const near = steps(g.board, u, r);
       const what = rnd(12);
       act(g, me, what < 8 && near.length ? { t: 'move', unit: u.id, to: near[rnd(near.length)].to } : what < 9 ? { t: 'reclaim', at: to } : what < 11 ? { t: 'attack', unit: u.id, at: strikes(g.board, u, r)[0]?.target.at ?? to } : { t: 'endTurn', on: true }, r, here);
-      const out = g.board.units.filter((x) => x.at !== CAMP);
-      assert.equal(new Set(out.map((x) => x.at)).size, out.length, 'one unit to a tile');
+      const out = g.board.units.filter((x) => x.at >= 0);
+      assert.equal(new Set(g.board.units.map((x) => x.at)).size, g.board.units.length, 'one unit to a tile');
       assert.ok(out.every((x) => g.board.tiles[x.at].structure !== 'wall'), 'nobody stands on a wall');
       assert.ok(out.every((x) => x.kind === 'scout' || g.board.tiles[x.at].owner === x.side), 'units hold the land they stand on');
       assert.ok(g.ap.shared >= 0 && Object.values(g.ap.by).every((v) => v >= 0), 'no negative points');

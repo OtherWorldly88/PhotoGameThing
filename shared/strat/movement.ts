@@ -1,5 +1,5 @@
 // Where a unit may step, and what the step costs. Browsers use this to light up tiles; the server uses it to decide.
-import { unitAt, within } from './board.ts';
+import { isCampSpot, unitAt, within } from './board.ts';
 import { fight, type Outcome } from './combat.ts';
 import type { Rules } from './config.ts';
 import { blocksWay } from './structures.ts';
@@ -25,6 +25,7 @@ export const NO_STEP: Record<NoStep, string> = {
 
 export function stepTo(b: Board, u: Unit, to: number, r: Rules): Step | NoStep {
   if (!within(b, u).includes(to)) return 'far';
+  if (isCampSpot(to, b.size)) return unitAt(b, to) ? 'friend' : { to, cost: r.cost.move, captures: false, blast: false };
   const tile = b.tiles[to];
   const blast = u.kind === 'bomber' && tile.structure !== null;
   if (blocksWay(b, to) && !blast) return 'wall';

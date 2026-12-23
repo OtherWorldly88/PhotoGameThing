@@ -1,11 +1,11 @@
 // The referee: every move goes through act(), which either changes the game or says why not. It knows nothing about screens,
 // sockets or clocks, so tests, bots and the server all use it the same way.
-import { newBoard, onBoard, tileName, unitAt, unitById } from './board.ts';
+import { isCampSpot, newBoard, onBoard, tileName, unitAt, unitById } from './board.ts';
 import { fight, strikes, type Outcome } from './combat.ts';
 import type { Rules } from './config.ts';
 import { NO_STEP, stepTo } from './movement.ts';
 import { dealPoints, pointsFor, spend, teamPoints, toShared } from './points.ts';
-import { clearDefence, clearTile, muster, place, suggestDefence } from './prep.ts';
+import { arrange, clearDefence, clearTile, muster, place, suggestDefence } from './prep.ts';
 import { blowUp } from './structures.ts';
 import { attackersHoldEnough, whyNotReclaim } from './territory.ts';
 import { springTrap } from './traps.ts';
@@ -135,7 +135,7 @@ export function act(g: GameState, me: Actor, a: Action, r: Rules, here: Here, no
       return null;
     case 'move':
     case 'attack': {
-      if (!onBoard(g.board, a.t === 'move' ? a.to : a.at)) return "That isn't a tile.";
+      if (!onBoard(g.board, a.t === 'move' ? a.to : a.at) && !(a.t === 'move' && isCampSpot(a.to, g.board.size))) return "That isn't a tile.";
       const u = mine(g, me, a.unit);
       if (typeof u === 'string') return u;
       const e = a.t === 'move' ? move(g, me, u, a.to, r) : strike(g, me, u, a.at, r);
@@ -205,6 +205,10 @@ function move(g: GameState, me: Actor, u: Unit, to: number, r: Rules): string | 
   if (typeof s === 'string') return NO_STEP[s];
   if (pointsFor(g, me) < s.cost) return s.cost > 1 ? `That step costs ${s.cost} action points.` : 'You have no action points left.';
   spend(g, me, s.cost);
+  if (isCampSpot(to, b.size)) {
+    u.at = to;
+    return null;
+  }
   const name = tileName(to, b.size);
 
   if (s.blast) {
@@ -253,7 +257,10 @@ function strike(g: GameState, me: Actor, u: Unit, at: number, r: Rules): string 
   if (s.outcome === 'win') {
     remove(g, s.target);
     note(g, `${who(u, r)} shot ${lower(who(s.target, r))} at ${name}.`, 'shot', at);
-  } else note(g, `${who(u, r)} shot at ${lower(who(s.target, r))} at ${name}, but the arrow did nothing.`, 'shot', at);
+  } else {
+    s.target.hurt = true;
+    note(g, `${who(u, r)} wounded ${lower(who(s.target, r))} at ${name}. One more arrow will bring it down.`, 'shot', at);
+  }
   return null;
 }
 
@@ -283,7 +290,7 @@ function actPrep(g: GameState, me: Actor, a: Action, r: Rules, here: Here): stri
     return null;
   }
   if (g.ready.includes(me.id)) return 'You said you were ready. Take that back to change your setup.';
-  if (me.side === 'attacker') return 'Wait for the battle to begin.';
+  if (me.side === 'attacker') return a.t === 'arrange' ? arrange(b, a.unit, a.to) : 'Wait for the battle to begin.';
   switch (a.t) {
     case 'place':
       return place(b, a.item, a.at, r);

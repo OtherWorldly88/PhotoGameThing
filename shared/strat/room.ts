@@ -35,6 +35,8 @@ export interface StratMember {
   ap: number;
   passed: boolean;
   done: boolean;
+  /** after the attackers have won: whether this one has the image open, or has had. Only the defenders and they themselves are told. */
+  viewing?: 'now' | 'seen';
 }
 export interface StratChat {
   id: number;
@@ -96,6 +98,7 @@ export type StratMsg =
   | { t: 'dropPhoto'; id: string }
   | { t: 'placePhoto'; id: string; box: Box; fit?: Fit }
   | { t: 'evenPhotos' }
+  | { t: 'viewing'; on: boolean }
   | { t: 'start' }
   | { t: 'again' }
   | { t: 'kick'; id: string }

@@ -4,7 +4,7 @@ import type { Rules } from './config.ts';
 import { defenceBonus, rangeOf } from './structures.ts';
 import type { Board, Unit } from './types.ts';
 
-export type Outcome = 'win' | 'lose' | 'both' | 'nothing';
+export type Outcome = 'win' | 'lose' | 'both' | 'wound';
 
 const attackRank = (u: Unit, target: Unit, r: Rules) => r.units[u.kind].rank + (r.matchups[u.kind]?.[target.kind] ?? 0);
 const defenceRank = (b: Board, target: Unit, r: Rules) => r.units[target.kind].rank + defenceBonus(b, target, r);
@@ -15,10 +15,10 @@ export function fight(b: Board, u: Unit, target: Unit, r: Rules): Outcome {
   const d = attackRank(u, target, r) - defenceRank(b, target, r);
   return d > 0 ? 'win' : d < 0 ? 'lose' : 'both';
 }
-/** An arrow. The archer is never hurt by its own shot. */
+/** An arrow. The archer is never hurt by its own shot. One that can't bring its target down wounds it, and the next one will. */
 export function shoot(b: Board, u: Unit, target: Unit, r: Rules): Outcome {
   const d = attackRank(u, target, r) - defenceRank(b, target, r);
-  return d > 0 || (d === 0 && r.arrowsWinTies) ? 'win' : 'nothing';
+  return target.hurt || d > 0 || (d === 0 && r.arrowsWinTies) ? 'win' : 'wound';
 }
 
 export interface Strike {

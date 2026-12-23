@@ -11,6 +11,7 @@ import { Lobby } from './Lobby.tsx';
 import { act, defendersOwn, leave, send, useSecondsLeft } from './net.ts';
 import { useNews } from './news.ts';
 import { PhotoList } from './Photos.tsx';
+import { Prize } from './Prize.tsx';
 import { Prepare } from './Prepare.tsx';
 
 type Tab = 'game' | 'team' | 'chat';
@@ -22,7 +23,11 @@ export function Room({ view }: { view: StratView }) {
   useThinkingMusic(view.phase === 'battle', 'boss');
   const { bursts, headline } = useNews(view);
   const [tab, setTab] = useState<Tab>('game');
-  const [zoom, setZoom] = useState(false);
+  const [zoomed, setZoom] = useState<boolean | null>(null);
+  // big boards start with tiles large enough to tap on a phone
+  const zoom = zoomed ?? (window.innerWidth <= 760 && view.rules.board > 14);
+  const [field, setField] = useState(false);
+  const prize = view.phase === 'over' && view.winner === 'attacker' && !!view.picture;
   const [whole, setWhole] = useState(false);
   const [help, setHelp] = useState(() => {
     try {
@@ -92,19 +97,28 @@ export function Room({ view }: { view: StratView }) {
                     {headline.text}
                   </div>
                 )}
-                {view.phase === 'prep' ? (
+                {prize && !field ? (
+                  <Prize view={view} />
+                ) : view.phase === 'prep' ? (
                   <Prepare view={view} zoom={zoom} whole={whole} />
                 ) : view.phase === 'battle' ? (
                   <Battle view={view} bursts={bursts} zoom={zoom} whole={whole} />
                 ) : (
-                  <Board board={view.board!} rules={view.rules} picture={view.picture} whole={whole || (view.winner === 'attacker' && view.rules.win.showPicture)} zoom={zoom} />
+                  <Board board={view.board!} rules={view.rules} picture={view.picture} whole={whole || prize} zoom={zoom} />
                 )}
               </div>
               <div className="st-looks">
-                <button className="btn tiny ghost" aria-pressed={zoom} onClick={() => setZoom(!zoom)}>
-                  {zoom ? 'Fit the board' : 'Bigger tiles'}
-                </button>
-                {view.side === 'defender' && view.phase !== 'prep' && (
+                {prize && (
+                  <button className="btn tiny ghost" aria-pressed={field} onClick={() => setField(!field)}>
+                    {field ? 'Clear the board' : 'Show how the battle ended'}
+                  </button>
+                )}
+                {(!prize || field) && (
+                  <button className="btn tiny ghost" aria-pressed={zoom} onClick={() => setZoom(!zoom)}>
+                    {zoom ? 'Fit the board' : 'Bigger tiles'}
+                  </button>
+                )}
+                {view.side === 'defender' && view.phase !== 'prep' && !prize && (
                   <button className="btn tiny ghost" aria-pressed={whole} onClick={() => setWhole(!whole)}>
                     {whole ? 'Cover the picture' : 'Look at the whole picture'}
                   </button>
@@ -256,6 +270,7 @@ function Team({ view }: { view: StratView }) {
   const doing = (m: StratMember) => {
     if (!m.connected) return 'away';
     if (view.phase === 'prep') return m.ready ? 'ready' : 'setting up';
+    if (m.viewing) return m.viewing === 'now' ? 'viewing the image now' : 'has viewed the image';
     if (!playing(m)) return m.side === 'defender' ? 'defending' : 'attacking';
     const unit = Object.entries(view.held).find(([, by]) => by === m.id)?.[0];
     const kind = unit && view.board?.units.find((u) => u.id === unit)?.kind;

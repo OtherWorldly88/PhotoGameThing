@@ -349,13 +349,15 @@ Attackers are never sent traps, unseen units, the defence's points, or how many 
 
 ### Assumptions to confirm
 
-- Ranks: Knight 3, Archer 2, Scout 1, Bomber 0. Equal ranks both fall, and an arrow that equals its target's rank still hits. A tower adds 1 when attacked.
-- Movement and arrows go up, down, left and right only. Walls stop arrows; units and scenery do not.
+- Ranks: Knight 3, Archer 2, Scout 1, Bomber 0. Equal ranks both fall, and an arrow that equals its target's rank still fells it. A weaker arrow wounds, and the next arrow from anyone brings the target down, so a Knight takes two. A tower adds 1 when attacked.
+- Movement goes up, down, left and right only. Arrows also go diagonally. Walls stop arrows; units and scenery do not.
 - A trap destroys any attacker. Scouts and Bombers can't start a fight and are lost if they walk into a hidden enemy.
 - Bombers can take land like other units. A blast leaves the tile with its owner.
 - Attackers see walls and towers once the battle starts. A defender's unit shows itself when it fights and is hidden again when it moves. The defender sees every attacker.
-- Test win conditions: attackers win on holding 45% of the board, and see the whole picture. The defender wins after 15 rounds, or when no attacker is left who can take land.
-- Both sides set up at the same time, unseen by each other. Attackers start off the board, so the whole picture begins covered. Any waiting unit can march in on any open tile of the top row, for the cost of a step. The defence must leave that row empty while setting up (`landingRows`), but can move there afterwards.
+- Test win conditions: attackers win on holding 40% of the board, and see the whole picture. The defender wins after 15 rounds, or when no attacker is left who can take land.
+- Both sides set up at the same time, unseen by each other. Attackers start off the board, so the whole picture begins covered. They set their army up in two camp rows above it, unseen by the defence until the battle, and each unit marches in at the top of its own column for the cost of a step. Shifting along the camp costs 1. The defence must leave that row empty while setting up (`landingRows`), but can move there afterwards.
+- The board is 12 to 20 tiles wide depending on the number of attackers. A host can pick 8 to 24, and the armies and points are scaled to match.
+- When the attackers win, the board is cleared and they can open the image, with their name on it. The defenders see who has it open and who has viewed it.
 - Team vs team: up to five on each side. Defenders share one army, one budget and their action points, just as attackers do. Each extra defender adds 2 points to the defence and 2 to the attack, and takes 4 off the defence's budget (`EXTRA_DEFENDER`).
 - Defenders on a team see each other's photos in full, with the viewer's name across them.
 - A player away for 20 seconds hands their points to the team. Anyone away for 5 minutes leaves the room, and the battle ends if that leaves a side empty. Rooms are kept in memory, so a server restart ends them.

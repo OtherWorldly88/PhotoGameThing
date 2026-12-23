@@ -34,20 +34,16 @@
 .st-ending .st-turn { flex: 1 1 260px; }
 
 /* the board fills the space it has, and never grows taller than the window */
-.st-scroll { width: min(100%, calc(100vh - var(--room, 250px))); min-width: min(100%, 420px); max-width: 100%; border: 5px solid #4a3020; border-radius: 10px; box-shadow: 0 0 0 3px var(--ink), 6px 8px 0 3px rgb(10 6 20 / .45); background: #4a3020; }
+.st-scroll { width: min(100%, calc((100vh - var(--room, 250px)) * var(--n, 1) / var(--rows, 1))); min-width: min(100%, 420px); max-width: 100%; border: 5px solid #4a3020; border-radius: 10px; box-shadow: 0 0 0 3px var(--ink), 6px 8px 0 3px rgb(10 6 20 / .45); background: #4a3020; }
 .st-tabs ~ .st-scroll { --room: 330px; }
-.st-camp ~ .st-scroll { --room: 322px; }
 .st-tools ~ .st-scroll { --room: 370px; }
 .st-scroll.zoomed { overflow: auto; max-height: calc(100vh - 160px); }
 .st-board { position: relative; aspect-ratio: 1; background: #7a9a48 url(/art/strat_land.webp) center / cover; overflow: hidden; user-select: none; -webkit-user-select: none; }
-.zoomed .st-board { width: max(130%, calc(var(--n) * 58px)); }
-/* the attackers' camp, off the board: one button for each kind of unit still waiting */
-.st-camp { width: 100%; box-sizing: border-box; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; padding: 6px 12px; background: #5b2a24; color: #fbf1dc; border: 3px solid var(--ink); border-radius: 12px; }
-.st-camp > span { font-weight: 600; font-size: 14.5px; margin-right: 4px; }
-.st-camp button { display: flex; align-items: center; gap: 5px; padding: 2px 9px 2px 4px; border: 2px solid var(--ink); border-radius: 10px; background: var(--parch); color: var(--ink); font: inherit; font-size: 15px; cursor: pointer; }
-.st-camp button .st-art { width: 34px; height: 34px; }
-.st-camp button.on { background: var(--gold); outline: 3px solid #fff4d0; }
-.st-camp button:disabled { cursor: default; } .st-camp button.none { opacity: .45; }
+.zoomed .st-board, .zoomed .st-camp { width: max(130%, calc(var(--n) * 58px)); }
+/* the attackers' camp: rows off the board, straight above it */
+.st-camp { position: relative; aspect-ratio: var(--n) / 2; background: #6b4a33 repeating-linear-gradient(115deg, #0000 0 14px, #00000014 14px 28px); border-bottom: 4px solid #2c1d16; }
+.st-camp .st-tiles { grid-template-rows: repeat(2, 1fr); }
+.st-camp .st-tile { box-shadow: inset 0 0 0 1px rgb(255 235 200 / .16); }
 .st-tiles { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(var(--n), 1fr); grid-template-rows: repeat(var(--n), 1fr); }
 .st-tile { position: relative; min-width: 0; min-height: 0; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; box-shadow: inset 0 0 0 1px rgb(28 36 14 / .28); touch-action: manipulation; }
 .st-tile.attacker { background: #a8825433; box-shadow: inset 0 0 0 1px rgb(255 244 214 / .35); }
@@ -69,7 +65,14 @@
 .st-unit.on { animation: stBob .8s ease-in-out infinite alternate; z-index: 2; }
 @keyframes stBob { to { transform: translateY(-7%); } }
 .st-unit.held .st-art { outline: 3px solid var(--gold); outline-offset: 1px; border-radius: 50%; }
+.st-hurt { position: absolute; left: 0; top: 0; font-style: normal; font-size: clamp(9px, 1.3vw, 18px); line-height: 1; }
 .st-holder { position: absolute; left: 50%; bottom: -2px; transform: translateX(-50%); padding: 0 5px; border-radius: 6px; background: var(--ink); color: #fff; font-size: 10px; line-height: 14px; white-space: nowrap; max-width: 170%; overflow: hidden; text-overflow: ellipsis; }
+
+/* the image, once the attackers have won it */
+.st-prize { display: block; padding: 0; width: min(100%, calc(100vh - 290px)); min-width: min(100%, 420px); aspect-ratio: 1; border: 5px solid #4a3020; border-radius: 10px; box-shadow: 0 0 0 3px var(--ink), 6px 8px 0 3px rgb(10 6 20 / .45); background: #4a3020; cursor: zoom-in; overflow: hidden; }
+.st-prize img, .st-viewer img { display: block; width: 100%; height: 100%; object-fit: contain; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.modal.st-viewer { width: min(100vw - 40px, 100dvh - 40px); max-width: none; max-height: none; padding: 8px; box-sizing: border-box; }
+.st-viewer .modal-x { right: 14px; top: 14px; width: 40px; height: 40px; border: 3px solid var(--ink); border-radius: 50%; background: var(--parch); }
 
 /* what a tap would do: every kind has its own sign as well as its own colour */
 .st-hint { position: absolute; pointer-events: none; display: grid; place-items: start end; }
@@ -150,7 +153,6 @@
   .st-turn { flex: 1 1 auto; } .st-turn b { font-size: 17px; }
   .st-points b { font-size: 18px; } .st-points span { padding: 0 7px; }
   .st-land { flex: 1 1 100%; order: 5; } .st-meter { height: 9px; }
-  .st-camp { padding: 4px 6px; gap: 4px; } .st-camp > span { flex: 1 1 100%; font-size: 13px; } .st-camp button { flex: 1; justify-content: center; padding: 1px 4px; }
   .st-bar { padding: 6px 8px; min-height: 0; } .st-bar small { font-size: 12.5px; }
   .st-tools { gap: 4px; } .st-tools button { grid-template-columns: 30px minmax(0, 1fr); padding: 3px 5px; border-width: 2px; } .st-tools button > :first-child { width: 30px; height: 30px; }
   .st-tools button b { font-size: 13px; } .st-tools button small { font-size: 10.5px; }

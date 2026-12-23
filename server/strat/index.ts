@@ -58,7 +58,10 @@ export function stratehoe(io: Server, { allow, clientIp, page, taken }: Deps) {
   const presence = (room: StratRoom) => {
     const here = new Set([...seats.values()].filter((s) => s.room === room).map((s) => s.memberId));
     for (const m of room.members) {
-      if (m.connected && !here.has(m.id)) m.awaySince = Date.now();
+      if (m.connected && !here.has(m.id)) {
+        m.awaySince = Date.now();
+        if (m.viewing) m.viewing = 'seen';
+      }
       m.connected = here.has(m.id);
     }
     room.emptySince = here.size ? null : (room.emptySince ?? Date.now());

@@ -46,7 +46,7 @@ export interface Rules extends MatchRules {
     defence: number;
     range: number;
   };
-  /** PROVISIONAL. An arrow that only equals its target's rank still brings it down. */
+  /** PROVISIONAL. An arrow that only equals its target's rank still brings it down. A weaker one wounds. */
   arrowsWinTies: boolean;
   /** PROVISIONAL. Whether units (of either side) stop an arrow. Walls always do. */
   unitsBlockArrows: boolean;
@@ -69,11 +69,11 @@ export interface Rules extends MatchRules {
 // Tuned by letting computer players play each other (npm run simulate:strat) until the attackers won roughly half the games.
 // Real players will differ: this is a starting point for playtests, nothing more.
 export const MATCHES: Record<number, MatchRules> = {
-  1: { board: 8, army: { scout: 2, knight: 6, archer: 3, bomber: 3 }, budget: 42, limits: { knight: 7, archer: 4, wall: 5, tower: 2, trap: 3 }, attackerAp: 12, defenderAp: 3 },
-  2: { board: 10, army: { scout: 3, knight: 8, archer: 4, bomber: 4 }, budget: 62, limits: { knight: 10, archer: 5, wall: 7, tower: 3, trap: 5 }, attackerAp: 20, defenderAp: 4 },
-  3: { board: 12, army: { scout: 4, knight: 11, archer: 5, bomber: 4 }, budget: 80, limits: { knight: 13, archer: 6, wall: 8, tower: 4, trap: 7 }, attackerAp: 30, defenderAp: 5 },
-  4: { board: 14, army: { scout: 4, knight: 14, archer: 6, bomber: 4 }, budget: 98, limits: { knight: 16, archer: 8, wall: 10, tower: 5, trap: 9 }, attackerAp: 40, defenderAp: 7 },
-  5: { board: 16, army: { scout: 5, knight: 17, archer: 6, bomber: 4 }, budget: 114, limits: { knight: 20, archer: 9, wall: 12, tower: 6, trap: 11 }, attackerAp: 50, defenderAp: 8 },
+  1: { board: 12, army: { scout: 3, knight: 10, archer: 4, bomber: 3 }, budget: 62, limits: { knight: 11, archer: 5, wall: 8, tower: 3, trap: 5 }, attackerAp: 21, defenderAp: 5 },
+  2: { board: 14, army: { scout: 3, knight: 13, archer: 5, bomber: 4 }, budget: 84, limits: { knight: 14, archer: 7, wall: 9, tower: 4, trap: 7 }, attackerAp: 28, defenderAp: 6 },
+  3: { board: 16, army: { scout: 4, knight: 16, archer: 6, bomber: 5 }, budget: 100, limits: { knight: 17, archer: 9, wall: 11, tower: 5, trap: 9 }, attackerAp: 39, defenderAp: 8 },
+  4: { board: 18, army: { scout: 4, knight: 19, archer: 7, bomber: 5 }, budget: 120, limits: { knight: 20, archer: 11, wall: 13, tower: 6, trap: 11 }, attackerAp: 46, defenderAp: 9 },
+  5: { board: 20, army: { scout: 5, knight: 22, archer: 8, bomber: 5 }, budget: 140, limits: { knight: 24, archer: 12, wall: 15, tower: 7, trap: 13 }, attackerAp: 60, defenderAp: 11 },
 };
 
 const COMMON: Omit<Rules, keyof MatchRules> = {
@@ -92,12 +92,14 @@ const COMMON: Omit<Rules, keyof MatchRules> = {
   unitsBlockArrows: false,
   hideAgainOnMove: true,
   landingRows: 1,
-  win: { share: 0.45, rounds: 15, showPicture: true },
+  win: { share: 0.4, rounds: 15, showPicture: true },
   holdSeconds: 30,
 };
 
 /** The few numbers a host can change for one room, to try out a different balance. */
 export interface Tune {
+  /** tiles along each side */
+  board: number;
   attackerAp: number;
   defenderAp: number;
   budget: number;
@@ -105,14 +107,22 @@ export interface Tune {
   share: number;
   rounds: number;
 }
-export const TUNE_LIMITS: Record<keyof Tune, [number, number]> = { attackerAp: [2, 60], defenderAp: [1, 60], budget: [6, 300], share: [30, 95], rounds: [3, 60] };
+export const TUNE_LIMITS: Record<keyof Tune, [number, number]> = { board: [8, 24], attackerAp: [2, 150], defenderAp: [1, 60], budget: [6, 300], share: [30, 95], rounds: [3, 60] };
 
 /** PROVISIONAL. What each defender after the first changes, in team against team, so everyone has something to do. */
 export const EXTRA_DEFENDER = { defenderAp: 2, attackerAp: 2, budget: -4 };
 
+/** PROVISIONAL. The same match on another size of board: armies and defences grow with its width, the attackers' points with its area. */
+function resized(m: MatchRules, board = m.board): MatchRules {
+  const k = board / m.board;
+  if (k === 1) return m;
+  const by = <T extends string>(o: Record<T, number>) => Object.fromEntries(Object.entries<number>(o).map(([id, n]) => [id, Math.max(1, Math.floor(n * k))])) as Record<T, number>;
+  return { board, army: by(m.army), limits: by(m.limits), budget: Math.round(m.budget * k), attackerAp: Math.round(m.attackerAp * k * k), defenderAp: Math.max(2, Math.round(m.defenderAp * k)) };
+}
+
 export function rulesFor(attackers: number, defenders = 1, tune: Partial<Tune> = {}): Rules {
   const n = Math.max(1, Math.min(MAX_ATTACKERS, attackers));
-  const m = MATCHES[n];
+  const m = resized(MATCHES[n], tune.board);
   const extra = Math.max(0, Math.min(MAX_DEFENDERS, defenders) - 1);
   return {
     ...COMMON,

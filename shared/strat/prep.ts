@@ -1,5 +1,5 @@
-// Before the battle: the defender spends a budget in secret while the attackers wait off the board.
-import { CAMP, isLanding, onBoard, unitAt } from './board.ts';
+// Before the battle: the defender spends a budget in secret while the attackers form up off the board.
+import { campSpots, isCampSpot, isLanding, onBoard, unitAt, unitById, xOf, yOf } from './board.ts';
 import { ITEMS, type Item, type Rules } from './config.ts';
 import type { Board, Kind, Unit } from './types.ts';
 
@@ -91,9 +91,21 @@ export function suggestDefence(b: Board, r: Rules, rng: Rng = Math.random) {
   put('wall', r.limits.wall, 0, 1);
 }
 
-/** Gathers the attackers' army in the camp above the board. */
+/** Forms the attackers' army up in the camp above the board: knights and scouts in front, all of them movable. */
 export function muster(b: Board, r: Rules) {
-  for (const kind of ['knight', 'archer', 'scout', 'bomber'] satisfies Kind[])
-    for (let n = 0; n < r.army[kind]; n++)
-    b.units.push({ id: newId(), side: 'attacker', kind, at: CAMP, seen: true } satisfies Unit);
+  const mid = (b.size - 1) / 2;
+  const spots = campSpots(b.size).sort((a, c) => yOf(c, b.size) - yOf(a, b.size) || Math.abs(xOf(a, b.size) - mid) - Math.abs(xOf(c, b.size) - mid) || a - c);
+  let i = 0;
+  for (const kind of ['knight', 'scout', 'archer', 'bomber'] satisfies Kind[])
+    for (let n = 0; n < r.army[kind]; n++) b.units.push({ id: newId(), side: 'attacker', kind, at: spots[i++], seen: true } satisfies Unit);
+}
+/** Moves one attacker within the camp, trading places with whoever is there. */
+export function arrange(b: Board, id: string, to: number): string | null {
+  const u = unitById(b, id);
+  if (!u || u.side !== 'attacker') return 'That unit is gone.';
+  if (!isCampSpot(to, b.size)) return 'Your army forms up in the camp above the board.';
+  const other = unitAt(b, to);
+  if (other) other.at = u.at;
+  u.at = to;
+  return null;
 }

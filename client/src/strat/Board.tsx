@@ -1,8 +1,8 @@
 // The board. It only draws what it is given and says which tile was tapped; what a tap means is decided in Battle.tsx and Prepare.tsx.
 import type { CSSProperties, KeyboardEvent } from 'react';
-import { inCamp, neighbours, tileName, unitAt, xOf, yOf } from '../../../shared/strat/board.ts';
+import { CAMP_ROWS, campSpots, inCamp, tileName, unitAt, xOf, yOf } from '../../../shared/strat/board.ts';
 import type { Rules } from '../../../shared/strat/config.ts';
-import type { Board as Grid, LogKind } from '../../../shared/strat/types.ts';
+import type { Board as Grid, LogKind, Unit } from '../../../shared/strat/types.ts';
 import { TowerArt, TrapArt, UnitArt, WallArt } from './Pieces.tsx';
 
 export type Mark = 'step' | 'take' | 'fight' | 'risk' | 'blast' | 'shoot' | 'reclaim' | 'place';
@@ -50,7 +50,12 @@ export function Board({
 }) {
   const { size, tiles, units } = board;
   const cell = 100 / size;
-  const spot = (at: number): CSSProperties => ({ left: `${xOf(at, size) * cell}%`, top: `${yOf(at, size) * cell}%`, width: `${cell}%`, height: `${cell}%` });
+  // the camp is drawn as rows of its own above the board, for as long as anyone is in it
+  const camp = units.some(inCamp);
+  const spot = (at: number): CSSProperties =>
+    at < 0
+      ? { left: `${xOf(at, size) * cell}%`, top: `${((yOf(at, size) + CAMP_ROWS) * 100) / CAMP_ROWS}%`, width: `${cell}%`, height: `${100 / CAMP_ROWS}%` }
+      : { left: `${xOf(at, size) * cell}%`, top: `${yOf(at, size) * cell}%`, width: `${cell}%`, height: `${cell}%` };
   const edge = (at: number) => `${xOf(at, size) * (100 / (size - 1))}% ${yOf(at, size) * (100 / (size - 1))}%`;
   // the front line, drawn along every edge between the two sides' land
   const front: string[] = [];
@@ -62,13 +67,43 @@ export function Board({
   const keys = (e: KeyboardEvent<HTMLDivElement>) => {
     const from = Number((e.target as HTMLElement).dataset.at);
     const to = { ArrowUp: from - size, ArrowDown: from + size, ArrowLeft: from - 1, ArrowRight: from + 1 }[e.key];
-    if (to === undefined || !neighbours(from, size).includes(to)) return;
+    if (to === undefined || (xOf(to, size) !== xOf(from, size) && yOf(to, size) !== yOf(from, size))) return;
     e.preventDefault();
     e.currentTarget.querySelector<HTMLElement>(`[data-at="${to}"]`)?.focus();
   };
+  const piece = (u: Unit) => (
+    <span
+      key={u.id}
+      className={`st-unit ${tiles[u.at]?.structure === 'tower' ? 'in-tower' : ''} ${heldBy[u.id] ? 'held' : ''} ${u.side === 'defender' && !u.seen ? 'unseen' : ''} ${selected === u.at ? 'on' : ''}`}
+      style={spot(u.at)}
+    >
+      <UnitArt kind={u.kind} side={u.side} />
+      {u.hurt && <i className="st-hurt">🩸</i>}
+      {heldBy[u.id] && <b className="st-holder">{heldBy[u.id]}</b>}
+    </span>
+  );
+  const marks = Object.entries(hints);
+  const sign = ([at, h]: [string, Hint]) => (
+    <span key={`h${at}`} className={`st-hint m-${h.mark}`} style={spot(Number(at))} aria-hidden="true">
+      {h.cost !== undefined && <b>{h.mark === 'blast' ? `💥${h.cost}` : h.mark === 'fight' || h.mark === 'risk' ? `⚔${h.cost}` : h.mark === 'shoot' ? `🏹${h.cost}` : h.cost}</b>}
+    </span>
+  );
   return (
-    <div className={`st-scroll ${zoom ? 'zoomed' : ''}`}>
-      <div className="st-board" style={{ '--n': size } as CSSProperties} onKeyDown={keys} role="group" aria-label={`Board, ${size} by ${size}`}>
+    <div className={`st-scroll ${zoom ? 'zoomed' : ''}`} style={{ '--n': size, '--rows': camp ? size + CAMP_ROWS : size } as CSSProperties} onKeyDown={keys}>
+      {camp && (
+        <div className="st-camp" role="group" aria-label="The attackers' camp, above the board">
+          <div className="st-tiles">
+            {campSpots(size).map((at) => {
+              const u = unitAt(board, at);
+              const label = [`Camp ${String.fromCharCode(65 + xOf(at, size))}, ${yOf(at, size) === -1 ? 'front' : 'back'}`, u && `attackers' ${rules.units[u.kind].name}`, hints[at]?.label];
+              return <button key={at} type="button" data-at={at} tabIndex={at === (selected ?? 0) ? 0 : -1} className={`st-tile ${selected === at ? 'on' : ''} ${hints[at] ? `m-${hints[at].mark}` : ''}`} aria-label={label.filter(Boolean).join(', ')} onClick={() => onTile?.(at)} />;
+            })}
+          </div>
+          {units.filter(inCamp).map(piece)}
+          {marks.filter(([at]) => Number(at) < 0).map(sign)}
+        </div>
+      )}
+      <div className="st-board" role="group" aria-label={`Board, ${size} by ${size}`}>
         <div className="st-tiles">
           {tiles.map((t, at) => {
             const u = unitAt(board, at);
@@ -79,7 +114,7 @@ export function Board({
               t.owner === 'attacker' ? "attackers' land" : "defender's land",
               t.structure,
               t.trap && 'bomb trap',
-              u && `${u.side === 'attacker' ? "attackers'" : "defender's"} ${rules.units[u.kind].name}`,
+              u && `${u.side === 'attacker' ? "attackers'" : "defender's"} ${rules.units[u.kind].name}${u.hurt ? ', wounded' : ''}`,
               hint?.label,
             ];
             return (
@@ -115,21 +150,8 @@ export function Board({
             Attackers march in here. Leave it empty.
           </span>
         )}
-        {units.filter((u) => !inCamp(u)).map((u) => (
-          <span
-            key={u.id}
-            className={`st-unit ${tiles[u.at].structure === 'tower' ? 'in-tower' : ''} ${heldBy[u.id] ? 'held' : ''} ${u.side === 'defender' && !u.seen ? 'unseen' : ''} ${selected === u.at ? 'on' : ''}`}
-            style={spot(u.at)}
-          >
-            <UnitArt kind={u.kind} side={u.side} />
-            {heldBy[u.id] && <b className="st-holder">{heldBy[u.id]}</b>}
-          </span>
-        ))}
-        {Object.entries(hints).map(([at, h]) => (
-          <span key={at} className={`st-hint m-${h.mark}`} style={spot(Number(at))} aria-hidden="true">
-            {h.cost !== undefined && <b>{h.mark === 'blast' ? `💥${h.cost}` : h.mark === 'fight' || h.mark === 'risk' ? `⚔${h.cost}` : h.mark === 'shoot' ? `🏹${h.cost}` : h.cost}</b>}
-          </span>
-        ))}
+        {units.filter((u) => !inCamp(u)).map(piece)}
+        {marks.filter(([at]) => Number(at) >= 0).map(sign)}
         {bursts.map((b) =>
           BURSTS[b.kind] ? (
             <span key={b.id} className={`st-burst b-${b.kind}`} style={spot(b.at)} aria-hidden="true">

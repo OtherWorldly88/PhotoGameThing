@@ -39,6 +39,8 @@ export interface Member {
   stoodDown: boolean;
   side: Side;
   uploading: boolean;
+  /** whether they have the image open after winning it, or have had */
+  viewing: 'now' | 'seen' | null;
 }
 interface Photo extends Piece {
   src: PhotoSource & { kind: 'upload' };
@@ -59,7 +61,7 @@ export class StratRoom {
   /** true once a defender has placed something by hand, so new photos no longer rearrange the rest */
   private arranged = false;
   /** the board size the photos are laid out for */
-  private laidFor = 8;
+  private laidFor = rulesFor(1).board;
   /** which side each device has played in this battle: someone who has seen the defences can't come back as an attacker */
   private played = new Map<string, Side>();
   endsAt: number | null = null;
@@ -136,6 +138,7 @@ export class StratRoom {
       stoodDown: false,
       side,
       uploading: false,
+      viewing: null,
     };
     this.members.push(m);
     if (!this.hostId) {
@@ -214,6 +217,7 @@ export class StratRoom {
   private begin() {
     this.rules = this.rulesNow();
     this.game = newGame(this.rules);
+    for (const m of this.members) m.viewing = null;
     this.played = new Map(this.members.filter((m) => m.device).map((m) => [m.device!, m.side]));
     // a layout made for another board size can't be kept
     if (this.laidFor !== this.rules.board) {
@@ -322,6 +326,14 @@ export class StratRoom {
         this.say(`${to.name} will ${m.side === 'defender' ? 'defend' : 'attack'}.`);
         return null;
       }
+      case 'viewing':
+        if (m.on !== true) {
+          if (me.viewing) me.viewing = 'seen';
+          return null;
+        }
+        if (me.side !== 'attacker' || !this.wonImage()) return 'There is no image to open.';
+        me.viewing = 'now';
+        return null;
       case 'dropPhoto':
         // allowed at any time: whatever lies under it shows instead, even in the middle of a battle
         return this.dropPhotosOf(me.id, String(m.id)) ? null : 'You can only take back your own photos.';
@@ -423,6 +435,10 @@ export class StratRoom {
     return null;
   }
 
+  /** The attackers have won, and the whole image is open to them. */
+  private wonImage() {
+    return this.game?.phase === 'over' && this.game.winner === 'attacker' && this.rules.win.showPicture;
+  }
   /** Which tiles of the picture someone may see, or null for none of it yet. The defender's own copy is whole. */
   private shownTo(m: Member): boolean[] | 'all' | null {
     if (m.side === 'defender') return 'all';
@@ -430,7 +446,7 @@ export class StratRoom {
     if (!g || g.phase === 'prep') return null;
     // without its defender there is nothing left to win
     if (!this.solo && !this.on('defender').length) return null;
-    if (g.phase === 'over' && g.winner === 'attacker' && this.rules.win.showPicture) return g.board.tiles.map(() => true);
+    if (this.wonImage()) return g.board.tiles.map(() => true);
     return g.board.tiles.map((t) => t.owner === 'attacker');
   }
   private allTiles(size: number) {
@@ -485,6 +501,7 @@ export class StratRoom {
         ap: turn?.ap.by[m.id] ?? 0,
         passed: !!turn?.passed.includes(m.id),
         done: !!turn?.done.includes(m.id),
+        ...(m.viewing && (defending || m === me) ? { viewing: m.connected ? m.viewing : 'seen' } : {}),
       })),
       defenderNames: this.solo === 'defender' ? ['The computer'] : this.on('defender').map((m) => m.name),
       rules,

@@ -21,6 +21,7 @@ export function botMove(b: Board, side: Side, r: Rules, points: number, rnd: () 
     for (const s of strikes(b, u, r)) {
       if (s.cost > points) continue;
       if (s.outcome === 'win') add(9, { t: 'attack', unit: u.id, at: s.target.at });
+      else if (s.outcome === 'wound') add(6, { t: 'attack', unit: u.id, at: s.target.at });
       else if (s.outcome === 'both' && side === 'defender') add(5, { t: 'attack', unit: u.id, at: s.target.at });
     }
     for (const s of steps(b, u, r)) {
@@ -36,6 +37,7 @@ export function botMove(b: Board, side: Side, r: Rules, points: number, rnd: () 
 }
 
 function attackStep(b: Board, u: Unit, s: Step, r: Rules): number {
+  if (s.to < 0) return 0; // shuffling about in the camp gets nowhere
   if (s.blast) return b.tiles[s.to].owner === 'defender' ? 8 : 0;
   if (s.outcome === 'win') return 8.5;
   if (s.outcome === 'both') return 3;
