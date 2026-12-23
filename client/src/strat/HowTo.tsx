@@ -240,8 +240,8 @@ function lessons(rules: Rules, side: Side): Lesson[] {
       text: (
         <>
           <p>The only unit that can bring down a wall. Step it onto a wall or a tower and it destroys everything on that tile, whoever is inside and itself too.</p>
-          <p>It also goes off when it meets an enemy, whoever walked into whom, and both are lost. Only an arrow brings it down safely. It can take empty land, but can't start a fight on purpose.</p>
-          {yours('Keep it behind your Knights until it reaches a wall that is in the way, or a tower full of Archers.', 'Bombers are your walls\' only enemy. Shoot them before they get there: a unit that walks into one is lost with it.')}
+          <p>Walk it into an enemy and it goes off too: both are lost. An enemy that attacks it first brings it down and is not hurt. It can take empty land.</p>
+          {yours('Keep it behind your Knights until it reaches a wall that is in the way, or a tower full of Archers.', 'Bombers are your walls\' only enemy. Attack them first, by hand or with an arrow. If one walks into your unit, both are lost.')}
         </>
       ),
       scene: { units: [['attacker', 'bomber', at(2, 1)], ['attacker', 'knight', at(1, 1)]], walls: [at(2, 2), at(1, 2)], hints: { [at(2, 2)]: mark('blast', cost.move) } },

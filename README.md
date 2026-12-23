@@ -357,8 +357,8 @@ Attackers are never sent traps, units or the flag until they are uncovered or sh
 
 - Ranks: Knight 3, Archer 2, Scout 1, Bomber 0. Equal ranks both fall, and an arrow that equals its target's rank still fells it. A weaker arrow wounds, and the next arrow from anyone brings the target down, so a Knight takes two. A tower adds 1 when attacked.
 - Movement goes up, down, left and right only. One tap sends a unit any distance in a straight line that its points can pay for, tile by tile. It stops early at a hidden enemy or a trap, and an attacker also stops when something is uncovered. The points for the rest of the way are kept. Arrows also go diagonally. Walls stop arrows; units and scenery do not.
-- A trap destroys any attacker. Scouts and Bombers can't start a fight on purpose. A Scout that walks into a hidden enemy is lost.
-- A Bomber goes off when it meets an enemy hand to hand, whoever walked into whom, and both are lost. An arrow brings it down safely.
+- A trap destroys any attacker. Scouts can't start a fight, and one that walks into a hidden enemy is lost.
+- A Bomber that walks into an enemy, seen or hidden, goes off and both are lost. An enemy that attacks it first, by hand or with an arrow, brings it down unhurt.
 - The attackers' Scouts are never shown to the defence. A defender's unit that walks into one fights it, but nobody can shoot at one or aim for it. A Scout holds no land, so the defence can reclaim the tile it stands on.
 - Bombers can take land like other units. A blast leaves the tile with its owner.
 - Attackers see walls and towers once the battle starts. A defender's unit shows itself when it fights and is hidden again when it moves. The defender sees every attacker except the Scouts.

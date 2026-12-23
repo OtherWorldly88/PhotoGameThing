@@ -150,7 +150,7 @@ function Bar({
       flag: 'It stays where it was planted.',
       knight: 'Takes land and fights whoever is next to it.',
       archer: `Takes land, and shoots ${range} tile${range > 1 ? 's' : ''} in any direction without being hurt: the ringed tiles are in its range${unit.side === 'attacker' ? ', and it uncovers any unit there' : ''}. It takes two arrows to fell a Knight.`,
-      bomber: "Step it onto a wall or tower to destroy everything there. Whoever it runs into, or runs into it, goes down with it. Only arrows bring it down safely. Can't start a fight on purpose.",
+      bomber: "Step it onto a wall or tower to destroy everything there. Walk it into an enemy and both are lost. An enemy that attacks it first brings it down safely.",
     }[unit.kind];
     return (
       <div className="st-bar" role="status">

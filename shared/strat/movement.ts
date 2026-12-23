@@ -38,7 +38,7 @@ export function stepTo(b: Board, u: Unit, to: number, r: Rules): Step | NoStep {
   const k = r.units[u.kind];
   // an unseen enemy is no reason to refuse the step: that would give it away
   const known = there && (u.side === 'defender' ? !isHiddenScout(there) : there.seen) ? there : undefined;
-  if (known && known.kind !== 'flag' && !k.fights && !blast) return 'cantFight';
+  if (known && known.kind !== 'flag' && !k.fights && !k.explodes && !blast) return 'cantFight';
   const takes = tile.owner !== u.side && k.captures;
   return { to, cost: !takes ? r.cost.move : u.side === 'attacker' ? r.cost.enterEnemyLand : r.cost.retake, captures: takes && !blast, blast, outcome: known && !blast ? fight(b, u, known, r) : undefined, ...(u.side === 'attacker' && tile.trap && tile.found ? { trap: true } : {}) };
 }

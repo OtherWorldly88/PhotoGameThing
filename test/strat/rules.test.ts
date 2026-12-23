@@ -383,22 +383,23 @@ describe('fighting', () => {
       assert.ok(!g.board.units.includes(u));
     }
   });
-  it('takes down whoever runs into a Bomber, or whoever it runs into', () => {
+  it('takes both when a Bomber walks into an enemy, but only the Bomber when it is attacked', () => {
     const { g, r, add, defend, here } = battle();
-    const [b1, b2, b3] = [1, 3, 5].map((x) => add('attacker', 'bomber', at(x, 6)));
-    const e1 = add('defender', 'knight', at(1, 5));
-    const e2 = add('defender', 'knight', at(3, 5));
-    const archer = add('defender', 'archer', at(5, 5));
-    ok(act(g, A, { t: 'move', unit: b1.id, to: e1.at }, r, here));
-    assert.ok(![b1, e1].some((u) => g.board.units.includes(u)), 'a hidden Knight');
-    defend();
-    assert.equal(strikes(g.board, e2, r)[0].outcome, 'both');
-    ok(act(g, D, { t: 'move', unit: e2.id, to: b2.at }, r, here));
-    assert.ok(![b2, e2].some((u) => g.board.units.includes(u)));
-    assert.equal(g.board.tiles[at(3, 6)].owner, 'attacker', 'nobody is left to take the tile');
+    const [b1, b2, b3, b4] = [1, 3, 5, 6].map((x) => add('attacker', 'bomber', at(x, 6)));
+    const [hidden, seen, k, archer] = [add('defender', 'knight', at(1, 5)), add('defender', 'archer', at(3, 5), true), add('defender', 'knight', at(5, 5)), add('defender', 'archer', at(6, 5))];
+    const gone = (...units: Unit[]) => units.every((u) => !g.board.units.includes(u));
+    ok(act(g, A, { t: 'move', unit: b1.id, to: hidden.at }, r, here));
+    assert.ok(gone(b1, hidden));
     assert.match(logFor(g, 'attacker').at(-1)!.text, /bomb went off/);
-    ok(act(g, D, { t: 'attack', unit: archer.id, at: b3.at }, r, here));
-    assert.ok(!g.board.units.includes(b3) && g.board.units.includes(archer), 'an arrow is safe');
+    const step = stepTo(g.board, b2, seen.at, r);
+    assert.equal(typeof step !== 'string' && step.outcome, 'both');
+    ok(act(g, A, { t: 'move', unit: b2.id, to: seen.at }, r, here));
+    assert.ok(gone(b2, seen));
+    assert.equal(g.board.tiles[at(3, 5)].owner, 'defender', 'nobody is left to take the tile');
+    defend();
+    ok(act(g, D, { t: 'move', unit: k.id, to: b3.at }, r, here));
+    ok(act(g, D, { t: 'attack', unit: archer.id, at: b4.at }, r, here));
+    assert.ok(gone(b3, b4) && g.board.units.includes(k) && g.board.units.includes(archer));
   });
   it('strikes the next tile for 1 without moving', () => {
     const { g, r, add, here } = battle();
@@ -410,9 +411,9 @@ describe('fighting', () => {
     assert.equal(pointsFor(g, A), r.attackerAp - 1);
     assert.equal(g.board.tiles[at(1, 5)].owner, 'defender');
   });
-  it('never lets a Bomber or Scout start one', () => {
+  it('never lets a Scout start one', () => {
     const { g, r, add, here } = battle();
-    const u = add('attacker', 'bomber', at(1, 6));
+    const u = add('attacker', 'scout', at(1, 6));
     const e = add('defender', 'archer', at(1, 5), true);
     assert.ok(act(g, A, { t: 'attack', unit: u.id, at: e.at }, r, here));
     assert.ok(act(g, A, { t: 'move', unit: u.id, to: e.at }, r, here));

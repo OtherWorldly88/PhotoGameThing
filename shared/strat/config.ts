@@ -14,7 +14,7 @@ export interface UnitRules {
   range: number;
   /** How far around it it finds hidden units and traps, diagonals included. */
   sight: number;
-  /** Goes off when it meets an enemy hand to hand, whoever walked into whom: both are lost. Arrows bring it down safely. */
+  /** Goes off when it walks into an enemy, and both are lost. An enemy that gets to it first brings it down safely. */
   explodes?: true;
   /** PROVISIONAL. What a bomb trap does to it. */
   trap: 'destroyed' | 'survives';

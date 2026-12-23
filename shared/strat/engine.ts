@@ -351,7 +351,7 @@ function settleFight(g: GameState, u: Unit, enemy: Unit, known: Outcome | undefi
   if (out === 'win' || out === 'both') remove(g, enemy);
   if (out === 'lose' || out === 'both') remove(g, u);
   if (out === 'win') note(g, `${a} defeated ${d} at ${name}.`, 'fight', at);
-  else if (r.units[u.kind].explodes || r.units[enemy.kind].explodes) note(g, `${a} ran into ${d} at ${name}. The bomb went off and both were lost.`, 'blast', at);
+  else if (r.units[u.kind].explodes) note(g, `${a} ran into ${d} at ${name}. The bomb went off and both were lost.`, 'blast', at);
   else if (out === 'both') note(g, `${a} and ${d} both fell at ${name}.`, 'fight', at);
   else note(g, `${a} ran into ${d} at ${name} and was lost.`, 'fight', at);
   return out;
