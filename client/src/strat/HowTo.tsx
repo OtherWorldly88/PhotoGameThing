@@ -201,8 +201,8 @@ function lessons(rules: Rules, side: Side): Lesson[] {
           </p>
           <ul>
             <li>One arrow brings down an Archer, Scout or Bomber. A Knight takes two: the first only wounds it.</li>
-            <li>On a tower your side holds, it shoots {units.archer.range + tower.range} tiles.</li>
-            <li>An attacking Archer uncovers any hidden unit in its range, but not traps. Arrows don't pass walls.</li>
+            <li>On a tower your side holds, it shoots {units.archer.range + tower.range} tiles, and over walls.</li>
+            <li>An attacking Archer uncovers any hidden unit in its range, but not traps. Arrows don't pass walls, unless they are shot from a tower.</li>
           </ul>
           {yours('Step up beside unknown land and see who is there, then shoot. Take a tower and put an Archer on it.', 'Put Archers on towers, with a Knight in front to protect them.')}
         </>
@@ -272,7 +272,7 @@ function lessons(rules: Rules, side: Side): Lesson[] {
           <div className="st-title">
             <TowerArt side="defender" />
             <p>
-              <b>Tower.</b> Helps whoever holds its tile. A unit on it gets +{tower.defence} rank when attacked, and an Archer on it shoots {tower.range} tiles further.
+              <b>Tower.</b> Helps whoever holds its tile. A unit on it gets +{tower.defence} rank when attacked, and an Archer on it shoots {tower.range} tiles further, and over walls.
             </p>
           </div>
           <div className="st-title">

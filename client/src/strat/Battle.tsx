@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { inCamp, inSight, tileName, unitAt, unitById } from '../../../shared/strat/board.ts';
+import { inCamp, tileName, unitAt, unitById } from '../../../shared/strat/board.ts';
 import { strikes, type Outcome } from '../../../shared/strat/combat.ts';
 import { marches, type March } from '../../../shared/strat/movement.ts';
 import type { StratView } from '../../../shared/strat/room.ts';
-import { inOwnTower, rangeOf } from '../../../shared/strat/structures.ts';
+import { inOwnTower, inRange, rangeOf } from '../../../shared/strat/structures.ts';
 import { reclaimable } from '../../../shared/strat/territory.ts';
 import type { Tile, Unit } from '../../../shared/strat/types.ts';
 import { play } from '../code/sound.ts';
@@ -113,7 +113,7 @@ export function Battle({ view, bursts, zoom, whole }: { view: StratView; bursts:
   } else if (!unit && target !== null && land.has(target)) menu = { at: target, title: tileName(target, board.size), items: [choose(`Reclaim (${rules.cost.reclaim})`, { t: 'reclaim', at: target }, true)], onClose: close };
   // what an archer could shoot from where it stands: the one picked, or any you tap
   const archer = unit ?? (target === null ? undefined : unitAt(board, target));
-  const reach = useMemo(() => (archer && !inCamp(archer) && rangeOf(board, archer, rules) ? inSight(board, archer.at, rangeOf(board, archer, rules), rules.unitsBlockArrows) : []), [archer, board, rules]);
+  const reach = useMemo(() => (archer ? inRange(board, archer, rules) : []), [archer, board, rules]);
   return (
     <>
       <Board board={board} rules={rules} picture={view.picture} uncut={view.side === 'defender'} film={view.film} whole={whole} hints={hints} selected={target ?? unit?.at ?? null} heldBy={names} bursts={bursts} zoom={zoom} reach={reach} menu={menu} onTile={tap} />
@@ -174,7 +174,7 @@ function Bar({
     const holder = u && view.held[u.id] ? view.members.find((m) => m.id === view.held[u.id])?.name : null;
     const bits = [
       !t ? "The attackers' camp" : t.owner === view.side ? 'Your land' : 'Enemy land',
-      t?.structure === 'wall' ? 'a wall: only a Bomber can bring it down' : t?.structure === 'tower' ? `a tower: +${rules.tower.defence} rank when attacked, and archers shoot ${rules.tower.range} tiles further, for whoever holds the tile` : '',
+      t?.structure === 'wall' ? 'a wall: only a Bomber can bring it down' : t?.structure === 'tower' ? `a tower: +${rules.tower.defence} rank when attacked, and archers shoot ${rules.tower.range} tiles further and over walls, for whoever holds the tile` : '',
       t?.trap ? `a bomb trap${view.side === 'defender' ? (t.found ? ', which a Scout can see' : ', hidden from the attackers') : ''}` : '',
       u?.kind === 'flag' ? (view.side === 'defender' ? 'your flag: you lose if an attacker reaches it' : 'their flag: reach it to win') : u ? `${u.side === view.side ? 'your' : 'their'} ${rules.units[u.kind].name}, rank ${rules.units[u.kind].rank}${u.hurt ? ', wounded: one more arrow brings it down' : ''}` : '',
       u?.side === 'defender' && view.side === 'defender' ? (u.seen ? 'the attackers can see it' : 'hidden from the attackers') : '',

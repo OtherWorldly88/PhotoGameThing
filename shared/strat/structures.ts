@@ -1,5 +1,5 @@
 // Walls and towers. A tower helps whoever holds its tile; a wall blocks everyone, whoever holds it.
-import { inCamp } from './board.ts';
+import { inCamp, inSight } from './board.ts';
 import type { Rules } from './config.ts';
 import type { Board, Unit } from './types.ts';
 
@@ -10,6 +10,8 @@ export const rangeOf = (b: Board, u: Unit, r: Rules) => {
   const own = r.units[u.kind].range;
   return own && inOwnTower(b, u) ? own + r.tower.range : own;
 };
+/** Every tile a unit could shoot, which is also as far as an attacking Archer sees. From a tower it shoots over walls. */
+export const inRange = (b: Board, u: Unit, r: Rules) => (inCamp(u) ? [] : inSight(b, u.at, rangeOf(b, u, r), r.unitsBlockArrows, inOwnTower(b, u)));
 /** A Bomber goes off on any tile with a structure, and clears everything on it. The tile keeps its owner. */
 export function blowUp(b: Board, at: number) {
   const t = b.tiles[at];

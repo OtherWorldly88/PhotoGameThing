@@ -1,7 +1,7 @@
 // Who wins a fight. There is no luck: the higher rank wins and equal ranks both fall. A Bomber that walks into someone takes them with it.
-import { inCamp, inSight, isNext, unitAt } from './board.ts';
+import { inCamp, isNext, unitAt } from './board.ts';
 import type { Rules } from './config.ts';
-import { defenceBonus, rangeOf } from './structures.ts';
+import { defenceBonus, inRange, rangeOf } from './structures.ts';
 import type { Board, Unit } from './types.ts';
 
 export type Outcome = 'win' | 'lose' | 'both' | 'wound';
@@ -37,7 +37,7 @@ export function strikes(b: Board, u: Unit, r: Rules): Strike[] {
   const known = (e: Unit) => e.kind !== 'flag' && e.side !== u.side && (e.side === 'attacker' || e.seen);
   const range = rangeOf(b, u, r);
   if (range)
-    return inSight(b, u.at, range, r.unitsBlockArrows)
+    return inRange(b, u, r)
       .map((at) => unitAt(b, at))
       .filter((e) => e !== undefined)
       .filter(known)

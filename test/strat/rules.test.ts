@@ -7,7 +7,7 @@ import { act, beginBattle, endTurn, newGame, releaseHolds, standDown } from '../
 import { marches, stepTo, steps } from '../../shared/strat/movement.ts';
 import { pointsFor, teamPoints } from '../../shared/strat/points.ts';
 import { armyCost, place, placed, recruited, spent, suggestArmy, suggestDefence } from '../../shared/strat/prep.ts';
-import { rangeOf } from '../../shared/strat/structures.ts';
+import { inRange, rangeOf } from '../../shared/strat/structures.ts';
 import { reclaimable, tilesToWin } from '../../shared/strat/territory.ts';
 import type { GameState, Here, Kind, Side, Unit } from '../../shared/strat/types.ts';
 import { boardFor, logFor, turnView } from '../../shared/strat/view.ts';
@@ -463,6 +463,21 @@ describe('archers, towers and walls', () => {
     g.board.tiles[e.at].structure = 'tower';
     assert.equal(shoot(g.board, a, e, r), 'wound');
     assert.equal(fight(g.board, k, e, r), 'both');
+  });
+  it('shoot and see over walls from a tower their side holds', () => {
+    const { g, r, add, defend, here } = battle();
+    g.board.tiles[at(3, 5)].structure = 'tower';
+    g.board.tiles[at(3, 4)].structure = 'wall';
+    const a = add('attacker', 'archer', at(3, 6));
+    const e = add('defender', 'archer', at(3, 3));
+    ok(act(g, A, { t: 'move', unit: a.id, to: at(3, 5) }, r, here));
+    assert.ok(e.seen, 'uncovered behind the wall');
+    assert.ok(!inRange(g.board, a, r).includes(at(3, 4)), 'the wall itself is no target');
+    defend();
+    assert.equal(strikes(g.board, e, r).length, 0, 'one on the ground can\'t shoot back');
+    g.board.tiles[at(3, 3)].structure = 'tower';
+    ok(act(g, D, { t: 'attack', unit: e.id, at: a.at }, r, here));
+    assert.ok(a.hurt || !g.board.units.includes(a));
   });
   it('gives the tower to attackers who take it', () => {
     const { g, r, add, here } = battle();
