@@ -119,7 +119,7 @@ function lessons(rules: Rules, side: Side): Lesson[] {
       title: 'Spending action points',
       text: (
         <>
-          <p>Sides take turns. Each turn your side gets action points, shared out between teammates: {rules.attackerAp} for the attackers and {rules.defenderAp} for the defenders here. Tap a unit, then tap a marked tile. The number on a tile is what it costs.</p>
+          <p>Sides take turns. Each turn your side gets action points, shared out between teammates: {rules.attackerAp} for the attackers and {rules.defenderAp} for the defenders here. Tap a unit, then tap a marked tile. The number on a tile is what it costs to get there.</p>
           <table className="st-costs">
             <thead>
               <tr>
@@ -145,7 +145,7 @@ function lessons(rules: Rules, side: Side): Lesson[] {
               ))}
             </tbody>
           </table>
-          <p>Units move up, down, left and right. Not using your points? Pass puts them in a pool for your team.</p>
+          <p>Units move up, down, left and right, in a straight line for as far as your points last. One that runs into something hidden, or an attacker that uncovers something, stops there and keeps the rest of its points. Not using your points? Pass puts them in a pool for your team.</p>
           {yours('Scouts are the exception: they cross enemy land for 1, but never take it.', 'You can only take back a tile from afar if it is empty and touches your own land.')}
         </>
       ),
@@ -188,7 +188,7 @@ function lessons(rules: Rules, side: Side): Lesson[] {
         </>
       ),
       scene: { units: [['attacker', 'knight', at(1, 1)], ['defender', 'knight', at(3, 2)]], hints: { [at(1, 2)]: mark('take', cost.enterEnemyLand), [at(0, 1)]: mark('step', cost.move), [at(2, 1)]: mark('step', cost.move), [at(1, 0)]: mark('step', cost.move) } },
-      caption: 'It fights and moves one tile at a time, never diagonally.',
+      caption: 'It strikes only what is right next to it, never diagonally.',
     },
     {
       name: 'Archer',
@@ -201,8 +201,8 @@ function lessons(rules: Rules, side: Side): Lesson[] {
           </p>
           <ul>
             <li>One arrow brings down an Archer, Scout or Bomber. A Knight takes two: the first only wounds it.</li>
-            <li>On a tower your side holds, it shoots {units.archer.range + tower.range} tiles.</li>
-            <li>An attacking Archer uncovers any hidden unit in its range, but not traps. Arrows don't pass walls.</li>
+            <li>On a tower your side holds, it shoots {units.archer.range + tower.range} tiles, and over walls.</li>
+            <li>An attacking Archer uncovers any hidden unit in its range, but not traps. Arrows don't pass walls, unless they are shot from a tower.</li>
           </ul>
           {yours('Step up beside unknown land and see who is there, then shoot. Take a tower and put an Archer on it.', 'Put Archers on towers, with a Knight in front to protect them.')}
         </>
@@ -224,7 +224,7 @@ function lessons(rules: Rules, side: Side): Lesson[] {
             <li>It can't take land or fight, and is lost if it walks into a hidden enemy or a trap.</li>
             <li>It can reach the flag, and that wins the battle.</li>
           </ul>
-          {yours('Move it a tile at a time and look before you step. Remember where the traps were when it moves on.', 'You are told when a Scout spots something. Shoot it, or move the unit it found to hide it again.')}
+          {yours('It stops as soon as it finds something, so you can send it a long way and look before the next step. Remember where the traps were when it moves on.', 'You are told when a Scout spots something. Shoot it, or move the unit it found to hide it again.')}
         </>
       ),
       scene: { units: [['attacker', 'scout', at(2, 2)], ['defender', 'archer', at(3, 3)]], traps: [at(1, 3)], reach: around(at(2, 2), N, units.scout.sight) },
@@ -237,8 +237,8 @@ function lessons(rules: Rules, side: Side): Lesson[] {
       text: (
         <>
           <p>The only unit that can bring down a wall. Step it onto a wall or a tower and it destroys everything on that tile, whoever is inside and itself too.</p>
-          <p>It can take empty land, but can't start a fight and loses to everyone.</p>
-          {yours('Keep it behind your Knights until it reaches a wall that is in the way, or a tower full of Archers.', 'Bombers are your walls\' only enemy. Stop them before they get there.')}
+          <p>Walk it into an enemy and it goes off too: both are lost. An enemy that attacks it first brings it down and is not hurt. It can take empty land.</p>
+          {yours('Keep it behind your Knights until it reaches a wall that is in the way, or a tower full of Archers.', 'Bombers are your walls\' only enemy. Attack them first, by hand or with an arrow. If one walks into your unit, both are lost.')}
         </>
       ),
       scene: { units: [['attacker', 'bomber', at(2, 1)], ['attacker', 'knight', at(1, 1)]], walls: [at(2, 2), at(1, 2)], hints: { [at(2, 2)]: mark('blast', cost.move) } },
@@ -272,7 +272,7 @@ function lessons(rules: Rules, side: Side): Lesson[] {
           <div className="st-title">
             <TowerArt side="defender" />
             <p>
-              <b>Tower.</b> Helps whoever holds its tile. A unit on it gets +{tower.defence} rank when attacked, and an Archer on it shoots {tower.range} tiles further.
+              <b>Tower.</b> Helps whoever holds its tile. A unit on it gets +{tower.defence} rank when attacked, and an Archer on it shoots {tower.range} tiles further, and over walls.
             </p>
           </div>
           <div className="st-title">

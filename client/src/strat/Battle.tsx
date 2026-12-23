@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { inCamp, inSight, tileName, unitAt, unitById } from '../../../shared/strat/board.ts';
+import { inCamp, tileName, unitAt, unitById } from '../../../shared/strat/board.ts';
 import { strikes, type Outcome } from '../../../shared/strat/combat.ts';
-import { steps } from '../../../shared/strat/movement.ts';
+import { marches, type March } from '../../../shared/strat/movement.ts';
 import type { StratView } from '../../../shared/strat/room.ts';
-import { inOwnTower, rangeOf } from '../../../shared/strat/structures.ts';
+import { inOwnTower, inRange, rangeOf } from '../../../shared/strat/structures.ts';
 import { reclaimable } from '../../../shared/strat/territory.ts';
 import type { Tile, Unit } from '../../../shared/strat/types.ts';
 import { play } from '../code/sound.ts';
@@ -31,7 +31,7 @@ export function Battle({ view, bursts, zoom, whole }: { view: StratView; bursts:
     }
   }, [myTurn, sel, unit, takenBy]);
 
-  const moves = useMemo(() => (unit && myTurn ? steps(board, unit, rules).filter((s) => s.cost <= points) : []), [board, unit, myTurn, rules, points]);
+  const moves = useMemo(() => (unit && myTurn ? marches(board, unit, rules, points) : []), [board, unit, myTurn, rules, points]);
   const hits = useMemo(() => (unit && myTurn ? strikes(board, unit, rules).filter((s) => s.cost <= points) : []), [board, unit, myTurn, rules, points]);
   const land = useMemo(() => new Set(view.side === 'defender' && myTurn && points >= rules.cost.reclaim ? reclaimable(board) : []), [board, view.side, myTurn, points, rules]);
 
@@ -113,7 +113,7 @@ export function Battle({ view, bursts, zoom, whole }: { view: StratView; bursts:
   } else if (!unit && target !== null && land.has(target)) menu = { at: target, title: tileName(target, board.size), items: [choose(`Reclaim (${rules.cost.reclaim})`, { t: 'reclaim', at: target }, true)], onClose: close };
   // what an archer could shoot from where it stands: the one picked, or any you tap
   const archer = unit ?? (target === null ? undefined : unitAt(board, target));
-  const reach = useMemo(() => (archer && !inCamp(archer) && rangeOf(board, archer, rules) ? inSight(board, archer.at, rangeOf(board, archer, rules), rules.unitsBlockArrows) : []), [archer, board, rules]);
+  const reach = useMemo(() => (archer ? inRange(board, archer, rules) : []), [archer, board, rules]);
   return (
     <>
       <Board board={board} rules={rules} picture={view.picture} uncut={view.side === 'defender'} film={view.film} whole={whole} hints={hints} selected={target ?? unit?.at ?? null} heldBy={names} bursts={bursts} zoom={zoom} reach={reach} menu={menu} onTile={tap} />
@@ -136,7 +136,7 @@ function Bar({
   target: number | null;
   myTurn: boolean;
   points: number;
-  moves: ReturnType<typeof steps>;
+  moves: March[];
   hits: ReturnType<typeof strikes>;
 }) {
   const board = view.board!;
@@ -150,7 +150,7 @@ function Bar({
       flag: 'It stays where it was planted.',
       knight: 'Takes land and fights whoever is next to it.',
       archer: `Takes land, and shoots ${range} tile${range > 1 ? 's' : ''} in any direction without being hurt: the ringed tiles are in its range${unit.side === 'attacker' ? ', and it uncovers any unit there' : ''}. It takes two arrows to fell a Knight.`,
-      bomber: "Step it onto a wall or tower to destroy everything there. Can't start a fight.",
+      bomber: "Step it onto a wall or tower to destroy everything there. Walk it into an enemy and both are lost. An enemy that attacks it first brings it down safely.",
     }[unit.kind];
     return (
       <div className="st-bar" role="status">
@@ -174,7 +174,7 @@ function Bar({
     const holder = u && view.held[u.id] ? view.members.find((m) => m.id === view.held[u.id])?.name : null;
     const bits = [
       !t ? "The attackers' camp" : t.owner === view.side ? 'Your land' : 'Enemy land',
-      t?.structure === 'wall' ? 'a wall: only a Bomber can bring it down' : t?.structure === 'tower' ? `a tower: +${rules.tower.defence} rank when attacked, and archers shoot ${rules.tower.range} tiles further, for whoever holds the tile` : '',
+      t?.structure === 'wall' ? 'a wall: only a Bomber can bring it down' : t?.structure === 'tower' ? `a tower: +${rules.tower.defence} rank when attacked, and archers shoot ${rules.tower.range} tiles further and over walls, for whoever holds the tile` : '',
       t?.trap ? `a bomb trap${view.side === 'defender' ? (t.found ? ', which a Scout can see' : ', hidden from the attackers') : ''}` : '',
       u?.kind === 'flag' ? (view.side === 'defender' ? 'your flag: you lose if an attacker reaches it' : 'their flag: reach it to win') : u ? `${u.side === view.side ? 'your' : 'their'} ${rules.units[u.kind].name}, rank ${rules.units[u.kind].rank}${u.hurt ? ', wounded: one more arrow brings it down' : ''}` : '',
       u?.side === 'defender' && view.side === 'defender' ? (u.seen ? 'the attackers can see it' : 'hidden from the attackers') : '',
@@ -197,8 +197,8 @@ function Bar({
           {!myTurn
             ? 'You can still tap any tile to see what is there.'
             : view.side === 'defender'
-              ? `Or tap a marked tile to reclaim it from afar for ${rules.cost.reclaim}. Moving a unit onto a tile costs ${rules.cost.move}, and takes back land the attackers hold.`
-              : `Units in the camp march in at the top of their own column. A step costs ${rules.cost.move}, or ${rules.cost.enterEnemyLand} onto enemy land, which takes it if the unit survives.`}
+              ? `Or tap a marked tile to reclaim it from afar for ${rules.cost.reclaim}. Units move in a straight line, as far as your points last. Each tile costs ${rules.cost.move}, and going onto land the attackers hold takes it back.`
+              : `Units march in a straight line, as far as your points last, and those in the camp start at the top of their own column. Each tile costs ${rules.cost.move}, or ${rules.cost.enterEnemyLand} onto enemy land, which takes it if the unit survives.`}
         </small>
       </span>
     </div>

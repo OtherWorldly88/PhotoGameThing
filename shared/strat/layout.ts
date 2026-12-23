@@ -26,6 +26,9 @@ export interface Piece extends Box, Look {
   /** the photo's id */
   id: string;
 }
+/** Photos with the number players know them by after the battle: along the board from the top left, like reading. */
+export const numbered = <T extends Box & { id: string }>(photos: T[]): (T & { no: number })[] =>
+  [...photos].sort((a, b) => a.y - b.y || a.x - b.x || (a.id < b.id ? -1 : 1)).map((p, i) => ({ ...p, no: i + 1 }));
 export const PLAIN: Look = { fit: 'fill', crop: { x: 0, y: 0, w: 1, h: 1 }, turn: 0, flip: false, zoom: 1, cx: 0.5, cy: 0.5 };
 export const MAX_ZOOM = 4;
 /** Frames can sit between tiles, in steps of a quarter of one. */

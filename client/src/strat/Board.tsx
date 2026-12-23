@@ -110,6 +110,7 @@ export function Board({
       {heldBy[u.id] && <b className="st-holder">{heldBy[u.id]}</b>}
     </span>
   );
+  const wall = (at: number) => tiles[at]?.structure === 'wall';
   const marks = Object.entries(hints);
   const sign = ([at, h]: [string, Hint]) => (
     <span key={`h${at}`} className={`st-hint m-${h.mark}`} style={spot(Number(at))} aria-hidden="true">
@@ -158,7 +159,7 @@ export function Board({
               >
                 {open && still && (!still.tiles || still.tiles.has(at)) && <span className="st-photo" style={{ backgroundImage: `url(${still.src})`, backgroundSize: `${size * 100}%`, backgroundPosition: edge(at) }} />}
                 {reel?.tiles.has(at) && <span className="st-photo st-film" style={{ backgroundImage: `url(${reel.src})`, backgroundSize: `${size * 100}% ${film!.frames * 100}%`, backgroundPositionX: `${xOf(at, size) * (100 / (size - 1))}%` }} />}
-                {t.structure === 'wall' && <WallArt />}
+                {t.structure === 'wall' && <WallArt joins={{ up: wall(at - size), down: wall(at + size), side: (xOf(at, size) > 0 && wall(at - 1)) || (xOf(at, size) < size - 1 && wall(at + 1)) }} />}
                 {t.structure === 'tower' && <TowerArt side={t.owner} />}
                 {t.trap && (
                   <span className={`st-trap ${t.found ? 'found' : ''}`}>

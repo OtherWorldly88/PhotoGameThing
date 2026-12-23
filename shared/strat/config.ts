@@ -14,6 +14,8 @@ export interface UnitRules {
   range: number;
   /** How far around it it finds hidden units and traps, diagonals included. */
   sight: number;
+  /** Goes off when it walks into an enemy, and both are lost. An enemy that gets to it first brings it down safely. */
+  explodes?: true;
   /** PROVISIONAL. What a bomb trap does to it. */
   trap: 'destroyed' | 'survives';
 }
@@ -79,14 +81,14 @@ export interface Rules extends MatchRules {
   holdSeconds: number;
 }
 
-// Tuned by letting computer players play each other (npm run simulate:strat) until the attackers won roughly half the games.
+// A suggested defence has about as many units as the suggested army. Tuned by letting computer players play each other (npm run simulate:strat) until the attackers won roughly half the games.
 // Real players will differ: this is a starting point for playtests, nothing more.
 export const MATCHES: Record<number, MatchRules> = {
-  1: { board: 12, army: { scout: 3, knight: 10, archer: 4, bomber: 3 }, budget: 62, limits: { flag: 1, knight: 12, archer: 5, wall: 8, tower: 3, trap: 5 }, attackerAp: 22 },
-  2: { board: 14, army: { scout: 3, knight: 13, archer: 5, bomber: 4 }, budget: 84, limits: { flag: 1, knight: 14, archer: 7, wall: 9, tower: 4, trap: 7 }, attackerAp: 34 },
-  3: { board: 16, army: { scout: 4, knight: 16, archer: 6, bomber: 5 }, budget: 100, limits: { flag: 1, knight: 17, archer: 9, wall: 11, tower: 5, trap: 9 }, attackerAp: 46 },
-  4: { board: 18, army: { scout: 4, knight: 19, archer: 7, bomber: 5 }, budget: 120, limits: { flag: 1, knight: 20, archer: 11, wall: 13, tower: 6, trap: 11 }, attackerAp: 57 },
-  5: { board: 20, army: { scout: 5, knight: 22, archer: 8, bomber: 5 }, budget: 140, limits: { flag: 1, knight: 24, archer: 12, wall: 15, tower: 7, trap: 13 }, attackerAp: 71 },
+  1: { board: 12, army: { scout: 3, knight: 10, archer: 4, bomber: 3 }, budget: 84, limits: { flag: 1, knight: 16, archer: 7, wall: 8, tower: 3, trap: 5 }, attackerAp: 22 },
+  2: { board: 14, army: { scout: 3, knight: 13, archer: 5, bomber: 4 }, budget: 113, limits: { flag: 1, knight: 19, archer: 9, wall: 9, tower: 4, trap: 7 }, attackerAp: 34 },
+  3: { board: 16, army: { scout: 4, knight: 16, archer: 6, bomber: 5 }, budget: 135, limits: { flag: 1, knight: 23, archer: 12, wall: 11, tower: 5, trap: 9 }, attackerAp: 46 },
+  4: { board: 18, army: { scout: 4, knight: 19, archer: 7, bomber: 5 }, budget: 162, limits: { flag: 1, knight: 27, archer: 15, wall: 13, tower: 6, trap: 11 }, attackerAp: 57 },
+  5: { board: 20, army: { scout: 5, knight: 22, archer: 8, bomber: 5 }, budget: 189, limits: { flag: 1, knight: 32, archer: 16, wall: 15, tower: 7, trap: 13 }, attackerAp: 71 },
 };
 
 /** PROVISIONAL. How many more of each kind than suggested the attackers may take. */
@@ -99,7 +101,7 @@ const COMMON: Omit<Rules, keyof MatchRules | 'defenderAp' | 'armyBudget' | 'army
     archer: { name: 'Archer', rank: 2, captures: true, moves: true, fights: true, range: 1, sight: 0, trap: 'destroyed' },
     flag: { name: 'Flag', rank: 0, captures: false, moves: false, fights: false, range: 0, sight: 0, trap: 'survives' },
     // whether a Bomber can take land is not settled: it "follows the normal movement rules", so it does for now
-    bomber: { name: 'Bomber', rank: 0, captures: true, moves: true, fights: false, range: 0, sight: 0, trap: 'destroyed' },
+    bomber: { name: 'Bomber', rank: 0, captures: true, moves: true, fights: false, explodes: true, range: 0, sight: 0, trap: 'destroyed' },
   },
   matchups: {},
   cost: { move: 1, enterEnemyLand: 2, ranged: 1, melee: 1, retake: 1, reclaim: 2 },
@@ -128,7 +130,7 @@ export interface Tune {
 export const TUNE_LIMITS: Record<keyof Tune, [number, number]> = { board: [8, 24], attackerAp: [2, 150], defenderAp: [1, 60], budget: [6, 300], armyBudget: [6, 300], share: [30, 95], rounds: [3, 60] };
 
 /** PROVISIONAL. What each defender after the first changes, in team against team, so everyone has something to do. */
-export const EXTRA_DEFENDER = { attackerAp: 2, budget: -2 };
+export const EXTRA_DEFENDER = { attackerAp: 2, budget: 3 };
 
 /** PROVISIONAL. The same match on another size of board: armies and defences grow with its width, the attackers' points with its area. */
 function resized(m: MatchRules, board = m.board): MatchRules {

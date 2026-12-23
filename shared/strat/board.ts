@@ -68,13 +68,17 @@ const DIAGONALS = [
   [-1, -1],
 ] as const;
 
-/** Tiles an arrow can reach: straight along a row, column or diagonal, never past a wall. */
-export function inSight(b: Board, from: number, range: number, unitsBlock: boolean): number[] {
+/** Tiles an arrow can reach: straight along a row, column or diagonal, never past a wall unless it flies over from a tower. */
+export function inSight(b: Board, from: number, range: number, unitsBlock: boolean, overWalls = false): number[] {
   const out: number[] = [];
   for (const d of [...STEPS, ...DIAGONALS])
     for (let n = 1; n <= range; n++) {
       const at = step(from, b.size, d, n);
-      if (at === null || b.tiles[at].structure === 'wall') break;
+      if (at === null) break;
+      if (b.tiles[at].structure === 'wall') {
+        if (overWalls) continue;
+        break;
+      }
       out.push(at);
       if (unitsBlock && unitAt(b, at)) break;
     }

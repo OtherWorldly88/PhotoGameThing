@@ -113,6 +113,7 @@ export function suggestDefence(b: Board, r: Rules, rng: Rng = Math.random) {
   put('knight', Math.ceil(r.limits.knight * 0.7), 0.35, 1);
   put('archer', 2, 0.3, 0.8);
   put('knight', r.limits.knight, 0, 1);
+  put('archer', r.limits.archer, 0, 1);
   put('trap', r.limits.trap, 0, 1);
   put('wall', r.limits.wall, 0, 1);
 }

@@ -343,7 +343,7 @@ The third game: one defender, or a team of up to five, against one to five attac
 
 Each defender can add up to 6 photos, 15 on a board. While setting up, defenders drag each photo's frame to any place, and size it by its corners (which keep its shape) or edges, snapping to whole tiles or, with that off, to quarter tiles. A photo can be cropped to any part or shape, and inside its frame it can be zoomed, slid, rotated to any angle, mirrored, or shown whole with soft bars. They may overlap, in an order the defenders choose. Gaps show a built-in picture. A defender who leaves takes their photos with them.
 
-Animated GIFs and WebPs keep moving (the first 60 frames, at up to 480 pixels). When the battle starts, `server/strat/film.ts` makes one looping film of the board from them, at most 500 pixels wide and 40 frames. Players get it as strips, one for each row of the board, with every tile they may not see painted over in every frame and their name across the rest. Until it is ready, a few seconds, the first frame shows. After an attackers' win the whole image moves too.
+Animated GIFs and WebPs keep moving (the first 60 frames, at up to 480 pixels). When the battle starts, `server/strat/film.ts` makes one looping film of the board from them, at most 500 pixels wide and 40 frames. Players get it as strips, one for each row of the board, with every tile they may not see painted over in every frame and their name across the rest. Until it is ready, a few seconds, the first frame shows. After an attackers' win, a moving photo also moves when it is opened.
 
 ### Tutorial
 
@@ -356,8 +356,9 @@ Attackers are never sent traps, units or the flag until they are uncovered or sh
 ### Assumptions to confirm
 
 - Ranks: Knight 3, Archer 2, Scout 1, Bomber 0. Equal ranks both fall, and an arrow that equals its target's rank still fells it. A weaker arrow wounds, and the next arrow from anyone brings the target down, so a Knight takes two. A tower adds 1 when attacked.
-- Movement goes up, down, left and right only. Arrows also go diagonally. Walls stop arrows; units and scenery do not.
-- A trap destroys any attacker. Scouts and Bombers can't start a fight and are lost if they walk into a hidden enemy.
+- Movement goes up, down, left and right only. One tap sends a unit any distance in a straight line that its points can pay for, tile by tile. It stops early at a hidden enemy or a trap, and an attacker also stops when something is uncovered. The points for the rest of the way are kept. Arrows also go diagonally. Walls stop arrows, except from a tower, which shoots and sees over them. Units and scenery never do.
+- A trap destroys any attacker. Scouts can't start a fight, and one that walks into a hidden enemy is lost.
+- A Bomber that walks into an enemy, seen or hidden, goes off and both are lost. An enemy that attacks it first, by hand or with an arrow, brings it down unhurt.
 - Bombers can take land like other units. A blast leaves the tile with its owner.
 - Attackers see walls and towers once the battle starts. A defender's unit shows itself when it fights and is hidden again when it moves. The defender sees every attacker.
 - Attackers win on holding 60% of the board or reaching the defence's flag, and see the whole picture. The defence wins after 15 rounds, or when no attacker is left.
@@ -368,7 +369,7 @@ Attackers are never sent traps, units or the flag until they are uncovered or sh
 - Taking a tile back costs the defence 2 points from afar, or 1 by moving a unit onto it.
 - Both sides set up at the same time, unseen by each other. Attackers start off the board, so the whole picture begins covered. They pick their army from a budget of their own and set it up in two camp rows above it, unseen by the defence until the battle, and each unit marches in at the top of its own column for the cost of a step. Shifting along the camp costs 1. The defence must leave that row empty while setting up (`landingRows`), but can move there afterwards.
 - The board is 12 to 20 tiles wide depending on the number of attackers. A host can pick 8 to 24, and the armies and points are scaled to match.
-- When the attackers win, the board is cleared and they can open the image, with their name on it. The defenders see who has it open and who has viewed it.
-- Team vs team: up to five on each side. Defenders share one army, one budget and their action points, just as attackers do. Each extra defender adds 2 points to the attack and 1 to the defence, and takes 2 off the defence's budget (`EXTRA_DEFENDER`).
+- When the attackers win, the board is cleared and they get the image blurred, with the photos numbered. Each opens the photos one at a time, cropped and turned as the defender left them, with their name on it. The server only sends a clear photo while that player is marked as having it open, so the defenders always see who is looking at which one, and who has opened it before. A board with no photos shows its built-in picture clearly.
+- Team vs team: up to five on each side. Defenders share one army, one budget and their action points, just as attackers do. Each extra defender adds 2 points to the attack and 1 to the defence, and 3 to the defence's budget, enough for one more unit (`EXTRA_DEFENDER`).
 - Defenders on a team see each other's photos in full, with the viewer's name across them.
 - A player away for 20 seconds hands their points to the team. Anyone away for 5 minutes leaves the room, and the battle ends if that leaves a side empty. Rooms are kept in memory, so a server restart ends them.

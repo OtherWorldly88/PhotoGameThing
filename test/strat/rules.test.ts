@@ -4,10 +4,10 @@ import { CAMP_ROWS, held, inSight, newBoard, tileName, unitAt } from '../../shar
 import { fight, shoot, strikes } from '../../shared/strat/combat.ts';
 import { ITEMS, rulesFor, type Rules } from '../../shared/strat/config.ts';
 import { act, beginBattle, endTurn, newGame, releaseHolds, standDown } from '../../shared/strat/engine.ts';
-import { stepTo, steps } from '../../shared/strat/movement.ts';
+import { marches, stepTo, steps } from '../../shared/strat/movement.ts';
 import { pointsFor, teamPoints } from '../../shared/strat/points.ts';
 import { armyCost, place, placed, recruited, spent, suggestArmy, suggestDefence } from '../../shared/strat/prep.ts';
-import { rangeOf } from '../../shared/strat/structures.ts';
+import { inRange, rangeOf } from '../../shared/strat/structures.ts';
 import { reclaimable, tilesToWin } from '../../shared/strat/territory.ts';
 import type { GameState, Here, Kind, Side, Unit } from '../../shared/strat/types.ts';
 import { boardFor, logFor, turnView } from '../../shared/strat/view.ts';
@@ -146,7 +146,6 @@ describe('marching in', () => {
     add('attacker', 'scout', camp(3));
     assert.deepEqual(steps(g.board, k, r).map((s) => [s.to, s.cost]), [[at(3, 7), 2], [camp(2) - 8, 1], [camp(4) - 8, 1]]);
     assert.ok(act(g, A, { t: 'move', unit: k.id, to: at(4, 7) }, r, here), 'not into the next column');
-    assert.ok(act(g, A, { t: 'move', unit: k.id, to: at(3, 6) }, r, here), 'not straight into the second row');
     ok(act(g, A, { t: 'move', unit: k.id, to: at(3, 7) }, r, here));
     assert.equal(k.at, at(3, 7));
     assert.equal(g.board.tiles[k.at].owner, 'attacker');
@@ -193,10 +192,10 @@ describe('moving and capturing', () => {
     assert.equal(pointsFor(g, A), r.attackerAp - 3);
     assert.equal(g.board.tiles[at(2, 5)].owner, 'attacker');
   });
-  it('is one tile at a time, never diagonal, never off the edge or round it', () => {
+  it('is in a straight line, never diagonal, never off the edge or round it', () => {
     const { g, r, add, here } = battle();
     const k = add('attacker', 'knight', at(7, 6));
-    for (const to of [at(5, 6), at(6, 5), at(0, 7), -1, 64, 1.5]) assert.ok(act(g, A, { t: 'move', unit: k.id, to }, r, here));
+    for (const to of [at(5, 5), at(6, 5), at(0, 7), -1, 64, 1.5]) assert.ok(act(g, A, { t: 'move', unit: k.id, to }, r, here));
     assert.equal(k.at, at(7, 6));
     assert.equal(pointsFor(g, A), r.attackerAp);
   });
@@ -232,6 +231,75 @@ describe('moving and capturing', () => {
     ok(act(g, D, { t: 'move', unit: e.id, to: at(2, 6) }, r, here));
     assert.equal(g.board.tiles[at(2, 6)].owner, 'defender');
     assert.equal(pointsFor(g, D), r.defenderAp - 1, 'for 1 point: cheaper than from afar');
+  });
+});
+
+describe('marching', () => {
+  const costs = (g: { board: Parameters<typeof marches>[0] }, u: Parameters<typeof marches>[1], r: Parameters<typeof marches>[2], points?: number) => Object.fromEntries(marches(g.board, u, r, points).map((m) => [m.to, m.cost]));
+  it('goes as far in a straight line as the points last, paying for every tile', () => {
+    const { g, r, add, here } = battle();
+    const k = add('attacker', 'knight', at(1, 6));
+    const c = costs(g, k, r, 5);
+    assert.deepEqual([c[at(1, 5)], c[at(1, 4)], c[at(1, 3)]], [2, 4, undefined]);
+    assert.equal(c[at(2, 5)], undefined, 'no corners');
+    g.ap = { shared: 1, by: { [A.id]: 4 } };
+    assert.match(act(g, A, { t: 'move', unit: k.id, to: at(1, 3) }, r, here)!, /costs 6/);
+    ok(act(g, A, { t: 'move', unit: k.id, to: at(1, 4) }, r, here));
+    assert.equal(k.at, at(1, 4));
+    assert.ok([5, 4].every((y) => g.board.tiles[at(1, y)].owner === 'attacker'));
+    assert.equal(pointsFor(g, A), 1);
+    assert.deepEqual(logFor(g, 'defender').filter((e) => e.kind === 'capture').map((e) => e.text), ['The attacking Knight took 2 tiles, B3 to B4.']);
+  });
+  it('marches in from the camp down its own column', () => {
+    const { g, r, add, here } = battle();
+    for (const t of g.board.tiles) t.owner = 'defender';
+    const size = g.board.size;
+    const k = add('attacker', 'knight', 2 - size);
+    ok(act(g, A, { t: 'move', unit: k.id, to: at(2, 5) }, r, here));
+    assert.ok([7, 6, 5].every((y) => g.board.tiles[at(2, y)].owner === 'attacker'));
+  });
+  it('stops short of walls, its own side, known enemies and known traps', () => {
+    const { g, r, add } = battle();
+    const k = add('attacker', 'knight', at(3, 6));
+    const far = () => at(3, 3) in costs(g, k, r);
+    assert.ok(far());
+    g.board.tiles[at(3, 4)].structure = 'wall';
+    assert.ok(!far());
+    g.board.tiles[at(3, 4)].structure = null;
+    Object.assign(g.board.tiles[at(3, 4)], { trap: true, found: true });
+    assert.ok(!far());
+    g.board.tiles[at(3, 4)].found = false;
+    assert.ok(far(), 'a trap nobody has found is no reason to stop: that would give it away');
+    const e = add('defender', 'knight', at(3, 5));
+    assert.ok(far(), 'nor is a hidden unit');
+    e.seen = true;
+    assert.ok(!far());
+  });
+  it('halts at a hidden trap or enemy, and keeps the points for the rest of the way', () => {
+    for (const what of ['trap', 'knight'] as const) {
+      const { g, r, add, here } = battle();
+      const k = add('attacker', 'knight', at(1, 6));
+      if (what === 'trap') g.board.tiles[at(1, 4)].trap = true;
+      else add('defender', 'knight', at(1, 4));
+      ok(act(g, A, { t: 'move', unit: k.id, to: at(1, 2) }, r, here));
+      assert.ok(!g.board.units.includes(k), what);
+      assert.equal(pointsFor(g, A), r.attackerAp - 4);
+      assert.equal(g.board.tiles[at(1, 3)].owner, 'defender');
+    }
+  });
+  it('halts an attacker that uncovers something, but not a defender that is seen on its way', () => {
+    const { g, r, add, defend, here } = battle();
+    const s = add('attacker', 'scout', at(1, 6));
+    const e = add('defender', 'knight', at(2, 3));
+    ok(act(g, A, { t: 'move', unit: s.id, to: at(1, 1) }, r, here));
+    assert.equal(s.at, at(1, 4));
+    assert.ok(e.seen);
+    defend();
+    e.at = at(5, 4);
+    e.seen = false;
+    ok(act(g, D, { t: 'move', unit: e.id, to: at(3, 4) }, r, here));
+    ok(act(g, D, { t: 'move', unit: e.id, to: at(3, 1) }, r, here));
+    assert.equal(e.at, at(3, 1));
   });
 });
 
@@ -312,6 +380,24 @@ describe('fighting', () => {
       assert.ok(!g.board.units.includes(u));
     }
   });
+  it('takes both when a Bomber walks into an enemy, but only the Bomber when it is attacked', () => {
+    const { g, r, add, defend, here } = battle();
+    const [b1, b2, b3, b4] = [1, 3, 5, 6].map((x) => add('attacker', 'bomber', at(x, 6)));
+    const [hidden, seen, k, archer] = [add('defender', 'knight', at(1, 5)), add('defender', 'archer', at(3, 5), true), add('defender', 'knight', at(5, 5)), add('defender', 'archer', at(6, 5))];
+    const gone = (...units: Unit[]) => units.every((u) => !g.board.units.includes(u));
+    ok(act(g, A, { t: 'move', unit: b1.id, to: hidden.at }, r, here));
+    assert.ok(gone(b1, hidden));
+    assert.match(logFor(g, 'attacker').at(-1)!.text, /bomb went off/);
+    const step = stepTo(g.board, b2, seen.at, r);
+    assert.equal(typeof step !== 'string' && step.outcome, 'both');
+    ok(act(g, A, { t: 'move', unit: b2.id, to: seen.at }, r, here));
+    assert.ok(gone(b2, seen));
+    assert.equal(g.board.tiles[at(3, 5)].owner, 'defender', 'nobody is left to take the tile');
+    defend();
+    ok(act(g, D, { t: 'move', unit: k.id, to: b3.at }, r, here));
+    ok(act(g, D, { t: 'attack', unit: archer.id, at: b4.at }, r, here));
+    assert.ok(gone(b3, b4) && g.board.units.includes(k) && g.board.units.includes(archer));
+  });
   it('strikes the next tile for 1 without moving', () => {
     const { g, r, add, here } = battle();
     const k = add('attacker', 'knight', at(1, 6));
@@ -322,9 +408,9 @@ describe('fighting', () => {
     assert.equal(pointsFor(g, A), r.attackerAp - 1);
     assert.equal(g.board.tiles[at(1, 5)].owner, 'defender');
   });
-  it('never lets a Bomber or Scout start one', () => {
+  it('never lets a Scout start one', () => {
     const { g, r, add, here } = battle();
-    const u = add('attacker', 'bomber', at(1, 6));
+    const u = add('attacker', 'scout', at(1, 6));
     const e = add('defender', 'archer', at(1, 5), true);
     assert.ok(act(g, A, { t: 'attack', unit: u.id, at: e.at }, r, here));
     assert.ok(act(g, A, { t: 'move', unit: u.id, to: e.at }, r, here));
@@ -377,6 +463,21 @@ describe('archers, towers and walls', () => {
     g.board.tiles[e.at].structure = 'tower';
     assert.equal(shoot(g.board, a, e, r), 'wound');
     assert.equal(fight(g.board, k, e, r), 'both');
+  });
+  it('shoot and see over walls from a tower their side holds', () => {
+    const { g, r, add, defend, here } = battle();
+    g.board.tiles[at(3, 5)].structure = 'tower';
+    g.board.tiles[at(3, 4)].structure = 'wall';
+    const a = add('attacker', 'archer', at(3, 6));
+    const e = add('defender', 'archer', at(3, 3));
+    ok(act(g, A, { t: 'move', unit: a.id, to: at(3, 5) }, r, here));
+    assert.ok(e.seen, 'uncovered behind the wall');
+    assert.ok(!inRange(g.board, a, r).includes(at(3, 4)), 'the wall itself is no target');
+    defend();
+    assert.equal(strikes(g.board, e, r).length, 0, 'one on the ground can\'t shoot back');
+    g.board.tiles[at(3, 3)].structure = 'tower';
+    ok(act(g, D, { t: 'attack', unit: e.id, at: a.at }, r, here));
+    assert.ok(a.hurt || !g.board.units.includes(a));
   });
   it('gives the tower to attackers who take it', () => {
     const { g, r, add, here } = battle();
@@ -732,6 +833,15 @@ describe('Scouts', () => {
     assert.deepEqual([corner.seen, far.seen], [true, false]);
     assert.ok(boardFor(g, 'attacker').tiles.every((t) => !t.trap));
     assert.match(logFor(g, 'attacker').at(-1)!.text, /An Archer spotted a defending Knight/);
+  });
+  it('are joined by Archers on a tower, who uncover units as far as the tower lets them shoot', () => {
+    const { g, r, add, here } = battle();
+    g.board.tiles[at(3, 5)].structure = 'tower';
+    const a = add('attacker', 'archer', at(3, 6));
+    const [ahead, corner, far] = [add('defender', 'knight', at(3, 2)), add('defender', 'knight', at(6, 2)), add('defender', 'knight', at(3, 1))];
+    ok(act(g, A, { t: 'move', unit: a.id, to: at(3, 5) }, r, here));
+    assert.deepEqual([ahead.seen, corner.seen, far.seen], [true, true, false]);
+    assert.deepEqual(strikes(g.board, a, r).map((s) => s.target.id).sort(), [ahead.id, corner.id].sort(), 'and can shoot every one of them');
   });
   it('mark a trap for the whole team, which still goes off', () => {
     const { g, r, add, scout, here } = lookout();

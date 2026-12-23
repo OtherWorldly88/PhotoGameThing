@@ -77,3 +77,20 @@ export async function coveredPicture(square: Buffer, size: number, shown: boolea
     .webp({ quality: 82 })
     .toBuffer();
 }
+
+/** The whole picture for the attackers who won it, too blurred to make anything out until they open a photo. */
+export const blurredPicture = (square: Buffer): Promise<Buffer> => sharp(square).blur(22).webp({ quality: 70 }).toBuffer();
+
+/** The pixels of a photo's frame when it is opened by itself. */
+export function frameSize(p: Piece, longest: number) {
+  const k = longest / Math.max(p.w, p.h);
+  return { w: Math.max(1, Math.round(p.w * k)), h: Math.max(1, Math.round(p.h * k)) };
+}
+/** One photo as it lay in its frame, cropped and turned as the defender left it, with the viewer's name across it. */
+export async function prizePhoto(p: Piece & { src: PhotoSource }, watermark: string): Promise<Buffer> {
+  const { w, h } = frameSize(p, 1100);
+  return sharp(await framed(await baseImage(p.src), w, h, p))
+    .composite([{ input: watermarkSvg(watermark, w, h, 0.8) }])
+    .webp({ quality: 84 })
+    .toBuffer();
+}

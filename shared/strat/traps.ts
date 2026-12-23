@@ -1,7 +1,7 @@
 // Bomb traps: hidden, set off by the first attacker to step on them, then gone.
-import { around, inCamp, inSight, unitAt } from './board.ts';
+import { around, inCamp, unitAt } from './board.ts';
 import type { Rules } from './config.ts';
-import { rangeOf } from './structures.ts';
+import { inRange } from './structures.ts';
 import type { Board, Unit } from './types.ts';
 
 /** Sets off a trap under an arriving unit. Null when there is none, or it is the unit's own side's. */
@@ -22,7 +22,7 @@ export function uncover(b: Board, r: Rules): { units: { unit: Unit; by: Unit }[]
   for (const by of b.units.filter((u) => u.side === 'attacker' && !inCamp(u))) {
     const scouted = around(by.at, b.size, r.units[by.kind].sight);
     for (const at of scouted) near.add(at);
-    for (const at of [...scouted, ...inSight(b, by.at, rangeOf(b, by, r), r.unitsBlockArrows)]) {
+    for (const at of [...scouted, ...inRange(b, by, r)]) {
       const unit = unitAt(b, at);
       if (unit?.side !== 'defender' || unit.seen) continue;
       unit.seen = true;

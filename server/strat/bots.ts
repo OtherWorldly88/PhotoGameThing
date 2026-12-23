@@ -1,10 +1,10 @@
 // Simple computer players, for practising alone and for checking the balance. They only ever look at what a person on their
 // side could see, and choose one action at a time.
-import { inCamp, inSight, neighbours, unitAt, xOf, yOf } from '../../shared/strat/board.ts';
+import { inCamp, neighbours, unitAt, xOf, yOf } from '../../shared/strat/board.ts';
 import { strikes } from '../../shared/strat/combat.ts';
 import type { Rules } from '../../shared/strat/config.ts';
 import { steps, type Step } from '../../shared/strat/movement.ts';
-import { rangeOf } from '../../shared/strat/structures.ts';
+import { inRange } from '../../shared/strat/structures.ts';
 import { reclaimable } from '../../shared/strat/territory.ts';
 import type { Action, Board, Side, Unit } from '../../shared/strat/types.ts';
 
@@ -45,7 +45,7 @@ function attackStep(b: Board, u: Unit, s: Step, r: Rules): number {
   if (s.outcome === 'win') return 8.5;
   if (s.outcome === 'both') return 3;
   if (s.outcome) return 0;
-  const inTowerSight = b.units.some((e) => e.side === 'defender' && inSight(b, e.at, rangeOf(b, e, r), false).includes(s.to)) ? 2 : 0;
+  const inTowerSight = b.units.some((e) => e.side === 'defender' && inRange(b, e, r).includes(s.to)) ? 2 : 0;
   if (u.kind === 'bomber') {
     const goals = b.tiles.map((t, at) => (t.structure && t.owner === 'defender' ? at : -1)).filter((at) => at >= 0);
     if (!goals.length) return s.captures ? 3 : 0;

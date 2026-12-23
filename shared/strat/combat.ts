@@ -1,7 +1,7 @@
-// Who wins a fight. There is no luck: the higher rank wins and equal ranks both fall.
-import { inCamp, inSight, isNext, unitAt } from './board.ts';
+// Who wins a fight. There is no luck: the higher rank wins and equal ranks both fall. A Bomber that walks into someone takes them with it.
+import { inCamp, isNext, unitAt } from './board.ts';
 import type { Rules } from './config.ts';
-import { defenceBonus, rangeOf } from './structures.ts';
+import { defenceBonus, inRange, rangeOf } from './structures.ts';
 import type { Board, Unit } from './types.ts';
 
 export type Outcome = 'win' | 'lose' | 'both' | 'wound';
@@ -13,6 +13,7 @@ const defenceRank = (b: Board, target: Unit, r: Rules) => r.units[target.kind].r
 export function fight(b: Board, u: Unit, target: Unit, r: Rules): Outcome {
   // anyone who reaches the flag has it
   if (target.kind === 'flag') return 'win';
+  if (r.units[u.kind].explodes) return 'both';
   if (!r.units[u.kind].fights) return 'lose';
   const d = attackRank(u, target, r) - defenceRank(b, target, r);
   return d > 0 ? 'win' : d < 0 ? 'lose' : 'both';
@@ -36,7 +37,7 @@ export function strikes(b: Board, u: Unit, r: Rules): Strike[] {
   const known = (e: Unit) => e.kind !== 'flag' && e.side !== u.side && (e.side === 'attacker' || e.seen);
   const range = rangeOf(b, u, r);
   if (range)
-    return inSight(b, u.at, range, r.unitsBlockArrows)
+    return inRange(b, u, r)
       .map((at) => unitAt(b, at))
       .filter((e) => e !== undefined)
       .filter(known)

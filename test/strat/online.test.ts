@@ -279,14 +279,20 @@ describe('playing online', () => {
     assert.equal(back.view.picture, null);
   });
 
-  it('lets the attackers open the image once they have won it, and tells only the defenders who has it open', async () => {
+  it('lets the attackers open the photos one by one once they have won, and tells only the defenders who has which open', async () => {
     const { dee, team } = await room('Ann', 'Bob');
     const [ann, bob] = team;
     dee.send({ t: 'setup', settings: { tune: { board: 8, share: 30, attackerAp: 150 } } });
     await until(() => ann.view.rules.board === 8, 'a small board');
+    const lines = Array.from({ length: 20 }, (_, i) => `<rect x="${i * 20}" width="10" height="400" fill="#fff"/>`).join('');
+    const striped = await sharp(Buffer.from(`<svg width="400" height="400"><rect width="400" height="400"/>${lines}</svg>`)).png().toBuffer();
+    for (let i = 0; i < 2; i++) assert.equal((await fetch(`${URL_}${dee.view.uploadUrl}?ok=1`, { method: 'POST', body: new Uint8Array(striped) })).status, 200);
+    await until(() => dee.view.photos.length === 2, 'two photos');
     await toBattle(dee, team);
-    ann.send({ t: 'viewing', on: true });
+    const [red, blue] = dee.view.photos;
+    ann.send({ t: 'viewing', id: red.id });
     await until(() => ann.err, 'not before they have won');
+    assert.deepEqual(ann.view.prize, []);
     // walk in and take what is needed, going round whatever is in the way
     for (let i = 0; i < 400 && ann.view.phase === 'battle'; i++) {
       const p = ann.view.turn === 'defender' ? dee : i % 2 ? ann : bob;
@@ -300,15 +306,45 @@ describe('playing online', () => {
     }
     await until(() => ann.view.phase === 'over' && dee.view.phase === 'over', 'over');
     assert.equal(ann.view.winner, 'attacker');
-    ann.send({ t: 'viewing', on: true });
+    // the photos are blurred until they are opened, and a copy is only sent to someone who is known to have it open
+    const get = (url: string) => fetch(`${URL_}${url}`);
+    assert.equal(ann.view.prize.length, 2);
+    assert.deepEqual([ann.view.film, ann.view.movie, dee.view.prize], [null, null, []]);
+    const prize = (id: string) => ann.view.prize.find((p) => p.id === id)!;
+    assert.equal((await get(prize(red.id).still)).status, 404, 'not open yet');
+    const middle = async (url: string, share: number) => {
+      const { data, info } = await sharp(Buffer.from(await (await get(url)).arrayBuffer())).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+      let least = 255;
+      let most = 0;
+      // a striped photo: how far apart its light and dark lines still are
+      for (let x = Math.round(info.width * share); x < Math.round(info.width * (share + 0.1)); x++) {
+        const v = data[(Math.floor(info.height / 2) * info.width + x) * 3];
+        [least, most] = [Math.min(least, v), Math.max(most, v)];
+      }
+      return most - least;
+    };
+    assert.ok((await middle(ann.view.picture!, 0.2)) < 40, 'blurred on the board');
+    assert.ok((await middle(dee.view.picture!, 0.2)) > 150, 'clear for its owner');
+    ann.send({ t: 'viewing', id: red.id });
     const annTo = (p: Player) => p.view.members.find((m) => m.name === 'Ann')!.viewing;
-    await until(() => annTo(dee) === 'now', 'Dee sees Ann looking');
-    assert.equal(annTo(ann), 'now');
+    await until(() => annTo(dee)?.now === red.id, 'Dee sees which one Ann is looking at');
+    assert.equal(annTo(ann)!.now, red.id);
     assert.equal(annTo(bob), undefined);
-    ann.send({ t: 'viewing', on: false });
-    await until(() => annTo(dee) === 'seen', 'and that she stopped');
-    dee.send({ t: 'viewing', on: true });
+    assert.ok((await middle(prize(red.id).still, 0.4)) > 100, 'clear once open');
+    assert.equal((await get(prize(blue.id).still)).status, 404, 'but not the other one');
+    assert.equal((await get(bob.view.prize[0].still)).status, 404, 'nor for anyone else');
+    ann.send({ t: 'viewing', id: blue.id });
+    await until(() => annTo(dee)?.now === blue.id, 'on to the next');
+    assert.equal((await get(prize(red.id).still)).status, 404);
+    ann.send({ t: 'viewing', id: null });
+    await until(() => annTo(dee)?.now === null, 'and that she stopped');
+    assert.deepEqual(annTo(dee)!.seen, [red.id, blue.id]);
+    dee.send({ t: 'viewing', id: red.id });
     await until(() => dee.err, 'only attackers');
+    ann.send({ t: 'viewing', id: red.id });
+    await until(() => annTo(dee)?.now === red.id, 'open again');
+    dee.send({ t: 'dropPhoto', id: red.id });
+    await until(() => annTo(dee)?.now === null && ann.view.prize.length === 1, 'taken back while it was open');
   });
 
   it('plays a whole practice battle against the computer, on either side', async () => {
