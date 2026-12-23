@@ -20,7 +20,7 @@ export interface Step {
 export type NoStep = 'still' | 'far' | 'wall' | 'friend' | 'cantFight';
 export const NO_STEP: Record<NoStep, string> = {
   still: 'The flag stays where it was planted.',
-  far: 'Units move one tile at a time: up, down, left or right.',
+  far: 'Units move in a straight line: up, down, left or right, with nothing in the way.',
   wall: 'A wall blocks the way. Only a Bomber can bring it down.',
   friend: 'One of your own is already standing there.',
   cantFight: 'That unit cannot start a fight.',
@@ -46,4 +46,32 @@ export function steps(b: Board, u: Unit, r: Rules): Step[] {
   return within(b, u)
     .map((to) => stepTo(b, u, to, r))
     .filter((s) => typeof s !== 'string');
+}
+
+/** A straight walk of one or more steps. `to`, `captures` and the rest are about its last tile, `cost` is for all of it. */
+export interface March extends Step {
+  path: number[];
+}
+/**
+ * Everywhere a unit can go in a straight line, as far as `points` last. Only the first tile can hold a fight, a blast or a known
+ * trap: past that, a march goes over ground that looks empty. What is hidden there is found on the way.
+ */
+export function marches(b: Board, u: Unit, r: Rules, points = Infinity): March[] {
+  const out = new Map<number, March>();
+  const keep = (m: March) => {
+    if (m.cost <= points && m.cost < (out.get(m.to)?.cost ?? Infinity)) out.set(m.to, m);
+  };
+  const plain = (s: Step) => !s.blast && !s.outcome && !s.trap && unitAt(b, s.to)?.kind !== 'flag';
+  for (const first of steps(b, u, r)) {
+    let last: March = { ...first, path: [first.to] };
+    keep(last);
+    const ahead = isCampSpot(u.at, b.size) && !isCampSpot(first.to, b.size) ? b.size : first.to - u.at;
+    while (plain(last) && last.cost < points) {
+      const next = stepTo(b, { ...u, at: last.to }, last.to + ahead, r);
+      if (typeof next === 'string' || !plain(next)) break;
+      last = { ...next, cost: last.cost + next.cost, path: [...last.path, next.to] };
+      keep(last);
+    }
+  }
+  return [...out.values()];
 }

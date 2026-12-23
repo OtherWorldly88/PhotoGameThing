@@ -119,7 +119,7 @@ function lessons(rules: Rules, side: Side): Lesson[] {
       title: 'Spending action points',
       text: (
         <>
-          <p>Sides take turns. Each turn your side gets action points, shared out between teammates: {rules.attackerAp} for the attackers and {rules.defenderAp} for the defenders here. Tap a unit, then tap a marked tile. The number on a tile is what it costs.</p>
+          <p>Sides take turns. Each turn your side gets action points, shared out between teammates: {rules.attackerAp} for the attackers and {rules.defenderAp} for the defenders here. Tap a unit, then tap a marked tile. The number on a tile is what it costs to get there.</p>
           <table className="st-costs">
             <thead>
               <tr>
@@ -145,7 +145,7 @@ function lessons(rules: Rules, side: Side): Lesson[] {
               ))}
             </tbody>
           </table>
-          <p>Units move up, down, left and right. Not using your points? Pass puts them in a pool for your team.</p>
+          <p>Units move up, down, left and right, in a straight line for as far as your points last. One that runs into something hidden, or an attacker that uncovers something, stops there and keeps the rest of its points. Not using your points? Pass puts them in a pool for your team.</p>
           {yours('Scouts are the exception: they cross enemy land for 1, but never take it.', 'You can only take back a tile from afar if it is empty and touches your own land.')}
         </>
       ),
@@ -188,7 +188,7 @@ function lessons(rules: Rules, side: Side): Lesson[] {
         </>
       ),
       scene: { units: [['attacker', 'knight', at(1, 1)], ['defender', 'knight', at(3, 2)]], hints: { [at(1, 2)]: mark('take', cost.enterEnemyLand), [at(0, 1)]: mark('step', cost.move), [at(2, 1)]: mark('step', cost.move), [at(1, 0)]: mark('step', cost.move) } },
-      caption: 'It fights and moves one tile at a time, never diagonally.',
+      caption: 'It strikes only what is right next to it, never diagonally.',
     },
     {
       name: 'Archer',
@@ -227,7 +227,7 @@ function lessons(rules: Rules, side: Side): Lesson[] {
             <li>It can't take land or fight, and is lost if it walks into a hidden enemy or a trap.</li>
             <li>It can reach the flag, and that wins the battle.</li>
           </ul>
-          {yours('Move it a tile at a time and look before you step. Remember where the traps were when it moves on.', 'Scouts are hidden from you, so you can neither see nor shoot them. If attackers act as if they know where you are, move your units and send a Knight to sweep the tiles around.')}
+          {yours('It stops as soon as it finds something, so you can send it a long way and look before the next step. Remember where the traps were when it moves on.', 'Scouts are hidden from you, so you can neither see nor shoot them. If attackers act as if they know where you are, move your units and send a Knight to sweep the tiles around.')}
         </>
       ),
       scene: { units: [['attacker', 'scout', at(2, 2)], ['defender', 'archer', at(3, 3)]], traps: [at(1, 3)], reach: around(at(2, 2), N, units.scout.sight) },

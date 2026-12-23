@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { inCamp, inSight, tileName, unitAt, unitById } from '../../../shared/strat/board.ts';
 import { strikes, type Outcome } from '../../../shared/strat/combat.ts';
-import { steps } from '../../../shared/strat/movement.ts';
+import { marches, type March } from '../../../shared/strat/movement.ts';
 import type { StratView } from '../../../shared/strat/room.ts';
 import { inOwnTower, rangeOf } from '../../../shared/strat/structures.ts';
 import { reclaimable } from '../../../shared/strat/territory.ts';
@@ -31,7 +31,7 @@ export function Battle({ view, bursts, zoom, whole }: { view: StratView; bursts:
     }
   }, [myTurn, sel, unit, takenBy]);
 
-  const moves = useMemo(() => (unit && myTurn ? steps(board, unit, rules).filter((s) => s.cost <= points) : []), [board, unit, myTurn, rules, points]);
+  const moves = useMemo(() => (unit && myTurn ? marches(board, unit, rules, points) : []), [board, unit, myTurn, rules, points]);
   const hits = useMemo(() => (unit && myTurn ? strikes(board, unit, rules).filter((s) => s.cost <= points) : []), [board, unit, myTurn, rules, points]);
   const land = useMemo(() => new Set(view.side === 'defender' && myTurn && points >= rules.cost.reclaim ? reclaimable(board) : []), [board, view.side, myTurn, points, rules]);
 
@@ -136,7 +136,7 @@ function Bar({
   target: number | null;
   myTurn: boolean;
   points: number;
-  moves: ReturnType<typeof steps>;
+  moves: March[];
   hits: ReturnType<typeof strikes>;
 }) {
   const board = view.board!;
@@ -197,8 +197,8 @@ function Bar({
           {!myTurn
             ? 'You can still tap any tile to see what is there.'
             : view.side === 'defender'
-              ? `Or tap a marked tile to reclaim it from afar for ${rules.cost.reclaim}. Moving a unit onto a tile costs ${rules.cost.move}, and takes back land the attackers hold.`
-              : `Units in the camp march in at the top of their own column. A step costs ${rules.cost.move}, or ${rules.cost.enterEnemyLand} onto enemy land, which takes it if the unit survives.`}
+              ? `Or tap a marked tile to reclaim it from afar for ${rules.cost.reclaim}. Units move in a straight line, as far as your points last. Each tile costs ${rules.cost.move}, and going onto land the attackers hold takes it back.`
+              : `Units march in a straight line, as far as your points last, and those in the camp start at the top of their own column. Each tile costs ${rules.cost.move}, or ${rules.cost.enterEnemyLand} onto enemy land, which takes it if the unit survives.`}
         </small>
       </span>
     </div>

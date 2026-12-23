@@ -3,7 +3,7 @@
 import { isCampSpot, isHiddenScout, newBoard, onBoard, tileName, unitAt, unitById } from './board.ts';
 import { fight, strikes, type Outcome } from './combat.ts';
 import type { Item, Rules } from './config.ts';
-import { NO_STEP, stepTo } from './movement.ts';
+import { marches, NO_STEP, stepTo } from './movement.ts';
 import { dealPoints, pointsFor, spend, teamPoints, toShared } from './points.ts';
 import { canAttack, clearDefence, clearTile, dismiss, dismissAll, hasFlag, hasGuard, place, plantFlag, recruit, suggestArmy, suggestDefence } from './prep.ts';
 import { blowUp } from './structures.ts';
@@ -139,9 +139,9 @@ export function act(g: GameState, me: Actor, a: Action, r: Rules, here: Here, no
       if (!onBoard(g.board, a.t === 'move' ? a.to : a.at) && !(a.t === 'move' && isCampSpot(a.to, g.board.size))) return "That isn't a tile.";
       const u = mine(g, me, a.unit);
       if (typeof u === 'string') return u;
-      const e = a.t === 'move' ? move(g, me, u, a.to, r) : strike(g, me, u, a.at, r);
+      const e = a.t === 'move' ? march(g, me, u, a.to, r) : strike(g, me, u, a.at, r);
       if (e) return e;
-      reveal(g, r);
+      if (a.t === 'attack') reveal(g, r);
       letGo(g, me.id);
       delete g.held[u.id];
       busyAgain(g, me);
@@ -199,6 +199,56 @@ function mine(g: GameState, me: Actor, id: string): Unit | string {
   const h = g.held[u.id];
   if (h && h.by !== me.id) return 'A teammate is using that unit.';
   return u;
+}
+
+const PLAIN: LogKind[] = ['move', 'capture', 'reclaim'];
+/**
+ * Walks a unit to a tile in a straight line, paying step by step. It halts early at anything it didn't expect: a fight, a trap, or
+ * for the attackers something newly uncovered. The points for the rest of the way are kept.
+ */
+function march(g: GameState, me: Actor, u: Unit, to: number, r: Rules): string | null {
+  const way = marches(g.board, u, r).find((m) => m.to === to);
+  if (!way || way.path.length === 1) {
+    const e = move(g, me, u, to, r);
+    if (!e) reveal(g, r);
+    return e;
+  }
+  if (pointsFor(g, me) < way.cost) return `Going that far costs ${way.cost} action points.`;
+  const start = g.log.length;
+  for (const at of way.path) {
+    const before = g.log.length;
+    const e = move(g, me, u, at, r);
+    if (e) break;
+    reveal(g, r);
+    checkWin(g, r);
+    // the defence isn't halted by being seen: it may not even be told
+    const news = g.log.slice(before).some((x) => !PLAIN.includes(x.kind) && !(x.kind === 'spot' && u.side === 'defender'));
+    if (news || g.phase !== 'battle') break;
+  }
+  tidy(g, start, u, r);
+  return null;
+}
+/** Puts the steps of one march into a single line of the history for each thing they did. */
+function tidy(g: GameState, start: number, u: Unit, r: Rules) {
+  const out: LogEntry[] = [];
+  const runs = new Map<LogEntry, LogEntry[]>();
+  for (const e of g.log.splice(start)) {
+    const last = out.at(-1);
+    if (last && PLAIN.includes(e.kind) && last.kind === e.kind && last.to === e.to) runs.get(last)!.push(e);
+    else {
+      out.push(e);
+      runs.set(e, [e]);
+    }
+  }
+  for (const e of out) {
+    const run = runs.get(e)!;
+    if (run.length === 1) continue;
+    const [from, end] = [run[0].at!, run.at(-1)!.at!];
+    const tiles = `${run.length} tiles, ${tileName(from, g.board.size)} to ${tileName(end, g.board.size)}`;
+    e.text = e.kind === 'capture' ? `${who(u, r)} took ${tiles}.` : e.kind === 'reclaim' ? `The defence took back ${tiles}.` : `${who(u, r)} moved to ${tileName(end, g.board.size)}.`;
+    e.at = end;
+  }
+  g.log.push(...out);
 }
 
 function move(g: GameState, me: Actor, u: Unit, to: number, r: Rules): string | null {
