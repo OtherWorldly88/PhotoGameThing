@@ -65,11 +65,15 @@ export interface StratPhoto extends Piece {
   moves: boolean;
   /** a small copy, for arranging. Defenders only. */
   thumb: string;
+  /** a tiny copy as it lies in its frame, to show beside comments */
+  mini: string;
 }
 
 /** A photo the attackers have won. It stays blurred until they open it. */
 export interface StratPrize extends Box {
   id: string;
+  /** a tiny blurred copy, to show beside comments */
+  mini: string;
   /** the clear photo, which the server only sends while they are known to have it open */
   still: string;
   /** the same, moving, if it is an animation */

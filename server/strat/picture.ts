@@ -8,6 +8,7 @@ import { around, drawnSize, wholeSize, type Look, type Piece } from '../../share
 const ART = fileURLToPath(new URL('../../client/public/art/', import.meta.url));
 const BUILT_IN = ['bg_house', 'bg_livingroom', 'bg_gallery'];
 const SIDE = 1000;
+const BLUR = 22;
 export const COVER = '#4d5b34';
 
 /** One photo as it looks in its frame of `w` by `h` pixels. */
@@ -79,7 +80,17 @@ export async function coveredPicture(square: Buffer, size: number, shown: boolea
 }
 
 /** The whole picture for the attackers who won it, too blurred to make anything out until they open a photo. */
-export const blurredPicture = (square: Buffer): Promise<Buffer> => sharp(square).blur(22).webp({ quality: 70 }).toBuffer();
+export const blurredPicture = (square: Buffer): Promise<Buffer> => sharp(square).blur(BLUR).webp({ quality: 70 }).toBuffer();
+
+/** One photo by itself, small enough to sit beside a comment, so another photo laid over it never shows instead.
+ * Blurred, it gives away no more than the blurred board of `size` tiles does. */
+export async function miniPhoto(p: Piece & { src: PhotoSource }, size: number, watermark: string | null, blurred: boolean): Promise<Buffer> {
+  const long = 144;
+  const { w, h } = frameSize(p, long);
+  const small = sharp(await framed(await baseImage(p.src), w, h, p));
+  if (blurred) return small.blur((BLUR * long) / ((SIDE / size) * Math.max(p.w, p.h))).webp({ quality: 70 }).toBuffer();
+  return small.composite(watermark ? [{ input: watermarkSvg(watermark, w, h, 0.5) }] : []).webp({ quality: 80 }).toBuffer();
+}
 
 /** The pixels of a photo's frame when it is opened by itself. */
 export function frameSize(p: Piece, longest: number) {

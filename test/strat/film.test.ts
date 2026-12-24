@@ -160,6 +160,48 @@ describe('a moving photo in a room', () => {
   });
 });
 
+describe('the small copy of a photo beside comments', () => {
+  it('shows that photo even where another lies on top: clear for defenders, blurred for winners, and nothing for anyone else', async () => {
+    const room = new StratRoom('ABCD', null);
+    const [dee, dot, ann, zed] = ['Dee', 'Dot', 'Ann', 'Zed'].map((name, i) => room.add(name, null, `d${i}`)) as Member[];
+    letIn(room, dee, ann);
+    room.do(dee, { t: 'setup', settings: { teams: true } });
+    room.do(dot, { t: 'askJoin', side: 'defender' });
+    room.do(dee, { t: 'letIn', id: dot.id, yes: true });
+    // half red and half blue, so a blur shows, and plain green laid over all of it
+    const halves = await sharp({ create: { width: 200, height: 200, channels: 3, background: '#f00' } }).composite([{ input: { create: { width: 100, height: 200, channels: 3, background: '#00f' } }, left: 100, top: 0 }]).png().toBuffer();
+    await acceptUpload('m1', halves, { plain: true });
+    await acceptUpload('m2', await sharp({ create: { width: 200, height: 200, channels: 3, background: '#0f0' } }).png().toBuffer(), { plain: true });
+    room.addPhoto('m1', dee.id);
+    room.addPhoto('m2', dee.id);
+    assert.equal(room.do(dee, { t: 'start' }), null);
+    const [under, over] = room.view(dee).photos.map((p) => p.id);
+    const box = { x: 2, y: 2, w: 4, h: 4 };
+    for (const id of [under, over]) assert.equal(room.do(dee, { t: 'placePhoto', id, box }), null);
+    assert.equal(room.do(dee, { t: 'stackPhoto', id: over, to: 'front' }), null);
+    room.game!.phase = 'battle';
+    assert.equal(room.mini(ann.imgKey, under), null, 'not before they have won');
+    room.game!.phase = 'over';
+    room.game!.winner = 'attacker';
+    const board = await pixels((await room.picture(dee.imgKey))!);
+    const tile = board.info.width / room.rules.board;
+    assert.ok(near(board.at(Math.floor(tile * 3), Math.floor(tile * 4)), [0, 255, 0], 70), 'covered on the board');
+    /** How long the red gives way to blue along the middle, or null if either is missing. */
+    const change = async (m: Member) => {
+      const { info, at } = await pixels((await room.mini(m.imgKey, under))!);
+      const y = Math.floor(info.height / 2);
+      if (!near(at(4, y), [255, 0, 0], 70) || !near(at(info.width - 5, y), [0, 0, 255], 70)) return null;
+      return Array.from({ length: info.width }, (_, x) => at(x, y)).filter(([r]) => r > 40 && r < 215).length;
+    };
+    assert.ok((await change(dee))! <= 4, 'clear for its owner');
+    assert.notEqual(await change(dot), null, 'and for a teammate');
+    assert.ok((await change(ann))! > 12, 'blurred for a winner');
+    assert.equal(room.mini(zed.imgKey, under), null, 'not for a watcher');
+    assert.equal(room.mini('knobody', under), null);
+    assert.match(room.view(ann).prize[0].mini, /\/b[a-f0-9]+x\d+\.webp$/);
+  });
+});
+
 describe('a board sent ahead', () => {
   it('opens one tile at a time, with keys only for the tiles that player holds', async () => {
     const room = new StratRoom('ABCD', null);
