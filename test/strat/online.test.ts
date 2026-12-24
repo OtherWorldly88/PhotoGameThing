@@ -394,6 +394,8 @@ describe('playing online', () => {
     };
     assert.ok((await middle(ann.view.picture!, 0.2)) < 40, 'blurred on the board');
     assert.ok((await middle(dee.view.picture!, 0.2)) > 150, 'clear for its owner');
+    assert.ok((await middle(prize(red.id).mini, 0.4)) < 100, 'blurred beside comments too');
+    assert.ok((await middle(red.mini, 0.4)) > 150, 'where its owner sees it clear');
     ann.send({ t: 'viewing', id: red.id });
     const annTo = (p: Player) => p.view.members.find((m) => m.name === 'Ann')!.viewing;
     await until(() => annTo(dee)?.now === red.id, 'Dee sees which one Ann is looking at');

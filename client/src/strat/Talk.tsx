@@ -108,28 +108,27 @@ export function Talk({ view, photo, beside = !!photo }: { view: StratView; photo
   );
 }
 
-/** Marks a line as said about a photo, with its piece of the board: blurred for the winners, whose copy is only clear while it is open.
+/** Marks which photo something is about, with a tiny copy of that photo alone: blurred for the winners, whose copy is only clear while it is open.
  * People who can't see the photos get a plain frame. */
-function About({ view, id }: { view: StratView; id: string }) {
-  const photos = numbered<Box & { id: string }>(view.phase === 'over' ? (view.side === 'defender' ? view.photos : view.prize) : []);
+export function About({ view, id }: { view: StratView; id: string }) {
+  const photos = numbered<Box & { id: string; mini: string }>(view.phase === 'over' ? (view.side === 'defender' ? view.photos : view.prize) : []);
   const p = photos.find((x) => x.id === id);
-  if (!p || !view.picture)
+  if (!p)
     return (
       <span className="cc-about" role="img" aria-label="About a photo" title="About a photo">
         🖼
       </span>
     );
-  const n = view.rules.board;
   const long = Math.max(p.w, p.h);
-  const along = (at: number, size: number) => (size < n ? (at / (n - size)) * 100 : 0);
   return (
     <span
       className="cc-about st-about"
       role="img"
       aria-label={`About photo ${p.no}`}
       title={`About photo ${p.no}`}
-      style={{ width: (48 * p.w) / long, height: (48 * p.h) / long, backgroundImage: `url(${view.picture})`, backgroundSize: `${(n / p.w) * 100}% ${(n / p.h) * 100}%`, backgroundPosition: `${along(p.x, p.w)}% ${along(p.y, p.h)}%` }}
+      style={{ width: (48 * p.w) / long, height: (48 * p.h) / long }}
     >
+      <img src={p.mini} alt="" draggable={false} onContextMenu={(e) => e.preventDefault()} />
       <b>{p.no}</b>
     </span>
   );

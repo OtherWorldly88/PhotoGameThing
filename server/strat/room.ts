@@ -16,7 +16,7 @@ import { dropUpload, hasMotion, type PhotoSource } from '../photos.ts';
 import { botMove } from './bots.ts';
 import { filmPhoto, filmRow, filmWhole, makeFilm, nameClip, queued, type Film } from './film.ts';
 import { keyFor, newSecret, seal, sealedTiles } from './sealed.ts';
-import { blurredPicture, coveredPicture, photoThumb, prizePhoto, squarePicture } from './picture.ts';
+import { blurredPicture, coveredPicture, miniPhoto, photoThumb, prizePhoto, squarePicture } from './picture.ts';
 
 /** How much of the winners' moving photos one room makes ready ahead of time. The rest are made when they are opened: the free host has little memory. */
 const CLIPS_AHEAD = 40 * 1024 * 1024;
@@ -555,6 +555,18 @@ export class StratRoom {
     if (me?.side !== 'defender' || !p) return null;
     return photoThumb(p.src, p.ownerId === me.id ? null : `${me.name} · ${this.code}`);
   }
+  /** One photo to show beside a comment about it: clear for the defenders, blurred for the attackers who won it. */
+  mini(imgKey: string, id: string): Promise<Buffer | null> | null {
+    const me = this.members.find((m) => m.imgKey === imgKey);
+    const p = this.photos.find((x) => x.id === id);
+    if (!me || !p || (me.side !== 'defender' && !this.wonBy(me))) return null;
+    const defending = me.side === 'defender';
+    const name = defending && p.ownerId !== me.id ? `${me.name} · ${this.code}` : null;
+    return this.filmCopy(`${me.id}|mini|${id}`, `${this.pictureNo}|${this.laidFor}|${defending}`, () => miniPhoto(p, this.laidFor, name, !defending));
+  }
+  private miniUrl(me: Member, id: string) {
+    return `/img/strat/${this.code}/${me.imgKey}/b${id.slice(1)}x${this.pictureNo}.webp`;
+  }
   /** Starts on the moving board when the battle begins. True once, when it is ready. */
   private rollFilm(): boolean {
     if (!this.game || this.game.phase === 'prep') return false;
@@ -766,13 +778,13 @@ export class StratRoom {
       pack: this.packView(me),
       ...this.filmView(me),
       photos: defending
-        ? this.photos.map(({ src, ownerId, ...p }) => ({ ...p, from: this.member(ownerId)?.name ?? '', mine: ownerId === me.id, moves: hasMotion(src), thumb: `/img/strat/${this.code}/${me.imgKey}/${p.id}.webp` }))
+        ? this.photos.map(({ src, ownerId, ...p }) => ({ ...p, from: this.member(ownerId)?.name ?? '', mine: ownerId === me.id, moves: hasMotion(src), thumb: `/img/strat/${this.code}/${me.imgKey}/${p.id}.webp`, mini: this.miniUrl(me, p.id) }))
         : [],
       prize: this.wonBy(me)
         ? this.photos.map(({ id, x, y, w, h, src }) => {
             const at = `/img/strat/${this.code}/${me.imgKey}`;
             const [n, moves] = [`${id.slice(1)}.webp`, hasMotion(src)];
-            return { id, x, y, w, h, still: `${at}/o${n}`, movie: moves ? `${at}/v${n}` : null, sealed: { still: `${at}/s${n}`, movie: moves ? `${at}/w${n}` : null }, key: me.viewing === id ? this.prizeKey(me, id).toString('base64') : null };
+            return { id, x, y, w, h, mini: this.miniUrl(me, id), still: `${at}/o${n}`, movie: moves ? `${at}/v${n}` : null, sealed: { still: `${at}/s${n}`, movie: moves ? `${at}/w${n}` : null }, key: me.viewing === id ? this.prizeKey(me, id).toString('base64') : null };
           })
         : [],
       uploadUrl: defending && (!g || g.phase === 'prep') ? `/upload/strat/${this.code}/${me.imgKey}` : undefined,

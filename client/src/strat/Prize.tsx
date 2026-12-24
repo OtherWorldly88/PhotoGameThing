@@ -4,7 +4,7 @@ import type { StratMember, StratPrize, StratView } from '../../../shared/strat/r
 import { Modal } from '../ui.tsx';
 import { useMovie, useOpened, useVault } from './film.ts';
 import { send } from './net.ts';
-import { Talk } from './Talk.tsx';
+import { About, Talk } from './Talk.tsx';
 
 /** After the attackers win: the board is cleared. They get it blurred and open the photos one by one, while the defenders see who opens what. */
 export function Prize({ view }: { view: StratView }) {
@@ -113,6 +113,7 @@ function WholeImage({ view }: { view: StratView }) {
             <ul className="st-lookers">
               {photos.map((p) => (
                 <li key={p.id}>
+                  <About view={view} id={p.id} />
                   <b>Photo {p.no}</b> {now(p.id).length > 0 && <strong>👁 {names(now(p.id))} looking now</strong>}
                   {before(p.id).length > 0 && <span>Seen by {names(before(p.id))}</span>}
                   {!now(p.id).length && !before(p.id).length && <span>Not opened yet</span>}
