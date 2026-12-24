@@ -72,7 +72,7 @@ export interface Rules extends MatchRules {
   /** PROVISIONAL. Rows at the top that must be left empty while setting up. The defence can move there once the battle starts. */
   landingRows: number;
   win: {
-    /** The attackers win on holding this share of the board, or on reaching the flag. Computer players never got to 60% against a flag walled into a corner, and get to 50% about half the time. */
+    /** The attackers win on holding this share of the board, or on reaching the flag. Against a flag walled into a corner, careful computer players get to 40% within 18 rounds in about half their games, and hardly ever got to 50% within 15. */
     share: number;
     /** PROVISIONAL TEST CONDITION. The defender wins by lasting this many rounds. */
     rounds: number;
@@ -83,14 +83,14 @@ export interface Rules extends MatchRules {
   holdSeconds: number;
 }
 
-// A suggested defence has about as many units as the suggested army. Tuned by letting computer players play each other (npm run simulate:strat) until the attackers won roughly half the games.
+// A suggested defence has about as many units as the suggested army. Tuned by letting computer players play each other (npm run simulate:strat) until the attackers won roughly half the games, then again with more careful ones against a flag walled into a corner.
 // Real players will differ: this is a starting point for playtests, nothing more.
 export const MATCHES: Record<number, MatchRules> = {
-  1: { board: 12, army: { scout: 3, knight: 10, archer: 4, bomber: 3 }, budget: 73, limits: { flag: 1, knight: 14, archer: 6, wall: 8, tower: 3, trap: 5 }, attackerAp: 22 },
-  2: { board: 14, army: { scout: 3, knight: 13, archer: 5, bomber: 4 }, budget: 98, limits: { flag: 1, knight: 17, archer: 8, wall: 9, tower: 4, trap: 7 }, attackerAp: 34 },
-  3: { board: 16, army: { scout: 4, knight: 16, archer: 6, bomber: 5 }, budget: 118, limits: { flag: 1, knight: 20, archer: 11, wall: 11, tower: 5, trap: 9 }, attackerAp: 46 },
-  4: { board: 18, army: { scout: 4, knight: 19, archer: 7, bomber: 5 }, budget: 141, limits: { flag: 1, knight: 24, archer: 13, wall: 13, tower: 6, trap: 11 }, attackerAp: 57 },
-  5: { board: 20, army: { scout: 5, knight: 22, archer: 8, bomber: 5 }, budget: 165, limits: { flag: 1, knight: 28, archer: 14, wall: 15, tower: 7, trap: 13 }, attackerAp: 71 },
+  1: { board: 12, army: { scout: 3, knight: 10, archer: 4, bomber: 3 }, budget: 73, limits: { flag: 1, knight: 14, archer: 6, wall: 8, tower: 3, trap: 5 }, attackerAp: 26 },
+  2: { board: 14, army: { scout: 3, knight: 13, archer: 5, bomber: 4 }, budget: 98, limits: { flag: 1, knight: 17, archer: 8, wall: 9, tower: 4, trap: 7 }, attackerAp: 41 },
+  3: { board: 16, army: { scout: 4, knight: 16, archer: 6, bomber: 5 }, budget: 118, limits: { flag: 1, knight: 20, archer: 11, wall: 11, tower: 5, trap: 9 }, attackerAp: 55 },
+  4: { board: 18, army: { scout: 4, knight: 19, archer: 7, bomber: 5 }, budget: 134, limits: { flag: 1, knight: 24, archer: 13, wall: 13, tower: 6, trap: 11 }, attackerAp: 68 },
+  5: { board: 20, army: { scout: 5, knight: 22, archer: 8, bomber: 5 }, budget: 153, limits: { flag: 1, knight: 28, archer: 14, wall: 15, tower: 7, trap: 13 }, attackerAp: 90 },
 };
 
 /** PROVISIONAL. How many more of each kind than suggested the attackers may take. */
@@ -113,7 +113,7 @@ const COMMON: Omit<Rules, keyof MatchRules | 'defenderAp' | 'armyBudget' | 'army
   unitsBlockArrows: false,
   hideAgainOnMove: true,
   landingRows: 1,
-  win: { share: 0.5, rounds: 15, showPicture: true },
+  win: { share: 0.4, rounds: 18, showPicture: true },
   holdSeconds: 30,
 };
 
